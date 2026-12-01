@@ -26,6 +26,8 @@ jobs:
       - run: npm run build
       - run: npm run test:browser
       - run: npm run package
+        env:
+          VITE_PENDING_MEDIA_ENABLED: "true"
       - run: npx gscan dist/vastgoed.zip --zip --verbose
       - run: npx gscan dist/vastgoed.zip --zip --v5 --verbose
       - uses: actions/upload-artifact@v4
