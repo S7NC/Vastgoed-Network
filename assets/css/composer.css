@@ -1,0 +1,52 @@
+.dashboard-client .composer-progress ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0;
+    margin: 24px 0 16px;
+    list-style: none;
+}
+.dashboard-client .composer-progress button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 100%;
+    padding: 14px;
+    border: 1px solid var(--client-line);
+    border-radius: 8px;
+    background: var(--client-surface);
+    color: var(--client-forest);
+    text-align: left;
+    font-weight: 600;
+}
+.dashboard-client .composer-progress span {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--client-sage);
+}
+.dashboard-client .composer-progress [aria-current="step"] {
+    border-color: var(--client-forest);
+    background: var(--client-sage);
+}
+.dashboard-client .composer-progress [aria-current="step"] span {
+    background: var(--client-forest);
+    color: var(--client-surface);
+}
+.dashboard-client #composer-status {
+    padding: 12px 0 20px;
+    color: var(--client-muted);
+    border-bottom: 1px solid var(--client-line);
+}
+.dashboard-client [data-composer-step] { margin-bottom: 24px; }
+.dashboard-client #listing-form [hidden] { display: none !important; }
+.dashboard-client #listing-form > .actions { flex-wrap: wrap; }
+.dashboard-client .composer-publication-note { color: var(--client-muted); }
+@media (max-width: 600px) {
+    .dashboard-client .composer-progress button { flex-direction: column; align-items: flex-start; padding: 10px; font-size: 12px; }
+    .dashboard-client #listing-form > .actions > button { flex: 1 1 100%; }
+}

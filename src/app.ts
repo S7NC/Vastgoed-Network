@@ -6,6 +6,7 @@ import {
 } from "nostr-tools";
 import type * as MapLibre from "maplibre-gl";
 import "../assets/css/client.css";
+import "../assets/css/composer.css";
 import {
   buildListingTags,
   filterListings,
@@ -20,13 +21,23 @@ import {
 import {
   DEFAULT_BLOSSOM,
   DEFAULT_RELAYS,
+  OWN_RELAY,
   discover,
   publish,
   query,
   relayUrls,
   sign,
-  uploadImage,
+  prepareImage,
+  uploadPreparedImage,
+  type PreparedImage,
 } from "./network";
+import { PENDING_MEDIA_ENABLED } from "./media-config";
+import {
+  PENDING_MEDIA_TAG,
+  pendingMediaTags,
+  assertMediaGrant,
+  currentListing,
+} from "./pending-media";
 import { clearCache, readLocal, writeLocal } from "./storage";
 import {
   getLanguage,
@@ -43,6 +54,7 @@ import { createPublishingIdentity } from "./publishing-identity";
 import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
+import { mountLocationPicker } from "./location-picker";
 import { brandMarkup } from "./brand";
 
 const app = document.querySelector<HTMLElement>("#app");
@@ -63,6 +75,7 @@ let relays = DEFAULT_RELAYS;
 let blossom = DEFAULT_BLOSSOM;
 let events: Event[] = [];
 let pending: Event | null = null;
+let pendingUnresolved = false;
 let editing: Event | null = null;
 let profileEvent: Event | undefined;
 let relayEvent: Event | undefined;
@@ -74,6 +87,7 @@ let bounds: MapLibre.LngLatBounds | undefined;
 let searchBusy = false;
 let publishing = false;
 let identityGeneration = 0;
+let restoreAttempt = 0;
 let profileReady = false;
 let reports: string[] = [];
 let dashboardLoading = false;
@@ -82,11 +96,20 @@ let dashboardLoad = 0;
 let accountWriteRelays: string[] = [];
 let composerIdentityAdopted = false;
 let uploadingPhotos = false;
+let composerStep = 1;
+let composerAcknowledged = false;
+let composerComplete = false;
+let composerPendingId = "";
+let composerPublication: "initial" | "media" | "photos" | null = null;
+let composerValues: Record<string, FormDataEntryValue> | null = null;
+let resetComposer = false;
+let retryingPublication = false;
 const queuedPhotos: {
   id: string;
   file: File;
   url: string;
   uploaded?: string;
+  prepared?: PreparedImage;
 }[] = [];
 let detailContext:
   { listing: Listing; publisher: Record<string, unknown> } | undefined;
@@ -132,10 +155,7 @@ const addressLink = (listing: Listing) =>
       kind: 30402,
       pubkey: listing.pubkey,
       identifier: listing.identifier,
-      relays: (listing.pubkey === pubkey ? accountWriteRelays : relays).slice(
-        0,
-        4,
-      ),
+      relays: [OWN_RELAY],
     }),
   });
 const message = (text: string, error = false) => {
@@ -337,8 +357,8 @@ function initSearch() {
       </aside>
     </div>
     <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>
-    <p class="search-disclaimer">Showing listings retrieved from connected relays, not a complete market index. A signature does not verify property ownership. Verify properties and publishers independently.</p>
-    <details class="coverage-details"><summary>Network coverage &amp; relay settings</summary><form id="discovery-settings" class="coverage-form">${field("relays", "Discovery relays (maximum 8)", relays.join(", "))}<button class="button button-small">Save and reload</button></form><p id="relay-reports" class="muted"></p></details>`;
+    <p class="search-disclaimer">Listings are retrieved only from relay.vastgoed.net, not a complete market index. A signature does not verify property ownership. Verify properties and publishers independently.</p>
+    <details class="coverage-details"><summary>Listing relay coverage</summary><p>Listings and deletion requests are read only from wss://relay.vastgoed.net. Custom relays and shared-link hints cannot change this source.</p><p id="relay-reports" class="muted"></p></details>`;
   document
     .querySelector("#search-form")
     ?.addEventListener("submit", (event) => {
@@ -434,30 +454,6 @@ function initSearch() {
     history.replaceState(null, "", url);
     renderResults();
   });
-  document
-    .querySelector("#discovery-settings")
-    ?.addEventListener("submit", (event) => {
-      event.preventDefault();
-      run(async () => {
-        if (searchBusy)
-          throw new Error(
-            "Wait for the current relay discovery to finish before changing sources.",
-          );
-        relays = relayUrls(
-          String(
-            new FormData(event.currentTarget as HTMLFormElement).get("relays"),
-          ),
-        );
-        await writeLocal("discovery-relays", relays);
-        until = now();
-        events = [];
-        resultsPage = 1;
-        const url = new URL(location.href);
-        url.searchParams.delete("p");
-        history.replaceState(null, "", url);
-        await loadSearch();
-      });
-    });
   run(async () => {
     await createMap();
     renderResults();
@@ -691,11 +687,7 @@ async function loadSearch() {
   const button = document.querySelector<HTMLButtonElement>("#load-more");
   if (button) button.disabled = true;
   const refresh = document.querySelector<HTMLButtonElement>("#refresh");
-  const sourceSave = document.querySelector<HTMLButtonElement>(
-    "#discovery-settings button",
-  );
   if (refresh) refresh.disabled = true;
-  if (sourceSave) sourceSave.disabled = true;
   try {
     const result = await discover(relays, until);
     merge(result.events);
@@ -716,12 +708,28 @@ async function loadSearch() {
     searchBusy = false;
     if (button) button.disabled = false;
     if (refresh) refresh.disabled = false;
-    if (sourceSave) sourceSave.disabled = false;
     renderResults();
   }
 }
 
+function composerLocked() {
+  if (
+    publishing ||
+    retryingPublication ||
+    uploadingPhotos ||
+    pendingUnresolved
+  ) {
+    message(
+      "Finish the current publication or retry the pending signed event before changing listings or identities.",
+      true,
+    );
+    return true;
+  }
+  return false;
+}
+
 async function connect() {
+  if (composerLocked()) return;
   const attempt = ++identityGeneration;
   if (pubkey) {
     composerIdentityAdopted = false;
@@ -734,6 +742,7 @@ async function connect() {
       /* Storage may be disabled. */
     }
     pubkey = "";
+    resetComposer = true;
     editing = null;
     pending = null;
     profileEvent = undefined;
@@ -759,6 +768,8 @@ async function connect() {
 }
 
 async function useIdentity(key: string) {
+  if (composerLocked()) return;
+  resetComposer = true;
   composerIdentityAdopted = false;
   publishingIdentity.reset();
   clearQueuedPhotos();
@@ -812,8 +823,20 @@ function updateIdentity() {
     );
 }
 
-async function signedPublish(template: EventTemplate, key: string) {
-  if (publishing)
+async function signedPublish(
+  template: EventTemplate,
+  key: string,
+  mediaRegistration = false,
+) {
+  if (pendingUnresolved)
+    throw new Error(
+      "Retry the pending signed event before publishing another event.",
+    );
+  if (
+    publishing ||
+    retryingPublication ||
+    (uploadingPhotos && !mediaRegistration)
+  )
     throw new Error(
       "Wait for the current signing or publication request to finish.",
     );
@@ -829,6 +852,9 @@ async function signedPublish(template: EventTemplate, key: string) {
         "Identity changed during signing. Reconnect and try again.",
       );
     pending = event;
+    pendingUnresolved = true;
+    if (event.kind === 30402 && composerPublication)
+      composerPendingId = event.id;
     // Retain the address even if a relay stores the event but loses its acknowledgement.
     if (event.kind === 30402 && editing === baseline) editing = event;
     await sendPending();
@@ -840,34 +866,82 @@ async function signedPublish(template: EventTemplate, key: string) {
 
 async function sendPending() {
   if (!pending) return;
-  const event = pending;
-  const generation = identityGeneration;
-  if (event.pubkey !== pubkey)
-    throw new Error(
-      "Connect the identity that signed this event before retrying.",
+  if (retryingPublication) return;
+  retryingPublication = true;
+  updateComposerControls();
+  try {
+    const event = pending;
+    const generation = identityGeneration;
+    if (event.pubkey !== pubkey)
+      throw new Error(
+        "Connect the identity that signed this event before retrying.",
+      );
+    const retry = document.querySelector<HTMLButtonElement>("#retry-publish");
+    if (retry) retry.hidden = false;
+    const destinations =
+      event.kind === 30402 || event.kind === 5
+        ? [OWN_RELAY]
+        : [...new Set([...accountWriteRelays, ...relays])].slice(0, 12);
+    const result = await publish(event, destinations);
+    if (event.kind === 30402) {
+      const identifier = event.tags.find((tag) => tag[0] === "d")?.[1];
+      if (!identifier)
+        throw new Error("The listing is missing its address identifier.");
+      const accepted = await currentListing(event.pubkey, identifier);
+      if (accepted.id !== event.id) {
+        // A duplicate OK can acknowledge an obsolete version, not the current address.
+        adoptCurrentListing(accepted);
+        throw new Error(
+          "The current relay listing differs from the signed update. Review the current listing before publishing again.",
+        );
+      }
+    }
+    merge([event]);
+    if (event.pubkey !== pubkey || generation !== identityGeneration) return;
+    pendingUnresolved = false;
+    if (event.kind === 0) profileEvent = event;
+    if (event.kind === 10002) relayEvent = event;
+    if (event.id === composerPendingId) {
+      composerAcknowledged = true;
+      composerStep = 3;
+      composerComplete = composerPublication === "photos";
+      composerPendingId = "";
+      composerPublication = null;
+      publishingIdentity.refresh();
+    }
+    if (
+      !uploadingPhotos &&
+      page === "dashboard" &&
+      ((event.kind === 30402 && editing?.id === event.id) ||
+        event.kind === 5 ||
+        event.kind === 0 ||
+        event.kind === 10002)
+    )
+      renderDashboard();
+    let storageWarning = "";
+    try {
+      await writeLocal("events", events);
+    } catch {
+      storageWarning = ` ${t("Local storage warning: the acknowledged event could not be cached on this browser.")}`;
+    }
+    message(
+      `${result} ${result.startsWith(`${destinations.length}/${destinations.length}`) ? "" : "Partial success: retry to reach the remaining relays."}${storageWarning}`,
     );
-  const retry = document.querySelector<HTMLButtonElement>("#retry-publish");
-  if (retry) retry.hidden = false;
-  const destinations = [...new Set([...accountWriteRelays, ...relays])].slice(
-    0,
-    12,
-  );
-  const result = await publish(event, destinations);
-  merge([event]);
-  await writeLocal("events", events);
-  if (event.pubkey !== pubkey || generation !== identityGeneration) return;
-  if (event.kind === 0) profileEvent = event;
-  if (event.kind === 10002) relayEvent = event;
-  if (
-    page === "dashboard" &&
-    ((event.kind === 30402 && editing?.id === event.id) ||
-      event.kind === 0 ||
-      event.kind === 10002)
-  )
-    renderDashboard();
-  message(
-    `${result} ${result.startsWith(`${destinations.length}/${destinations.length}`) ? "" : "Partial success: retry to reach the remaining relays."}`,
-  );
+  } finally {
+    retryingPublication = false;
+    updateComposerControls();
+  }
+}
+
+function adoptCurrentListing(accepted: Event) {
+  pendingUnresolved = false;
+  pending = null;
+  composerPendingId = "";
+  composerPublication = null;
+  editing = accepted;
+  resetComposer = true;
+  merge([accepted]);
+  renderDashboard();
 }
 
 function ownListings() {
@@ -927,13 +1001,11 @@ async function loadDashboard() {
         return [];
       }
     });
-  const sources = [
-    ...new Set([...advertised, ...relays, ...DEFAULT_RELAYS]),
-  ].slice(0, 12);
+  const sources = [OWN_RELAY];
   accountWriteRelays = [...new Set(advertised)].slice(0, 8);
   dashboardReports = sources.map((url) => `${new URL(url).host}: searching`);
   renderDashboard();
-  // Own listings are queried by author, without site-specific tags or origins.
+  // Query all of this author's listings, but only on the Vastgoed relay.
   const results = await Promise.allSettled(
     sources.map(async (url) => {
       const [listings, deletions, profiles] = await Promise.all([
@@ -1007,7 +1079,7 @@ function updateDashboardCoverage() {
     status.textContent = !pubkey
       ? "No private key required"
       : dashboardLoading
-        ? "Searching your relays…"
+        ? "Searching relay.vastgoed.net…"
         : `${count} ${count === 1 ? "listing" : "listings"} loaded`;
   const reports = app?.querySelector<HTMLElement>("#dashboard-coverage");
   if (reports) reports.textContent = dashboardReports.join(" · ");
@@ -1065,6 +1137,28 @@ window.addEventListener("hashchange", showDashboardView);
 
 function mountClientShell(views: Record<string, HTMLElement>) {
   if (!app) return;
+  // Keep the fixed listing policy distinct from editable Nostr metadata settings.
+  const relayPanel = views.relays;
+  const settings = relayPanel?.querySelector("#settings-form");
+  const relayLabel = settings
+    ?.querySelector('[name="relays"]')
+    ?.closest("label");
+  if (relayLabel?.firstChild)
+    relayLabel.firstChild.textContent =
+      "Profile / NIP-65 metadata relays (maximum 8)";
+  relayPanel?.querySelectorAll("p.muted").forEach((node) => {
+    if (node.closest(".client-advertised-relays")) {
+      node.textContent = "No advertised metadata relay list found.";
+    } else {
+      node.textContent =
+        "Listings and deletion requests are read and published only on wss://relay.vastgoed.net. Browser settings and NIP-65 relays apply to metadata only. Publishing a NIP-65 list replaces your global read/write relay list.";
+    }
+  });
+  const empty = views.listings?.querySelector("div > p.muted");
+  if (empty && !ownListings().length)
+    empty.textContent = dashboardLoading
+      ? "Searching relay.vastgoed.net for existing listings…"
+      : "No listings found on relay.vastgoed.net. Listings stored only on other relays are not shown.";
   const profile = profileData(profileEvent);
   const avatar = safeUrl(String(profile.picture ?? ""));
   const name = String(
@@ -1106,6 +1200,8 @@ function mountClientShell(views: Record<string, HTMLElement>) {
     link.addEventListener("click", (event) => {
       if (link.dataset.clientNav === "editor" && editing) {
         event.preventDefault();
+        if (composerLocked()) return;
+        resetComposer = true;
         editing = null;
         clearQueuedPhotos();
         setDashboardView("editor");
@@ -1170,6 +1266,24 @@ function mountClientShell(views: Record<string, HTMLElement>) {
 
 function renderDashboard() {
   if (!app) return;
+  const previousForm = app.querySelector<HTMLFormElement>("#listing-form");
+  if (resetComposer) {
+    composerValues = null;
+    composerStep = 1;
+    composerAcknowledged = false;
+    composerComplete = false;
+    composerPendingId = "";
+    composerPublication = null;
+    resetComposer = false;
+  } else if (previousForm) {
+    composerValues = Object.fromEntries(new FormData(previousForm));
+  }
+  if (!pubkey || (!editing && composerAcknowledged)) {
+    composerAcknowledged = false;
+    composerComplete = false;
+    composerStep = 1;
+  }
+  if (!pending) composerPendingId = "";
   let anonymousLogin: HTMLElement | undefined;
   if (!pubkey) {
     app.innerHTML =
@@ -1324,15 +1438,15 @@ function renderDashboard() {
   const empty = listingPanel.querySelector<HTMLElement>("div > p.muted");
   if (!list.length && empty)
     empty.textContent = dashboardLoading
-      ? "Searching your advertised relays for existing listings…"
-      : "No NIP-99 listings were returned by these relays. Check Relays, add a missing relay, and refresh.";
+      ? "Searching relay.vastgoed.net for existing listings…"
+      : "No listings found on relay.vastgoed.net. Listings stored only on other relays are not shown.";
   const editorPanel = app
     .querySelector("#listing-form")!
     .closest<HTMLElement>("section")!;
   if (!pubkey)
     editorPanel.insertAdjacentHTML(
       "afterbegin",
-      '<div class="guest-composer-intro"><p class="eyebrow">Publish for free</p><h2>Start with your property, not an account.</h2><p>Add the details and choose your photographs first. No email signup is needed. Choose a publishing identity when you are ready.</p></div>',
+      '<div class="guest-composer-intro"><p class="eyebrow">Publish for free</p><h2>Start with your property, not an account.</h2><p>Add your property details, choose a publishing identity, then add photographs. No email signup is needed.</p></div>',
     );
   editorPanel
     .querySelector("#listing-form .actions")
@@ -1344,9 +1458,171 @@ function renderDashboard() {
     ?.closest("label")
     ?.insertAdjacentHTML(
       "afterend",
-      '<div class="composer-photo-queue" id="composer-photo-queue"></div><button class="button-secondary" type="button" id="upload-queued-photos">Upload selected photos</button><p class="muted">Selected photos stay on this device until you choose a signer and upload. Uploads are public.</p>',
+      '<div class="composer-photo-queue" id="composer-photo-queue"></div><button class="button-secondary" type="button" id="upload-queued-photos">Upload selected photos</button><p class="muted">Selection never uploads automatically. Uploads are public and are only available after the listing is acknowledged.</p>',
     );
-  const draftStorageKey = `draft:${pubkey || "guest"}`;
+  const composerForm =
+    editorPanel.querySelector<HTMLFormElement>("#listing-form")!;
+  mountLocationPicker(composerForm);
+  composerForm.noValidate = true;
+  if (composerValues)
+    for (const [name, value] of Object.entries(composerValues)) {
+      const control = composerForm.elements.namedItem(name);
+      if (
+        typeof value === "string" &&
+        control instanceof HTMLElement &&
+        "value" in control
+      )
+        (control as HTMLInputElement).value = value;
+    }
+  const infoStep = document.createElement("div");
+  infoStep.dataset.composerStep = "1";
+  const photoStep = document.createElement("div");
+  photoStep.dataset.composerStep = "3";
+  const imageLabel = composerForm
+    .querySelector('[name="images"]')!
+    .closest("label")!;
+  while (composerForm.firstElementChild !== imageLabel)
+    infoStep.append(composerForm.firstElementChild!);
+  while (
+    composerForm.firstElementChild &&
+    !composerForm.firstElementChild.classList.contains("publishing-identity")
+  )
+    photoStep.append(composerForm.firstElementChild);
+  publishingIdentity.element.dataset.composerStep = "2";
+  composerForm.prepend(infoStep);
+  publishingIdentity.element.after(photoStep);
+  photoStep.insertAdjacentHTML(
+    "afterbegin",
+    '<h3>Add photographs</h3><p>Your listing has been acknowledged. Register public pending photo hashes, upload photographs, then publish the image update at the same listing address. Pending hashes expire within one hour and do not appear in the gallery.</p><p id="pending-media-rollout" class="client-notice" hidden>Photo uploads are paused until the relay and Blossom pending-media checks are confirmed. You can still publish listing information or finish without photos.</p>',
+  );
+  if (!publishingIdentity.element.querySelector(".composer-publication-note"))
+    publishingIdentity.element.insertAdjacentHTML(
+      "beforeend",
+      '<p class="composer-publication-note">Publishing makes your listing public immediately. New listings are published without photos first. Existing listing photos are kept.</p>',
+    );
+  composerForm.insertAdjacentHTML(
+    "afterbegin",
+    '<nav class="composer-progress" aria-label="Publishing progress"><ol><li><button type="button" data-composer-go="1"><span>1</span>Listing info</button></li><li><button type="button" data-composer-go="2"><span>2</span>Sign &amp; publish</button></li><li><button type="button" data-composer-go="3"><span>3</span>Photos</button></li></ol></nav><p id="composer-status" role="status" aria-live="polite"></p>',
+  );
+  composerForm
+    .querySelector(".actions")!
+    .insertAdjacentHTML(
+      "afterbegin",
+      '<button type="button" id="composer-back" class="button-secondary">Back to info</button><button type="button" id="composer-next" class="button">Next: choose signer</button><button type="button" id="finish-listing" class="button-secondary">Finish without adding photos</button><button type="button" id="reconcile-pending-media" class="button-secondary" hidden>Reconcile expired photo registration</button>',
+    );
+  composerForm
+    .querySelector("#reconcile-pending-media")!
+    .addEventListener("click", () =>
+      run(async () => {
+        if (
+          publishing ||
+          retryingPublication ||
+          uploadingPhotos ||
+          !pendingUnresolved ||
+          !pending ||
+          composerPublication !== "media" ||
+          pending.id !== composerPendingId
+        )
+          return;
+        const unresolved = pending;
+        const grants = unresolved.tags.filter(
+          (tag) => tag[0] === PENDING_MEDIA_TAG,
+        );
+        if (!grants.some((tag) => Number(tag[3]) <= now()))
+          throw new Error(
+            "This photo registration is still valid. Retry the identical signed event before continuing.",
+          );
+        const identifier = unresolved.tags.find((tag) => tag[0] === "d")?.[1];
+        if (!identifier || unresolved.pubkey !== pubkey)
+          throw new Error(
+            "Connect the identity that signed this registration before reconciling it.",
+          );
+        const key = pubkey;
+        const generation = identityGeneration;
+        uploadingPhotos = true;
+        updateComposerControls();
+        try {
+          const accepted = await currentListing(key, identifier);
+          if (
+            key !== pubkey ||
+            generation !== identityGeneration ||
+            pending !== unresolved
+          )
+            return;
+          // Expired references cannot grant uploads; adopt the authoritative address for review.
+          adoptCurrentListing(accepted);
+          message(
+            "Expired photo registration reconciled. Review the current listing and renew the photo references before uploading.",
+          );
+        } finally {
+          uploadingPhotos = false;
+          updateComposerControls();
+        }
+      }),
+    );
+  const validateInfo = () => {
+    infoStep.hidden = false;
+    const controls = infoStep.querySelectorAll<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >("input, textarea, select");
+    if (![...controls].every((control) => control.reportValidity())) {
+      composerStep = 1;
+      updateComposerControls();
+      return false;
+    }
+    try {
+      buildListingTags(
+        { ...listingInput(composerForm), images: [] },
+        "validation",
+        now(),
+      );
+      return true;
+    } catch (error) {
+      composerStep = 1;
+      updateComposerControls();
+      message(
+        error instanceof Error ? error.message : "Review the listing fields.",
+        true,
+      );
+      return false;
+    }
+  };
+  const goToSigner = () => {
+    if (!composerPendingId && !validateInfo()) return;
+    composerStep = 2;
+    updateComposerControls();
+  };
+  composerForm
+    .querySelector("#composer-next")!
+    .addEventListener("click", goToSigner);
+  composerForm
+    .querySelectorAll<HTMLButtonElement>("[data-composer-go]")
+    .forEach((button) =>
+      button.addEventListener("click", () => {
+        const step = Number(button.dataset.composerGo);
+        if (step === 2) goToSigner();
+        else if (step === 1 || composerAcknowledged) {
+          composerStep = step;
+          updateComposerControls();
+        }
+      }),
+    );
+  composerForm
+    .querySelector("#composer-back")!
+    .addEventListener("click", () => {
+      composerStep = 1;
+      updateComposerControls();
+    });
+  composerForm
+    .querySelector("#finish-listing")!
+    .addEventListener("click", () => {
+      if (!composerAcknowledged || composerPendingId) return;
+      composerComplete = true;
+      updateComposerControls();
+      message(
+        "Listing published. You can add photographs later with the same publishing identity.",
+      );
+    });
   editorPanel
     .querySelector("#save-draft")
     ?.insertAdjacentHTML(
@@ -1367,7 +1643,7 @@ function renderDashboard() {
     .closest<HTMLElement>("section")!;
   const mediaPanel = document.createElement("section");
   mediaPanel.className = "panel";
-  mediaPanel.innerHTML = `<h2>Media & Storage</h2><p class="muted">Images are uploaded directly from your browser to Blossom. Your own server can be set here later.</p><form id="media-settings">${field("blossom", "Blossom upload server", blossom, "url", "required")}<button class="button">Save media settings</button></form><p class="muted">Upload property photographs from the listing editor. Files are public and are re-encoded to strip EXIF metadata.</p>`;
+  mediaPanel.innerHTML = `<h2>Media & Storage</h2><p class="muted">Images upload directly to blossom.vastgoed.net by default. You may optionally configure a custom HTTPS Blossom server. Listings and deletions always use relay.vastgoed.net.</p><form id="media-settings">${field("blossom", "Blossom upload server", blossom, "url", "required")}<button class="button">Save media settings</button></form><p class="muted">Upload property photographs from the listing editor. Files are public and are re-encoded to strip EXIF metadata.</p>`;
   app
     .querySelector<HTMLInputElement>('#settings-form [name="blossom"]')
     ?.closest("label")
@@ -1375,7 +1651,7 @@ function renderDashboard() {
   relayPanel.querySelector("h2")!.textContent = "Relays";
   relayPanel.querySelector("h2")!.insertAdjacentHTML(
     "afterend",
-    `<p class="muted">Your advertised NIP-65 relays are used to find existing listings. Updates are sent to your write relays as well as the browser publishing settings.</p><div class="client-advertised-relays">${
+    `<p class="muted">Listings and deletion requests use only relay.vastgoed.net. Advertised NIP-65 relays and browser relay settings apply to profile and relay-list metadata only.</p><div class="client-advertised-relays">${
       (relayEvent?.tags ?? [])
         .filter((tag) => tag[0] === "r")
         .map(
@@ -1383,7 +1659,7 @@ function renderDashboard() {
             `<div class="relay-row"><span class="identity-key">${escape(tag[1])}</span><span class="badge">${escape(tag[2] === "read" ? "Read" : tag[2] === "write" ? "Write" : "Read / Write")}</span></div>`,
         )
         .join("") ||
-      '<p class="muted">No advertised relay list found. Browser settings and default relays are used as fallbacks.</p>'
+      '<p class="muted">No advertised metadata relay list found.</p>'
     }</div>`,
   );
   const emailPanel = createEmailView(preview);
@@ -1458,15 +1734,17 @@ function renderDashboard() {
       setDashboardView("editor");
       document.querySelector<HTMLButtonElement>("#restore-draft")?.click();
     });
-  document
-    .querySelector("#reload-dashboard")
-    ?.addEventListener("click", () => run(loadDashboard));
+  document.querySelector("#reload-dashboard")?.addEventListener("click", () => {
+    if (!composerLocked()) run(loadDashboard);
+  });
   document
     .querySelectorAll<
       HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement
     >("#profile-form input, #profile-form textarea, #profile-form button")
     .forEach((control) => (control.disabled = !profileReady));
   document.querySelector("#new-listing")?.addEventListener("click", () => {
+    if (composerLocked()) return;
+    resetComposer = true;
     editing = null;
     clearQueuedPhotos();
     renderDashboard();
@@ -1522,6 +1800,9 @@ function renderDashboard() {
     .querySelectorAll<HTMLButtonElement>("[data-edit]")
     .forEach((button) =>
       button.addEventListener("click", () => {
+        if (composerLocked()) return;
+        resetComposer = true;
+        clearQueuedPhotos();
         editing =
           events.find((event) => event.id === button.dataset.edit) ?? null;
         renderDashboard();
@@ -1578,22 +1859,70 @@ function renderDashboard() {
       event.preventDefault();
       const form = event.currentTarget as HTMLFormElement;
       run(async () => {
-        const button =
-          form.querySelector<HTMLButtonElement>("#publish-listing")!;
-        button.disabled = true;
+        if (composerStep === 1) {
+          goToSigner();
+          return;
+        }
+        if (composerPendingId) {
+          await sendPending();
+          return;
+        }
+        if (!validateInfo()) return;
+        updateComposerControls();
         try {
           publishingIdentity.assertReady(pubkey);
           let input = listingInput(form);
+          if (composerStep === 2) {
+            input = {
+              ...input,
+              images: [],
+            };
+          }
           const key = pubkey;
           const identifier =
             editing?.tags.find((t) => t[0] === "d")?.[1] ?? crypto.randomUUID();
           const publishedAt =
-            Number(editing?.tags.find((t) => t[0] === "published_at")?.[1]) ||
-            now();
-          let tags = buildListingTags(input, identifier, publishedAt);
-          await uploadQueuedPhotos(form);
-          input = listingInput(form);
-          tags = buildListingTags(input, identifier, publishedAt);
+            editing?.tags.find((t) => t[0] === "published_at")?.[1] ??
+            String(now());
+          let tags = buildListingTags(input, identifier, Number(publishedAt));
+          if (composerStep === 2)
+            tags.push(
+              ...(editing?.tags.filter((tag) => tag[0] === "image") ?? []),
+            );
+          if (composerStep === 3) {
+            if (!composerAcknowledged)
+              throw new Error("Publish the listing before uploading photos.");
+            await uploadQueuedPhotos(form);
+            // Even previously uploaded photos must not overwrite a newer remote revision.
+            uploadingPhotos = true;
+            updateComposerControls();
+            try {
+              const accepted = await currentListing(key, identifier);
+              if (!form.isConnected || key !== pubkey)
+                throw new Error(
+                  "The publishing identity has changed. Please try again.",
+                );
+              if (accepted.id !== editing?.id) {
+                adoptCurrentListing(accepted);
+                throw new Error(
+                  "The current relay listing changed before the final photo update. Reload it and review the current details before publishing.",
+                );
+              }
+            } finally {
+              uploadingPhotos = false;
+              updateComposerControls();
+            }
+            input = listingInput(form);
+            tags = buildListingTags(input, identifier, Number(publishedAt));
+          }
+          tags = tags.map((tag) =>
+            tag[0] === "image"
+              ? (editing?.tags.find(
+                  (existing) =>
+                    existing[0] === "image" && existing[1] === tag[1],
+                ) ?? tag)
+              : tag,
+          );
           // Preserve third-party metadata we do not edit, excluding obsolete coordinates.
           const managed = new Set([
             "d",
@@ -1617,10 +1946,33 @@ function renderDashboard() {
             "longitude",
             "image",
             "g",
+            PENDING_MEDIA_TAG,
           ]);
           tags.push(
-            ...(editing?.tags.filter((tag) => !managed.has(tag[0])) ?? []),
+            ...(editing?.tags.filter(
+              (tag) =>
+                !managed.has(tag[0]) ||
+                (tag[0] === "t" && tag[1] !== "real-estate"),
+            ) ?? []),
           );
+          if (composerStep === 3)
+            tags.push(
+              ...(editing?.tags.filter(
+                (tag) =>
+                  tag[0] === PENDING_MEDIA_TAG &&
+                  Number(tag[3]) > now() &&
+                  queuedPhotos.some(
+                    (photo) =>
+                      !photo.uploaded && photo.prepared?.hash === tag[1],
+                  ),
+              ) ?? []),
+            );
+          if (tags.length > 64)
+            throw new Error(
+              "This listing exceeds the relay's 64-tag limit. Remove some photographs or optional metadata.",
+            );
+          composerPublication = composerStep === 2 ? "initial" : "photos";
+          composerComplete = false;
           await signedPublish(
             {
               kind: 30402,
@@ -1631,18 +1983,21 @@ function renderDashboard() {
             key,
           );
         } finally {
-          button.disabled = false;
+          updateComposerControls();
         }
       });
     });
   document.querySelector("#save-draft")?.addEventListener("click", () =>
     run(async () => {
-      await writeLocal(draftStorageKey, {
+      await writeLocal(`draft:${pubkey || "guest"}`, {
         input: listingInput(document.querySelector("#listing-form")!),
         editing,
+        pending: composerPendingId ? pending : null,
+        publication: composerPendingId ? composerPublication : null,
         photos: queuedPhotos.map((photo) => ({
           file: photo.file,
           uploaded: photo.uploaded,
+          prepared: photo.prepared,
         })),
       });
       message("Draft saved on this browser only.");
@@ -1650,15 +2005,61 @@ function renderDashboard() {
   );
   document.querySelector("#restore-draft")?.addEventListener("click", () =>
     run(async () => {
+      const attempt = ++restoreAttempt;
+      if (composerLocked()) return;
+      const key = pubkey;
+      const generation = identityGeneration;
+      const expectedEditing = editing;
+      const expectedForm =
+        document.querySelector<HTMLFormElement>("#listing-form");
+      const current = () =>
+        attempt === restoreAttempt &&
+        key === pubkey &&
+        generation === identityGeneration &&
+        !!expectedForm?.isConnected &&
+        document.querySelector("#listing-form") === expectedForm &&
+        !composerLocked() &&
+        editing === expectedEditing;
       const draft = await readLocal<{
         input: ListingInput;
         editing: Event | null;
-        photos?: { file: File | Blob; uploaded?: string }[];
-      } | null>(draftStorageKey, null);
+        pending?: Event | null;
+        publication?: "initial" | "media" | "photos" | null;
+        photos?: {
+          file: File | Blob;
+          uploaded?: string;
+          prepared?: PreparedImage;
+        }[];
+      } | null>(`draft:${key || "guest"}`, null);
+      if (!current()) return;
       if (!draft)
         throw new Error("No draft saved for this identity on this browser.");
-      editing = draft.editing;
-      clearQueuedPhotos();
+      const validListing = (event: Event) => {
+        try {
+          return (
+            !!key &&
+            event.pubkey === key &&
+            event.kind === 30402 &&
+            Number.isSafeInteger(event.created_at) &&
+            event.created_at >= 0 &&
+            !!event.tags.find((tag) => tag[0] === "d" && tag[1]?.trim()) &&
+            verifyEvent(event)
+          );
+        } catch {
+          return false;
+        }
+      };
+      if (
+        (draft.editing && !validListing(draft.editing)) ||
+        (draft.pending &&
+          (!validListing(draft.pending) ||
+            draft.pending.id !== draft.editing?.id ||
+            !["initial", "media", "photos"].includes(draft.publication ?? "")))
+      )
+        throw new Error(
+          "Draft signed listing is invalid or belongs to another publishing identity.",
+        );
+      const photos: Omit<(typeof queuedPhotos)[number], "id" | "url">[] = [];
       for (const photo of (draft.photos ?? []).slice(0, 12)) {
         if (
           photo.file instanceof Blob &&
@@ -1671,15 +2072,61 @@ function renderDashboard() {
               : new File([photo.file], "property-photo", {
                   type: photo.file.type,
                 });
-          queuedPhotos.push({
-            id: crypto.randomUUID(),
+          let prepared: PreparedImage | undefined;
+          if (photo.prepared) {
+            const { blob, hash } = photo.prepared;
+            if (
+              !(blob instanceof Blob) ||
+              !blob.size ||
+              blob.size > 20 * 1024 * 1024 ||
+              !["image/jpeg", "image/png", "image/webp"].includes(blob.type) ||
+              typeof hash !== "string" ||
+              !/^[0-9a-f]{64}$/.test(hash)
+            )
+              throw new Error(
+                "The saved processed photograph is invalid. Restore a valid draft or select the photograph again.",
+              );
+            const bytes = await blob.arrayBuffer();
+            if (!current()) return;
+            const hashed = await crypto.subtle.digest("SHA-256", bytes);
+            if (!current()) return;
+            const digest = [...new Uint8Array(hashed)]
+              .map((byte) => byte.toString(16).padStart(2, "0"))
+              .join("");
+            if (digest !== hash)
+              throw new Error(
+                "The saved processed photograph does not match its hash. Select the photograph again.",
+              );
+            prepared = { blob, hash };
+          }
+          photos.push({
             file,
-            url: URL.createObjectURL(file),
             uploaded: photo.uploaded,
+            prepared,
           });
         }
       }
+      if (!current()) return;
+      editing = draft.editing;
+      resetComposer = true;
+      clearQueuedPhotos();
+      queuedPhotos.push(
+        ...photos.map((photo) => ({
+          ...photo,
+          id: crypto.randomUUID(),
+          url: URL.createObjectURL(photo.file),
+        })),
+      );
       renderDashboard();
+      if (draft.pending) {
+        pending = draft.pending;
+        editing = draft.pending;
+        pendingUnresolved = true;
+        composerPendingId = pending.id;
+        composerPublication = draft.publication!;
+        composerStep = 2;
+        updateComposerControls();
+      }
       const form = document.querySelector<HTMLFormElement>("#listing-form")!;
       for (const [name, value] of Object.entries(draft.input)) {
         const control = form.elements.namedItem(
@@ -1697,7 +2144,6 @@ function renderDashboard() {
       const input = event.currentTarget as HTMLInputElement;
       const files = [...(input.files ?? [])];
       if (!files.length) return;
-      const form = document.querySelector<HTMLFormElement>("#listing-form")!;
       run(async () => {
         try {
           if (queuedPhotos.length + files.length > 12)
@@ -1716,20 +2162,9 @@ function renderDashboard() {
             });
           renderQueuedPhotos();
           updateComposerControls();
-          if (pubkey) {
-            try {
-              publishingIdentity.assertReady(pubkey);
-            } catch {
-              message(
-                "Photographs selected locally. Choose a signer and save your key backup before uploading.",
-              );
-              return;
-            }
-            await uploadQueuedPhotos(form);
-          } else
-            message(
-              "Photographs selected locally. Choose a signer when you are ready to upload and publish.",
-            );
+          message(
+            "Photographs selected locally. Nothing is uploaded until you choose to upload or publish the photo update.",
+          );
         } finally {
           input.value = "";
         }
@@ -1781,7 +2216,7 @@ function renderDashboard() {
         relays = next;
         blossom = url;
         message(
-          "Browser settings saved. Public relay discovery settings are unchanged.",
+          "Metadata relay settings saved. Listings and deletions always use relay.vastgoed.net.",
         );
       });
     });
@@ -1854,6 +2289,10 @@ function renderLocalPreview() {
 }
 
 function adoptPublishingIdentity(key: string) {
+  if (composerLocked())
+    throw new Error(
+      "Retry the pending signed event before changing publishing identity.",
+    );
   if (editing && editing.pubkey !== key)
     throw new Error(
       "An existing listing must keep its original publishing identity.",
@@ -1898,13 +2337,73 @@ function clearQueuedPhotos() {
 }
 
 function updateComposerControls() {
-  publishingIdentity.element.inert = uploadingPhotos || publishing;
+  const busy = uploadingPhotos || publishing || retryingPublication;
+  const awaitingAck = !!composerPendingId;
+  publishingIdentity.element.inert = busy || awaitingAck;
+  document
+    .querySelectorAll<HTMLElement>("[data-composer-step]")
+    .forEach((section) => {
+      section.hidden = Number(section.dataset.composerStep) !== composerStep;
+    });
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-composer-go]")
+    .forEach((button) => {
+      const step = Number(button.dataset.composerGo);
+      button.disabled = busy || (step === 3 && !composerAcknowledged);
+      if (step === composerStep) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+    });
+  const status = document.querySelector("#composer-status");
+  if (status)
+    status.textContent = awaitingAck
+      ? "Awaiting relay acknowledgement. Retry the same signed event before continuing."
+      : composerComplete
+        ? "Listing published. Your changes are acknowledged."
+        : composerStep === 1
+          ? "Step 1 of 3: Add and review your listing information."
+          : composerStep === 2
+            ? "Step 2 of 3: Choose your signer and publish the listing."
+            : "Step 3 of 3: Your listing is public. Photographs are optional.";
+  const next = document.querySelector<HTMLButtonElement>("#composer-next");
+  if (next) {
+    next.hidden = composerStep !== 1;
+    next.disabled = busy;
+  }
+  const back = document.querySelector<HTMLButtonElement>("#composer-back");
+  if (back) {
+    back.hidden = composerStep === 1;
+    back.disabled = busy;
+  }
+  const finish = document.querySelector<HTMLButtonElement>("#finish-listing");
+  if (finish) {
+    finish.hidden = composerStep !== 3;
+    finish.disabled = busy || awaitingAck;
+  }
+  const reconcile = document.querySelector<HTMLButtonElement>(
+    "#reconcile-pending-media",
+  );
+  if (reconcile) {
+    reconcile.hidden = !awaitingAck || composerPublication !== "media";
+    reconcile.disabled = busy;
+  }
   const publishButton =
     document.querySelector<HTMLButtonElement>("#publish-listing");
-  if (publishButton) publishButton.disabled = uploadingPhotos || publishing;
+  if (publishButton) {
+    publishButton.hidden = composerStep === 1;
+    publishButton.disabled = busy;
+    publishButton.textContent = awaitingAck
+      ? "Retry signed listing"
+      : composerStep === 3
+        ? "Upload photos and publish update"
+        : "Sign and publish";
+  }
+  const retry = document.querySelector<HTMLButtonElement>("#retry-publish");
+  if (retry) retry.disabled = busy;
   const uploadButton = document.querySelector<HTMLButtonElement>(
     "#upload-queued-photos",
   );
+  const rollout = document.querySelector<HTMLElement>("#pending-media-rollout");
+  if (rollout) rollout.hidden = PENDING_MEDIA_ENABLED;
   let ready = false;
   try {
     publishingIdentity.assertReady(pubkey);
@@ -1914,13 +2413,16 @@ function updateComposerControls() {
   }
   if (uploadButton)
     uploadButton.disabled =
+      !PENDING_MEDIA_ENABLED ||
       !ready ||
-      uploadingPhotos ||
-      publishing ||
+      !composerAcknowledged ||
+      composerStep !== 3 ||
+      awaitingAck ||
+      busy ||
       !queuedPhotos.some((photo) => !photo.uploaded);
   document
     .querySelectorAll<HTMLButtonElement>("[data-remove-photo]")
-    .forEach((button) => (button.disabled = uploadingPhotos || publishing));
+    .forEach((button) => (button.disabled = busy || awaitingAck));
 }
 
 function renderQueuedPhotos() {
@@ -1936,7 +2438,13 @@ function renderQueuedPhotos() {
     .querySelectorAll<HTMLButtonElement>("[data-remove-photo]")
     .forEach((button) =>
       button.addEventListener("click", () => {
-        if (uploadingPhotos || publishing) return;
+        if (
+          uploadingPhotos ||
+          publishing ||
+          retryingPublication ||
+          composerPendingId
+        )
+          return;
         const index = queuedPhotos.findIndex(
           (photo) => photo.id === button.dataset.removePhoto,
         );
@@ -1962,7 +2470,24 @@ function renderQueuedPhotos() {
 }
 
 async function uploadQueuedPhotos(form: HTMLFormElement) {
+  if (!composerAcknowledged || composerStep !== 3 || composerPendingId)
+    throw new Error(
+      "Wait for the initial listing acknowledgement before uploading photographs.",
+    );
+  const images = form.elements.namedItem("images") as HTMLTextAreaElement;
+  images.value = [
+    ...new Set([
+      ...images.value.split("\n").filter(Boolean),
+      ...queuedPhotos.flatMap((photo) =>
+        photo.uploaded ? [photo.uploaded] : [],
+      ),
+    ]),
+  ].join("\n");
   if (!queuedPhotos.some((photo) => !photo.uploaded)) return;
+  if (!PENDING_MEDIA_ENABLED)
+    throw new Error(
+      "Photo uploads are paused until the relay and Blossom pending-media checks are confirmed.",
+    );
   if (uploadingPhotos)
     throw new Error("Wait for the current photo upload to finish.");
   const key = pubkey;
@@ -1971,14 +2496,7 @@ async function uploadQueuedPhotos(form: HTMLFormElement) {
   uploadingPhotos = true;
   updateComposerControls();
   try {
-    for (const photo of queuedPhotos.filter((photo) => !photo.uploaded)) {
-      message("Processing photograph and requesting upload authorization…");
-      const url = await uploadImage(
-        photo.file,
-        blossom,
-        key,
-        publishingIdentity.signer(key),
-      );
+    const ensureIdentity = () => {
       if (
         key !== pubkey ||
         generation !== identityGeneration ||
@@ -1987,6 +2505,104 @@ async function uploadQueuedPhotos(form: HTMLFormElement) {
         throw new Error(
           "The publishing identity has changed. Please try again.",
         );
+    };
+    const identifier = editing?.tags.find((tag) => tag[0] === "d")?.[1];
+    if (!editing || !identifier || editing.pubkey !== key)
+      throw new Error(
+        "Publish the listing with this identity before registering photographs.",
+      );
+    for (const photo of queuedPhotos.filter((photo) => !photo.uploaded)) {
+      message(
+        "Preparing photographs and calculating their public pending hashes.",
+      );
+      photo.prepared ??= await prepareImage(photo.file);
+      ensureIdentity();
+    }
+    const prepared = queuedPhotos
+      .filter((photo) => !photo.uploaded)
+      .map((photo) => photo.prepared!);
+    let accepted = await currentListing(key, identifier);
+    ensureIdentity();
+    if (accepted.id !== editing.id) {
+      adoptCurrentListing(accepted);
+      throw new Error(
+        "The current relay listing differs from this editor. Reload the listing and review it before registering photographs.",
+      );
+    }
+    if (accepted.tags.find((tag) => tag[0] === "status")?.[1] !== "active")
+      throw new Error(
+        "Only an active accepted listing can authorize photo uploads.",
+      );
+    const listingExpiry = accepted.tags.find(
+      (tag) => tag[0] === "expiration",
+    )?.[1];
+    if (
+      listingExpiry !== undefined &&
+      (!/^\d+$/.test(listingExpiry) || Number(listingExpiry) <= now())
+    )
+      throw new Error(
+        "This listing has expired and cannot authorize photo uploads.",
+      );
+    const hashes = new Set(prepared.map((image) => image.hash));
+    let needsRegistration = accepted.tags.some(
+      (tag) => tag[0] === PENDING_MEDIA_TAG && !hashes.has(tag[1]),
+    );
+    for (const image of prepared) {
+      try {
+        assertMediaGrant(accepted, image);
+      } catch {
+        needsRegistration = true;
+      }
+    }
+    if (needsRegistration) {
+      const createdAt = Math.max(now(), accepted.created_at + 1);
+      const tags = [
+        ...accepted.tags.filter((tag) => tag[0] !== PENDING_MEDIA_TAG),
+        ...pendingMediaTags(
+          prepared,
+          createdAt,
+          listingExpiry === undefined ? undefined : Number(listingExpiry),
+        ),
+      ];
+      if (tags.length > 64)
+        throw new Error(
+          "This listing exceeds the relay's 64-tag limit. Remove some photographs or optional metadata.",
+        );
+      composerPublication = "media";
+      composerComplete = false;
+      message("Signing public pending photo references before uploading.");
+      await signedPublish(
+        { kind: 30402, created_at: createdAt, tags, content: accepted.content },
+        key,
+        true,
+      );
+      ensureIdentity();
+    }
+    for (const photo of queuedPhotos.filter((photo) => !photo.uploaded)) {
+      // Duplicate selections share one retained image and one successful upload.
+      const duplicate = queuedPhotos.find(
+        (other) =>
+          other.uploaded && other.prepared?.hash === photo.prepared!.hash,
+      );
+      const url =
+        duplicate?.uploaded ??
+        (await uploadPreparedImage(
+          photo.prepared!,
+          blossom,
+          key,
+          publishingIdentity.signer(key),
+          async () => {
+            ensureIdentity();
+            accepted = await currentListing(key, identifier);
+            ensureIdentity();
+            if (accepted.id !== editing?.id)
+              throw new Error(
+                "The current relay listing changed before upload. Review its latest version and signer instead of retrying blindly.",
+              );
+            assertMediaGrant(accepted, photo.prepared!);
+          },
+        ));
+      ensureIdentity();
       photo.uploaded = url;
       const images = form.elements.namedItem("images") as HTMLTextAreaElement;
       images.value = [
@@ -2015,7 +2631,7 @@ function listingInput(form: HTMLFormElement): ListingInput {
 async function showListing() {
   if (!app) return;
   app.innerHTML =
-    '<p class="notice">Loading property from connected relays…</p>';
+    '<p class="notice">Loading property from relay.vastgoed.net…</p>';
   const value = params.get("address") ?? "";
   const decoded = nip19.decode(value);
   if (decoded.type !== "naddr" || decoded.data.kind !== 30402)
@@ -2057,7 +2673,7 @@ async function showListing() {
       : null;
   if (!listing)
     throw new Error(
-      "Listing unavailable, removed, or not found on the connected relays.",
+      "Listing unavailable, removed, or not found on relay.vastgoed.net.",
     );
   const profile = events
     .filter((event) => event.kind === 0 && event.pubkey === author)
@@ -2131,7 +2747,7 @@ async function showProfile() {
       .filter((listing) => listing.pubkey === author)
       .map(card)
       .join("") ||
-    '<p class="empty-state">No active real estate listings found on the connected relays.</p>'
+    '<p class="empty-state">No active real estate listings found on relay.vastgoed.net.</p>'
   }</div>`;
 }
 
@@ -2181,12 +2797,6 @@ async function boot() {
   if (!app) return;
   events = [];
   merge(await readLocal<Event[]>("events", []));
-  const stored = await readLocal<string[]>("discovery-relays", DEFAULT_RELAYS);
-  try {
-    relays = relayUrls(stored.join(","));
-  } catch {
-    relays = DEFAULT_RELAYS;
-  }
   try {
     const key = sessionStorage.getItem("vastgoed-pubkey") ?? "";
     if (/^[a-f0-9]{64}$/.test(key)) pubkey = key;
@@ -2260,7 +2870,8 @@ window.addEventListener("popstate", () => {
 
 run(boot);
 window.addEventListener("pagehide", () => {
-  if (composerIdentityAdopted) {
+  // Keep unresolved signed events retryable on back/forward-cache restoration.
+  if (composerIdentityAdopted && !pendingUnresolved) {
     identityGeneration++;
     pubkey = "";
     pending = null;

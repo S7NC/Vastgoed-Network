@@ -677,6 +677,176 @@ const fr = {
     "Utilisez une extension ou générez une nouvelle paire de clés. Les clés générées restent uniquement en mémoire : téléchargez votre sauvegarde en texte clair et confirmez son enregistrement avant tout envoi public ou toute signature.",
   "Upload your selected photographs, review your listing, then sign and publish to your chosen relays.":
     "Envoyez vos photos sélectionnées, vérifiez votre annonce, puis signez et publiez sur les relais de votre choix.",
+  "The recovery file contains 24 recovery words and your private key (nsec) in unencrypted text. Either can control your listings. Keep it offline and never share it.":
+    "Le fichier de récupération contient 24 mots de récupération et votre clé privée (nsec) en texte non chiffré. Chacun permet de contrôler vos annonces. Conservez-le hors ligne et ne le partagez jamais.",
+  "01 / Property": "01 / Bien",
+  "02 / Identity": "02 / Identité",
+  "03 / Photos": "03 / Photos",
+  "Enter your property information without an email signup. Review the address and public contact details. Drafts and previews are local, not published to the network.":
+    "Saisissez les informations du bien sans inscription par e-mail. Vérifiez l'adresse et les coordonnées publiques. Les brouillons et aperçus restent locaux et ne sont pas publiés sur le réseau.",
+  "Back up, then publish": "Sauvegardez, puis publiez",
+  "Generate a new key or connect a Nostr signer. For a generated key, download and confirm the recovery file containing 24 recovery words and your nsec before signing your initial public listing. Keep it private: Vastgoed cannot recover it.":
+    "Générez une nouvelle clé ou connectez un outil de signature Nostr. Pour une clé générée, téléchargez le fichier de récupération contenant 24 mots et votre nsec et confirmez sa sauvegarde avant de signer votre première annonce publique. Gardez-le secret : Vastgoed ne peut pas le récupérer.",
+  "Add photos and update": "Ajoutez des photos et actualisez",
+  "After the initial listing, upload your photographs to Blossom, then sign an update with the same identity. Uploads are public even if the listing update fails. Local photo previews are not uploads or backups.":
+    "Après la première annonce, envoyez vos photos sur Blossom, puis signez une mise à jour avec la même identité. Les envois sont publics même si la mise à jour échoue. Les aperçus locaux ne sont ni des envois ni des sauvegardes.",
+  "Built on Nostr and Blossom": "Basé sur Nostr et Blossom",
+  "Vastgoed infrastructure": "Infrastructure Vastgoed",
+  "Your keys, our infrastructure. Vastgoed operates the default listing relay and photo host. Your key signs your listings; the relay distributes them and Blossom stores public photographs.":
+    "Vos clés, notre infrastructure. Vastgoed exploite le relais d'annonces et l'hébergement photo par défaut. Votre clé signe vos annonces ; le relais les distribue et Blossom stocke les photos publiques.",
+  "Vastgoed Nostr relay": "Relais Nostr Vastgoed",
+  "Public listing discovery and signed publishing.": "Recherche d'annonces publiques et publication signée.",
+  "Vastgoed Blossom photo host": "Hébergement photo Blossom Vastgoed",
+  "Public photo uploads with signer authorization.": "Envois de photos publiques autorisés par signature.",
+  "Listings are read and published only through the Vastgoed relay. Other relays may supply profile metadata, and you can choose another photo host. Keep the same identity to manage your listings. Provider availability, retention and fees depend on their policies; deletion cannot guarantee removal of public copies everywhere.":
+    "Les annonces sont lues et publiées uniquement via le relais Vastgoed. D'autres relais peuvent fournir les métadonnées de profil, et vous pouvez choisir un autre hébergeur photo. Conservez la même identité pour gérer vos annonces. Disponibilité, conservation et frais dépendent des politiques des fournisseurs ; la suppression de toutes les copies publiques ne peut être garantie.",
+  "Photo hosting settings": "Paramètres d'hébergement photo",
+  "Listing info": "Informations de l'annonce",
+  "Sign & publish": "Signer et publier",
+  Photos: "Photos",
+  "Publishing progress": "Progression de la publication",
+  "Back to info": "Retour aux informations",
+  "Next: choose signer": "Suivant : choisir un signataire",
+  "Finish without adding photos": "Terminer sans ajouter de photos",
+  "Upload photos and publish update": "Envoyer les photos et publier la mise à jour",
+  "Retry signed listing": "Renvoyer l'annonce signée",
+  "Add photographs": "Ajouter des photos",
+  "Add your property details, choose a publishing identity, then add photographs. No email signup is needed.":
+    "Ajoutez les détails de votre bien, choisissez une identité de publication, puis ajoutez des photos. Aucune inscription par e-mail n'est nécessaire.",
+  "Selection never uploads automatically. Uploads are public and are only available after the listing is acknowledged.":
+    "La sélection ne déclenche jamais d'envoi automatique. Les envois sont publics et ne sont possibles qu'après confirmation de l'annonce.",
+  "Your listing has been acknowledged. Register public pending photo hashes, upload photographs, then publish the image update at the same listing address. Pending hashes expire within one hour and do not appear in the gallery.":
+    "Votre annonce a été confirmée. Enregistrez les empreintes publiques des photos en attente, envoyez les photos, puis publiez la mise à jour des images à la même adresse d'annonce. Les empreintes en attente expirent dans l'heure et n'apparaissent pas dans la galerie.",
+  "Publishing makes your listing public immediately. New listings are published without photos first. Existing listing photos are kept.":
+    "La publication rend votre annonce publique immédiatement. Les nouvelles annonces sont d'abord publiées sans photos. Les photos des annonces existantes sont conservées.",
+  "Awaiting relay acknowledgement. Retry the same signed event before continuing.":
+    "En attente de confirmation du relais. Renvoyez le même événement signé avant de continuer.",
+  "Listing published. Your changes are acknowledged.":
+    "Annonce publiée. Vos modifications sont confirmées.",
+  "Step 1 of 3: Add and review your listing information.":
+    "Étape 1 sur 3 : ajoutez et vérifiez les informations de votre annonce.",
+  "Step 2 of 3: Choose your signer and publish the listing.":
+    "Étape 2 sur 3 : choisissez votre signataire et publiez l'annonce.",
+  "Step 3 of 3: Your listing is public. Photographs are optional.":
+    "Étape 3 sur 3 : votre annonce est publique. Les photos sont facultatives.",
+  "Listing published. You can add photographs later with the same publishing identity.":
+    "Annonce publiée. Vous pourrez ajouter des photos plus tard avec la même identité de publication.",
+  "Photographs selected locally. Nothing is uploaded until you choose to upload or publish the photo update.":
+    "Photos sélectionnées localement. Rien n'est envoyé tant que vous ne choisissez pas de les envoyer ou de publier la mise à jour des photos.",
+  "Finish the current publication or retry the pending signed event before changing listings or identities.":
+    "Terminez la publication en cours ou renvoyez l'événement signé en attente avant de changer d'annonce ou d'identité.",
+  "Retry the pending signed event before publishing another event.":
+    "Renvoyez l'événement signé en attente avant de publier un autre événement.",
+  "Retry the pending signed event before changing publishing identity.":
+    "Renvoyez l'événement signé en attente avant de changer d'identité de publication.",
+  "Publish the listing before uploading photos.":
+    "Publiez l'annonce avant d'envoyer des photos.",
+  "Wait for the initial listing acknowledgement before uploading photographs.":
+    "Attendez la confirmation de la première publication de l'annonce avant d'envoyer des photos.",
+  "Review the listing fields.": "Vérifiez les champs de l'annonce.",
+  "Draft signed listing is invalid or belongs to another publishing identity.":
+    "L'annonce signée du brouillon est invalide ou appartient à une autre identité de publication.",
+  "Local storage warning: the acknowledged event could not be cached on this browser.":
+    "Avertissement de stockage local : l'événement confirmé n'a pas pu être mis en cache dans ce navigateur.",
+  "Property map location": "Emplacement du bien sur la carte",
+  "Locate your property": "Localisez votre bien",
+  "Find the property address on the map, then confirm or adjust the pin. Lookup sends the location above to OpenStreetMap. Confirmed coordinates are public. You can also enter coordinates manually.":
+    "Trouvez l'adresse du bien sur la carte, puis confirmez ou déplacez le repère. La recherche transmet l'emplacement ci-dessus à OpenStreetMap. Les coordonnées confirmées sont publiques. Vous pouvez aussi saisir les coordonnées manuellement.",
+  "Find on map": "Trouver sur la carte",
+  "Adjust property location on map": "Ajuster l'emplacement du bien sur la carte",
+  "Drag the pin or click the map to adjust. Only confirm a location you want to make public.":
+    "Déplacez le repère ou cliquez sur la carte pour ajuster l'emplacement. Ne confirmez qu'un emplacement que vous souhaitez rendre public.",
+  "Confirm property location": "Confirmer l'emplacement du bien",
+  "Address search:": "Recherche d'adresse :",
+  "© OpenStreetMap contributors": "© Contributeurs OpenStreetMap",
+  "Nominatim usage policy": "Politique d'utilisation de Nominatim",
+  "Location changed. Look up the address again or review your manual coordinates.":
+    "Emplacement modifié. Recherchez à nouveau l'adresse ou vérifiez les coordonnées saisies manuellement.",
+  "Finding your property address...": "Recherche de l'adresse de votre bien…",
+  "Choose a matching address, then confirm its map pin.":
+    "Choisissez une adresse correspondante, puis confirmez son repère sur la carte.",
+  "No matching address found. Try a more complete address or enter coordinates manually.":
+    "Aucune adresse correspondante trouvée. Essayez une adresse plus complète ou saisissez les coordonnées manuellement.",
+  "Confirm the selected property location or enter coordinates manually.":
+    "Confirmez l'emplacement du bien sélectionné ou saisissez les coordonnées manuellement.",
+  "Review the pin, then confirm. Coordinates have not been added yet.":
+    "Vérifiez le repère, puis confirmez. Les coordonnées n'ont pas encore été ajoutées.",
+  "Map unavailable. Review the address and coordinates above before confirming, or enter coordinates manually.":
+    "Carte indisponible. Vérifiez l'adresse et les coordonnées ci-dessus avant de confirmer, ou saisissez les coordonnées manuellement.",
+  "Address lookup failed. Enter coordinates manually.":
+    "La recherche d'adresse a échoué. Saisissez les coordonnées manuellement.",
+  "Property location confirmed: {latitude}, {longitude}. These coordinates will be public.":
+    "Emplacement du bien confirmé : {latitude}, {longitude}. Ces coordonnées seront publiques.",
+  "Enter a property address or city first.":
+    "Saisissez d'abord l'adresse d'un bien ou une ville.",
+  "Please wait a moment before looking up another address.":
+    "Veuillez patienter un instant avant de rechercher une autre adresse.",
+  "Address lookup is unavailable. Try again later or enter coordinates manually.":
+    "La recherche d'adresse est indisponible. Réessayez plus tard ou saisissez les coordonnées manuellement.",
+  "Address lookup returned an invalid response.":
+    "La recherche d'adresse a renvoyé une réponse invalide.",
+  "Photo uploads are paused until the relay and Blossom pending-media checks are confirmed. You can still publish listing information or finish without photos.":
+    "L'envoi de photos est suspendu tant que les vérifications des médias en attente sur le relais et Blossom ne sont pas confirmées. Vous pouvez toujours publier les informations de l'annonce ou terminer sans photos.",
+  "Photo uploads are paused until the relay and Blossom pending-media checks are confirmed.":
+    "L'envoi de photos est suspendu tant que les vérifications des médias en attente sur le relais et Blossom ne sont pas confirmées.",
+  "Preparing photographs and calculating their public pending hashes.":
+    "Préparation des photos et calcul de leurs empreintes publiques en attente.",
+  "Signing public pending photo references before uploading.":
+    "Signature des références publiques aux photos en attente avant l'envoi.",
+  "The listing is missing its address identifier.":
+    "L'identifiant d'adresse de l'annonce est manquant.",
+  "The current relay listing differs from the signed update. Review the current listing before publishing again.":
+    "L'annonce actuelle sur le relais diffère de la mise à jour signée. Vérifiez l'annonce actuelle avant de publier à nouveau.",
+  "This listing exceeds the relay's 64-tag limit. Remove some photographs or optional metadata.":
+    "Cette annonce dépasse la limite de 64 tags du relais. Supprimez quelques photos ou métadonnées facultatives.",
+  "The saved processed photograph is invalid. Restore a valid draft or select the photograph again.":
+    "La photo traitée enregistrée est invalide. Restaurez un brouillon valide ou sélectionnez à nouveau la photo.",
+  "The saved processed photograph does not match its hash. Select the photograph again.":
+    "La photo traitée enregistrée ne correspond pas à son empreinte. Sélectionnez à nouveau la photo.",
+  "Publish the listing with this identity before registering photographs.":
+    "Publiez l'annonce avec cette identité avant d'enregistrer des photos.",
+  "The current relay listing differs from this editor. Reload the listing and review it before registering photographs.":
+    "L'annonce actuelle sur le relais diffère de celle de cet éditeur. Rechargez l'annonce et vérifiez-la avant d'enregistrer des photos.",
+  "Only an active accepted listing can authorize photo uploads.":
+    "Seule une annonce active et acceptée peut autoriser l'envoi de photos.",
+  "This listing has expired and cannot authorize photo uploads.":
+    "Cette annonce a expiré et ne peut pas autoriser l'envoi de photos.",
+  "The current relay listing changed before upload. Review its latest version and signer instead of retrying blindly.":
+    "L'annonce actuelle sur le relais a changé avant l'envoi. Vérifiez sa dernière version et son signataire au lieu de réessayer sans vérification.",
+  "Reconcile expired photo registration":
+    "Réconcilier l'enregistrement de photos expiré",
+  "This photo registration is still valid. Retry the identical signed event before continuing.":
+    "Cet enregistrement de photos est encore valide. Renvoyez exactement le même événement signé avant de continuer.",
+  "Connect the identity that signed this registration before reconciling it.":
+    "Connectez l'identité qui a signé cet enregistrement avant de le réconcilier.",
+  "Expired photo registration reconciled. Review the current listing and renew the photo references before uploading.":
+    "L'enregistrement de photos expiré a été réconcilié. Vérifiez l'annonce actuelle et renouvelez les références des photos avant l'envoi.",
+  "The current relay listing changed before the final photo update. Reload it and review the current details before publishing.":
+    "L'annonce actuelle sur le relais a changé avant la mise à jour finale des photos. Rechargez-la et vérifiez les informations actuelles avant de publier.",
+  "Strict relay query requires a nonnegative integer limit.":
+    "La requête stricte au relais exige une limite entière positive ou nulle.",
+  "Strict relay query could not send its subscription.":
+    "La requête stricte au relais n'a pas pu envoyer sa demande d'abonnement.",
+  "Strict relay query exceeded its response bounds.":
+    "La requête stricte au relais a dépassé ses limites de réponse.",
+  "Strict relay query received invalid JSON.":
+    "La requête stricte au relais a reçu du JSON invalide.",
+  "Strict relay query was CLOSED before EOSE.":
+    "La requête stricte au relais a reçu CLOSED avant EOSE.",
+  "Strict relay query received a malformed event.":
+    "La requête stricte au relais a reçu un événement mal formé.",
+  "Strict relay query exceeded its event limit.":
+    "La requête stricte au relais a dépassé sa limite d'événements.",
+  "Strict relay query failed before EOSE.":
+    "La requête stricte au relais a échoué avant EOSE.",
+  "Strict relay query closed before EOSE.":
+    "La connexion de la requête stricte au relais a été fermée avant EOSE.",
+  "Strict relay query timed out before EOSE.":
+    "Le délai de la requête stricte au relais a expiré avant EOSE.",
+  "No current signed listing found on the own relay.":
+    "Aucune annonce signée actuelle trouvée sur le relais Vastgoed.",
+  "Media grant revoked: current listing was deleted.":
+    "Autorisation des médias révoquée : l'annonce actuelle a été supprimée.",
 } satisfies Record<keyof typeof nl, string>;
 
 export default fr;

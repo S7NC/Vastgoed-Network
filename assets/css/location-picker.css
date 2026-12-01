@@ -1,0 +1,36 @@
+.dashboard-client .location-picker {
+  margin: 20px 0;
+  padding: 20px;
+  border: 1px solid var(--client-line);
+  border-radius: 8px;
+  background: var(--client-surface);
+}
+.dashboard-client .location-picker h3 {
+  margin-top: 0;
+}
+.dashboard-client .location-matches {
+  display: grid;
+  gap: 8px;
+}
+.dashboard-client .location-matches button {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dashboard-client .location-map {
+  height: 300px;
+  margin: 16px 0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.dashboard-client .location-candidate {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .dashboard-client .location-picker {
+    padding: 14px;
+  }
+  .dashboard-client .location-map {
+    height: 240px;
+  }
+}

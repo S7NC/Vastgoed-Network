@@ -30,6 +30,7 @@ async function mockNetwork(page: Page, connected = false) {
   const relayPublications: string[] = [];
   const controls = { rejectAcknowledgements: false };
   const requests: Filter[] = [];
+  const currentReads = new Set<string>();
   const relayFixtures = new Map<string, Event[]>();
   const relayRequests: { relay: string; filter: Filter }[] = [];
 
@@ -61,6 +62,12 @@ async function mockNetwork(page: Page, connected = false) {
             .slice(0, filter.limit ?? Infinity);
           for (const event of matches) {
             if (!sent.has(event.id)) {
+              if (
+                filter.kinds?.includes(30402) &&
+                filter.authors?.length &&
+                filter["#d"]?.length
+              )
+                currentReads.add(event.id);
               socket.send(JSON.stringify(["EVENT", value, event]));
               sent.add(event.id);
             }
@@ -111,6 +118,7 @@ async function mockNetwork(page: Page, connected = false) {
     fixtures,
     published,
     requests,
+    currentReads,
     secret,
     pubkey,
     controls,
@@ -220,9 +228,10 @@ test("signed listing is acknowledged and a second edit preserves its address", a
     .getByLabel("Description / public contact details")
     .fill("A sunny home. Contact the publisher.");
   await expect(form.getByLabel("Currency code")).toHaveValue("EUR");
+  await page.locator("#composer-next").click();
   await form.getByRole("button", { name: "Sign and publish" }).click();
   await expect(page.locator("#app-message")).toContainText(
-    "3/3 relays acknowledged.",
+    "1/1 relays acknowledged.",
   );
   expect(published.size).toBe(1);
   const original = [...published.values()][0];
@@ -246,10 +255,11 @@ test("signed listing is acknowledged and a second edit preserves its address", a
     "Canal house",
   );
   await form.getByLabel("Title", { exact: true }).fill("Updated canal house");
+  await page.locator("#composer-next").click();
   await form.getByRole("button", { name: "Sign and publish" }).click();
   await expect.poll(() => published.size).toBe(2);
   await expect(page.locator("#app-message")).toContainText(
-    "3/3 relays acknowledged.",
+    "1/1 relays acknowledged.",
   );
   const updated = [...published.values()][1];
   expect(verifyEvent(updated)).toBe(true);
@@ -309,21 +319,27 @@ test("a lost acknowledgement keeps the listing address stable on resubmission", 
     .getByLabel("Description / public contact details")
     .fill("A public listing.");
   controls.rejectAcknowledgements = true;
+  await page.locator("#composer-next").click();
   await form.getByRole("button", { name: "Sign and publish" }).click();
   await expect(page.locator("#app-message")).toContainText(
     "No relay acknowledged",
   );
   await expect(page.locator("#retry-publish")).toBeVisible();
+  await expect(page.locator(".client-property-row")).toHaveCount(0);
   const original = [...published.values()][0];
   controls.rejectAcknowledgements = false;
+  await page.locator("#composer-back").click();
   await form.getByLabel("Title", { exact: true }).fill("Retry house updated");
-  await form.getByRole("button", { name: "Sign and publish" }).click();
+  await page.locator("#composer-next").click();
+  await form.getByRole("button", { name: "Retry signed listing" }).click();
   await expect(page.locator("#app-message")).toContainText(
-    "3/3 relays acknowledged",
+    "1/1 relays acknowledged",
   );
-  expect(published.size).toBe(2);
-  expect([...published.values()][1].tags).toContainEqual(
-    original.tags.find((tag) => tag[0] === "d"),
+  expect(published.size).toBe(1);
+  expect([...published.values()][0].id).toBe(original.id);
+  await page.locator("#composer-back").click();
+  await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
+    "Retry house updated",
   );
 });
 
@@ -350,7 +366,7 @@ test("profile publication preserves metadata outside the editor", async ({
   await page.locator('#profile-form [name="name"]').fill("Updated publisher");
   await page.getByRole("button", { name: "Sign profile update" }).click();
   await expect(page.locator("#app-message")).toContainText(
-    "3/3 relays acknowledged",
+    "1/1 relays acknowledged",
   );
   const update = [...published.values()][0];
   expect(update.kind).toBe(0);
@@ -365,31 +381,78 @@ test("profile publication preserves metadata outside the editor", async ({
 test("Blossom upload signs the re-encoded image hash and adds its public URL", async ({
   page,
 }) => {
-  const { pubkey } = await mockNetwork(page, true);
+  const { pubkey, published, requests, currentReads } = await mockNetwork(
+    page,
+    true,
+  );
   let uploaded = false;
-  await page.route("https://blossom.primal.net/upload", async (route) => {
+  let uploadedUrl = "";
+  await page.route("https://blossom.vastgoed.net/upload", async (route) => {
     const request = route.request();
     const body = request.postDataBuffer()!;
     const hash = createHash("sha256").update(body).digest("hex");
-    const auth = JSON.parse(
-      Buffer.from(
-        request.headers().authorization.replace(/^Nostr /, ""),
-        "base64",
-      ).toString(),
+    expect(request.method()).toBe("PUT");
+    expect(request.headers()["x-sha-256"]).toBe(hash);
+    const encoded = request.headers().authorization.replace(/^Nostr /, "");
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
+    const auth = JSON.parse(Buffer.from(encoded, "base64url").toString());
+    expect(Buffer.from(JSON.stringify(auth)).toString("base64url")).toBe(
+      encoded,
     );
     expect(verifyEvent(auth)).toBe(true);
     expect(auth.pubkey).toBe(pubkey);
     expect(auth.kind).toBe(24242);
     expect(auth.tags).toContainEqual(["x", hash]);
     expect(auth.tags).toContainEqual(["t", "upload"]);
+    expect(auth.tags).toContainEqual(["server", "blossom.vastgoed.net"]);
+    expect(
+      Number(auth.tags.find(([name]: string[]) => name === "expiration")?.[1]),
+    ).toBeGreaterThan(Math.floor(Date.now() / 1000));
     expect(request.headers()["content-type"]).toBe("image/webp");
+    expect(request.headers().cookie).toBeUndefined();
+    const current = [...published.values()]
+      .filter((event) => event.kind === 30402 && event.pubkey === pubkey)
+      .sort(
+        (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id),
+      )[0];
+    expect(current).toBeDefined();
+    expect(
+      currentReads.has(current.id),
+      "pending registration must be read back before PUT",
+    ).toBe(true);
+    const pending = current.tags.filter(
+      ([name]) => name === "vastgoed-pending-media",
+    );
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toHaveLength(4);
+    expect(pending[0].slice(0, 3)).toEqual([
+      "vastgoed-pending-media",
+      hash,
+      "image/webp",
+    ]);
+    expect(Number(pending[0][3])).toBeGreaterThan(
+      Math.floor(Date.now() / 1000),
+    );
+    expect(current.tags.some(([name]) => name === "image")).toBe(false);
+    expect(
+      requests.some(
+        (filter) =>
+          filter.kinds?.includes(30402) &&
+          filter.authors?.includes(pubkey) &&
+          filter["#d"]?.includes(
+            current.tags.find(([name]) => name === "d")![1],
+          ),
+      ),
+    ).toBe(true);
+    expect(published.size).toBe(2);
+    uploadedUrl = `https://blossom.vastgoed.net/${hash}.webp`;
     uploaded = true;
     await route.fulfill({
       status: 201,
       contentType: "application/json",
       body: JSON.stringify({
         sha256: hash,
-        url: `https://blossom.primal.net/${hash}.webp`,
+        url: `https://blossom.vastgoed.net/${hash}.webp`,
         type: "image/webp",
         size: body.length,
         uploaded: Math.floor(Date.now() / 1000),
@@ -410,12 +473,30 @@ test("Blossom upload signs the re-encoded image hash and adds its public URL", a
     mimeType: "image/png",
     buffer: Buffer.from(png, "base64"),
   });
+  expect(uploaded).toBe(false);
+  await page.locator('#listing-form [name="title"]').fill("Photo listing");
+  await page.locator('#listing-form [name="location"]').fill("Utrecht");
+  await page
+    .locator('#listing-form [name="description"]')
+    .fill("Public description");
+  await page.locator("#composer-next").click();
+  await page.locator("#publish-listing").click();
+  await expect(page.locator("#upload-queued-photos")).toBeEnabled();
+  await page.locator("#upload-queued-photos").click();
   await expect(page.locator("#app-message")).toContainText(
     "Photograph uploaded.",
   );
   expect(uploaded).toBe(true);
   await expect(page.locator('#listing-form [name="images"]')).toHaveValue(
-    /^https:\/\/blossom.primal.net\/[a-f0-9]{64}\.webp$/,
+    /^https:\/\/blossom.vastgoed.net\/[a-f0-9]{64}\.webp$/,
+  );
+  expect(published.size).toBe(2);
+  await page.locator("#publish-listing").click();
+  await expect.poll(() => published.size).toBe(3);
+  const final = [...published.values()][2];
+  expect(final.tags).toContainEqual(["image", uploadedUrl]);
+  expect(final.tags.some(([name]) => name === "vastgoed-pending-media")).toBe(
+    false,
   );
 });
 
@@ -504,11 +585,12 @@ test("mobile search and connected dashboard have no horizontal overflow", async 
   ).toBeLessThanOrEqual(1);
 });
 
-test("npub login discovers an untagged owner-relay listing but cannot sign edits", async ({
+test("npub login discovers an untagged own-relay listing but cannot sign edits", async ({
   page,
 }) => {
   const network = await mockNetwork(page);
   const original = seedOwnerListing(network);
+  network.relayFixtures.set("wss://relay.vastgoed.net", [original]);
   await page.goto("/dashboard/");
   expect(
     await page.evaluate(() => Reflect.get(window, "nostr")),
@@ -529,7 +611,7 @@ test("npub login discovers an untagged owner-relay listing but cannot sign edits
     original.tags.some(([name]) => name === "t" || name === "vastgoed_schema"),
   ).toBe(false);
   expect(network.relayRequests).toContainEqual({
-    relay: "wss://owner.example",
+    relay: "wss://relay.vastgoed.net",
     filter: { authors: [network.pubkey], kinds: [30402], limit: 300 },
   });
   expect(
@@ -569,16 +651,30 @@ test("npub login discovers an untagged owner-relay listing but cannot sign edits
   await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
     "Unsigned owner edit",
   );
+  await page.locator("#composer-next").click();
   await form.getByRole("button", { name: "Sign and publish" }).click();
   await expect(page.locator("#app-message")).toContainText("Install a NIP-07");
   expect(network.published.size).toBe(0);
 });
 
-test("extension signs an edit of the owner-only listing with its original address", async ({
+test("extension signs an own-relay edit with its original address", async ({
   page,
 }) => {
   const network = await mockNetwork(page, true);
-  const original = seedOwnerListing(network);
+  const seeded = seedOwnerListing(network);
+  const original = finalizeEvent(
+    {
+      ...seeded,
+      tags: [
+        ...seeded.tags,
+        ["published_at", "0"],
+        ["image", "https://blossom.vastgoed.net/existing.webp", "640x480"],
+        ["t", "waterfront"],
+      ],
+    },
+    network.secret,
+  );
+  network.relayFixtures.set("wss://relay.vastgoed.net", [original]);
   await connectDashboard(page);
   await expect(page.locator(".client-property-row")).toHaveCount(1);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -589,9 +685,10 @@ test("extension signs an edit of the owner-only listing with its original addres
   await form
     .getByLabel("Title", { exact: true })
     .fill("Updated owner relay house");
+  await page.locator("#composer-next").click();
   await form.getByRole("button", { name: "Sign and publish" }).click();
   await expect(page.locator("#app-message")).toContainText(
-    "4/4 relays acknowledged",
+    "1/1 relays acknowledged",
   );
   expect(network.published.size).toBe(1);
   const updated = [...network.published.values()][0];
@@ -602,13 +699,29 @@ test("extension signs an edit of the owner-only listing with its original addres
     original.tags.find(([name]) => name === "d"),
   );
   expect(updated.tags).toContainEqual(["custom", "preserve me"]);
+  expect(updated.tags).toContainEqual(["published_at", "0"]);
+  expect(updated.tags).toContainEqual([
+    "image",
+    "https://blossom.vastgoed.net/existing.webp",
+    "640x480",
+  ]);
+  expect(updated.tags).toContainEqual(["t", "waterfront"]);
   expect(updated.tags).toContainEqual(["title", "Updated owner relay house"]);
   expect(updated.created_at).toBeGreaterThan(original.created_at);
   expect(updated.content).toBe(original.content);
-  expect(network.relayPublications).toContain("wss://owner.example");
+  expect(network.relayPublications).toEqual(["wss://relay.vastgoed.net"]);
+  await page.locator("#publish-listing").click();
+  await expect.poll(() => network.published.size).toBe(2);
+  const photoUpdate = [...network.published.values()][1];
+  expect(photoUpdate.pubkey).toBe(original.pubkey);
+  for (const tag of ["d", "published_at", "image", "custom"])
+    expect(photoUpdate.tags).toContainEqual(
+      original.tags.find(([name]) => name === tag),
+    );
+  expect(photoUpdate.tags).toContainEqual(["t", "waterfront"]);
   expect(
     network.relayRequests.some(({ relay }) => relay === "wss://owner.example"),
-  ).toBe(true);
+  ).toBe(false);
   expect(
     network.relayRequests.some(
       ({ relay }) =>
@@ -673,7 +786,7 @@ test("invalid npub and nsec login are rejected without relay queries or publicat
   }
 });
 
-test("existing listing detail follows the owner relay hint without a site tag", async ({
+test("external-only listings stay hidden in dashboard and detail despite NIP-65 and hints", async ({
   page,
 }) => {
   const network = await mockNetwork(page);
@@ -683,13 +796,23 @@ test("existing listing detail follows the owner relay hint without a site tag", 
     .locator('#npub-login [name="npub"]')
     .fill(nip19.npubEncode(network.pubkey));
   await page.getByRole("button", { name: "Load my listings" }).click();
-  await expect(page.locator(".client-status")).toHaveText("1 listing loaded");
-  await page.getByRole("link", { name: "View", exact: true }).click();
+  await expect(page.locator(".client-status")).toHaveText("0 listings loaded");
+  await expect(page.locator(".client-property-row")).toHaveCount(0);
+  const address = nip19.naddrEncode({
+    kind: 30402,
+    pubkey: network.pubkey,
+    identifier: "owner-only-home",
+    relays: ["wss://owner.example"],
+  });
+  await page.goto(`/?page=listing&address=${address}`);
+  await expect(page.locator("#app-message")).toContainText(
+    "not found on relay.vastgoed.net",
+  );
   await expect(
     page.getByRole("heading", { name: "Owner relay house", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   expect(network.relayRequests).toContainEqual({
-    relay: "wss://owner.example",
+    relay: "wss://relay.vastgoed.net",
     filter: {
       kinds: [30402],
       authors: [network.pubkey],
@@ -697,6 +820,13 @@ test("existing listing detail follows the owner relay hint without a site tag", 
       limit: 20,
     },
   });
+  expect(
+    network.relayRequests
+      .filter(({ filter }) =>
+        filter.kinds?.some((kind) => kind === 30402 || kind === 5),
+      )
+      .every(({ relay }) => relay === "wss://relay.vastgoed.net"),
+  ).toBe(true);
 });
 
 test("an extension with a different key cannot publish edits for a supplied npub", async ({
@@ -726,9 +856,204 @@ test("an extension with a different key cannot publish edits for a supplied npub
   await page.getByRole("button", { name: "Load my listings" }).click();
   await expect(page.locator(".client-status")).toHaveText("1 listing loaded");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator("#composer-next").click();
   await page.getByRole("button", { name: "Sign and publish" }).click();
   await expect(page.locator("#app-message")).toContainText(
     "unexpected or invalid signed event",
   );
   expect(network.published.size).toBe(0);
+});
+
+test("mixed queries and discovery isolate listings and deletions from metadata relays", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  const external = seedOwnerListing(network);
+  const own = finalizeEvent(
+    {
+      kind: 30402,
+      created_at: 1700000001,
+      tags: [
+        ["d", "own-home"],
+        ["t", "real-estate"],
+        ["title", "Own relay home"],
+      ],
+      content: "Own relay property",
+    },
+    network.secret,
+  );
+  const externalDeletion = finalizeEvent(
+    {
+      kind: 5,
+      created_at: 1700000002,
+      tags: [["a", `30402:${network.pubkey}:own-home`]],
+      content: "External deletion must not hide an own-relay listing",
+    },
+    network.secret,
+  );
+  network.relayFixtures.set("wss://owner.example", [
+    external,
+    externalDeletion,
+  ]);
+  network.relayFixtures.set("wss://relay.vastgoed.net", [own]);
+  await page.goto("/?page=guides");
+  const result = await page.evaluate(async () => {
+    const path = "/src/network.ts";
+    const network = await import(/* @vite-ignore */ path);
+    const mixed = await network.query(["wss://owner.example"], {
+      kinds: [0, 30402, 5],
+    });
+    const discovery = await network.discover(
+      ["wss://owner.example"],
+      1800000000,
+    );
+    return {
+      ids: mixed.map((event: Event) => event.id),
+      discovery: discovery.events.map((event: Event) => event.id),
+      reports: discovery.reports,
+    };
+  });
+  expect(result.ids).toContain(own.id);
+  expect(result.ids).not.toContain(external.id);
+  expect(result.ids).not.toContain(externalDeletion.id);
+  expect(result.ids).toContain(network.fixtures[0].id);
+  expect(result.discovery).toContain(own.id);
+  expect(result.discovery).not.toContain(external.id);
+  expect(result.reports).toEqual(["relay.vastgoed.net: 1 events returned"]);
+  expect(
+    network.relayRequests
+      .filter(({ filter }) =>
+        filter.kinds?.some((kind) => kind === 30402 || kind === 5),
+      )
+      .every(({ relay }) => relay === "wss://relay.vastgoed.net"),
+  ).toBe(true);
+});
+
+test("old unscoped cache and custom discovery settings cannot expose external listings on any surface", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  const external = seedOwnerListing(network);
+  await page.goto("/?page=guides");
+  await page.evaluate(
+    async ({ external, key }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("keyval-store", 1);
+        request.onupgradeneeded = () =>
+          request.result.createObjectStore("keyval");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("keyval", "readwrite");
+        const store = tx.objectStore("keyval");
+        store.put([external], "events");
+        store.put(["wss://owner.example"], "discovery-relays");
+        store.put(
+          {
+            relays: ["wss://owner.example"],
+            blossom: "https://blossom.vastgoed.net",
+          },
+          `settings:${key}`,
+        );
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    },
+    { external, key: network.pubkey },
+  );
+  await page.goto("/?page=search");
+  await expect(page.locator("#relay-reports")).toContainText(
+    "relay.vastgoed.net: 0 events returned",
+  );
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  await expect(page.locator("#discovery-settings")).toHaveCount(0);
+  await page.goto(`/?page=profile&pubkey=${nip19.npubEncode(network.pubkey)}`);
+  await expect(page.locator(".profile-header")).toContainText(
+    "Browser Publisher",
+  );
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  await page.goto("/?page=dashboard");
+  await page
+    .locator('#npub-login [name="npub"]')
+    .fill(nip19.npubEncode(network.pubkey));
+  await page.getByRole("button", { name: "Load my listings" }).click();
+  await expect(page.locator(".client-status")).toHaveText("0 listings loaded");
+  await page.getByRole("link", { name: "Relays", exact: true }).click();
+  await expect(
+    page.getByLabel("Profile / NIP-65 metadata relays (maximum 8)"),
+  ).toHaveValue("wss://owner.example");
+  await expect(page.locator('[data-client-view="relays"]')).toContainText(
+    "Listings and deletion requests are read and published only on wss://relay.vastgoed.net",
+  );
+});
+
+test("listing and deletion publication require own-relay acknowledgement and allow signed retries", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  await page.goto("/?page=guides");
+  for (const kind of [30402, 5]) {
+    const signed = finalizeEvent(
+      {
+        kind,
+        created_at: 1700000000,
+        tags: [["d", "retry"]],
+        content: "Retry fixture",
+      },
+      network.secret,
+    );
+    network.controls.rejectAcknowledgements = true;
+    const failed = await page.evaluate(async (event) => {
+      const path = "/src/network.ts";
+      const network = await import(/* @vite-ignore */ path);
+      try {
+        await network.publish(event, ["wss://owner.example"]);
+        return "unexpected success";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    }, signed);
+    expect(failed).toContain("No relay acknowledged");
+    network.controls.rejectAcknowledgements = false;
+    const result = await page.evaluate(async (event) => {
+      const path = "/src/network.ts";
+      const network = await import(/* @vite-ignore */ path);
+      return network.publish(event, ["wss://owner.example"]);
+    }, signed);
+    expect(result).toBe("1/1 relays acknowledged. wss://relay.vastgoed.net");
+  }
+  expect(network.relayPublications).toEqual(
+    Array(4).fill("wss://relay.vastgoed.net"),
+  );
+});
+
+test("a failed deletion stays unmerged until retry receives the own-relay acknowledgement", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page, true);
+  const listing = seedOwnerListing(network);
+  network.relayFixtures.set("wss://relay.vastgoed.net", [listing]);
+  await connectDashboard(page);
+  network.controls.rejectAcknowledgements = true;
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator("#app-message")).toContainText(
+    "No relay acknowledged",
+  );
+  await expect(page.locator(".client-property-row")).toHaveCount(1);
+  const deletion = [...network.published.values()][0];
+  expect(deletion.kind).toBe(5);
+  network.controls.rejectAcknowledgements = false;
+  await page.locator("#retry-publish").click();
+  await expect(page.locator("#app-message")).toContainText(
+    "1/1 relays acknowledged",
+  );
+  await expect(page.locator(".client-property-row")).toHaveCount(0);
+  expect([...network.published.values()]).toEqual([deletion]);
+  expect(network.relayPublications).toEqual([
+    "wss://relay.vastgoed.net",
+    "wss://relay.vastgoed.net",
+  ]);
 });

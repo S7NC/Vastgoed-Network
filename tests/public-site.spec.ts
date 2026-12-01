@@ -426,8 +426,10 @@ test("free publishing links open the guest editor without an account gate", asyn
       '#listing-form input[type="email"], #listing-form input[name="npub"]',
     ),
   ).toHaveCount(0);
-  await expect(page.locator("#choose-extension")).toBeVisible();
-  await expect(page.locator("#generate-listing-key")).toBeVisible();
+  await expect(page.locator("#composer-next")).toBeVisible();
+  await expect(page.locator("#choose-extension")).toBeHidden();
+  await expect(page.locator("#generate-listing-key")).toBeHidden();
+  await expect(page.locator('[data-composer-go="3"]')).toBeDisabled();
   expect(network.publications).toEqual([]);
 });
 

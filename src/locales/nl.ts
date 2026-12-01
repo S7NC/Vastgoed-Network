@@ -671,6 +671,176 @@ const nl = {
     "Gebruik een browserextensie of genereer een nieuw sleutelpaar. Gegenereerde sleutels blijven alleen in het geheugen: download je back-up in leesbare tekst en bevestig dat je deze hebt opgeslagen voordat je openbaar uploadt of ondertekent.",
   "Upload your selected photographs, review your listing, then sign and publish to your chosen relays.":
     "Upload je geselecteerde foto's, controleer je advertentie en onderteken en publiceer deze op je gekozen relays.",
+  "The recovery file contains 24 recovery words and your private key (nsec) in unencrypted text. Either can control your listings. Keep it offline and never share it.":
+    "Het herstelbestand bevat 24 herstelwoorden en je privésleutel (nsec) als onversleutelde tekst. Beide geven controle over je advertenties. Bewaar het offline en deel het nooit.",
+  "01 / Property": "01 / Pand",
+  "02 / Identity": "02 / Identiteit",
+  "03 / Photos": "03 / Foto's",
+  "Enter your property information without an email signup. Review the address and public contact details. Drafts and previews are local, not published to the network.":
+    "Voer je pandgegevens in zonder e-mailregistratie. Controleer het adres en de openbare contactgegevens. Concepten en voorbeelden blijven lokaal en worden niet op het netwerk gepubliceerd.",
+  "Back up, then publish": "Maak een back-up en publiceer",
+  "Generate a new key or connect a Nostr signer. For a generated key, download and confirm the recovery file containing 24 recovery words and your nsec before signing your initial public listing. Keep it private: Vastgoed cannot recover it.":
+    "Genereer een nieuwe sleutel of verbind een Nostr-ondertekenaar. Download bij een gegenereerde sleutel het herstelbestand met 24 herstelwoorden en je nsec en bevestig dat je het hebt opgeslagen voordat je je eerste openbare advertentie ondertekent. Houd het geheim: Vastgoed kan het niet herstellen.",
+  "Add photos and update": "Voeg foto's toe en werk bij",
+  "After the initial listing, upload your photographs to Blossom, then sign an update with the same identity. Uploads are public even if the listing update fails. Local photo previews are not uploads or backups.":
+    "Upload na de eerste advertentie je foto's naar Blossom en onderteken daarna een update met dezelfde identiteit. Uploads zijn openbaar, ook als het bijwerken mislukt. Lokale fotovoorbeelden zijn geen uploads of back-ups.",
+  "Built on Nostr and Blossom": "Gebouwd op Nostr en Blossom",
+  "Vastgoed infrastructure": "Vastgoed-infrastructuur",
+  "Your keys, our infrastructure. Vastgoed operates the default listing relay and photo host. Your key signs your listings; the relay distributes them and Blossom stores public photographs.":
+    "Jouw sleutels, onze infrastructuur. Vastgoed beheert de standaardrelay voor advertenties en de fotohost. Je sleutel ondertekent je advertenties; de relay verspreidt ze en Blossom bewaart openbare foto's.",
+  "Vastgoed Nostr relay": "Vastgoed Nostr-relay",
+  "Public listing discovery and signed publishing.": "Openbare advertenties vinden en ondertekend publiceren.",
+  "Vastgoed Blossom photo host": "Vastgoed Blossom-fotohost",
+  "Public photo uploads with signer authorization.": "Openbare foto-uploads met toestemming van de ondertekenaar.",
+  "Listings are read and published only through the Vastgoed relay. Other relays may supply profile metadata, and you can choose another photo host. Keep the same identity to manage your listings. Provider availability, retention and fees depend on their policies; deletion cannot guarantee removal of public copies everywhere.":
+    "Advertenties worden alleen via de Vastgoed-relay gelezen en gepubliceerd. Andere relays kunnen profielmetadata leveren en je kunt een andere fotohost kiezen. Behoud dezelfde identiteit om je advertenties te beheren. Beschikbaarheid, bewaartermijnen en kosten hangen af van het beleid van de aanbieder; verwijderen garandeert niet dat alle openbare kopieën verdwijnen.",
+  "Photo hosting settings": "Instellingen voor fotohosting",
+  "Listing info": "Advertentiegegevens",
+  "Sign & publish": "Ondertekenen en publiceren",
+  Photos: "Foto's",
+  "Publishing progress": "Publicatievoortgang",
+  "Back to info": "Terug naar de gegevens",
+  "Next: choose signer": "Volgende: ondertekenaar kiezen",
+  "Finish without adding photos": "Afronden zonder foto's toe te voegen",
+  "Upload photos and publish update": "Foto's uploaden en update publiceren",
+  "Retry signed listing": "Ondertekende advertentie opnieuw versturen",
+  "Add photographs": "Foto's toevoegen",
+  "Add your property details, choose a publishing identity, then add photographs. No email signup is needed.":
+    "Voeg je vastgoedgegevens toe, kies een publicatie-identiteit en voeg daarna foto's toe. Inschrijven met e-mail is niet nodig.",
+  "Selection never uploads automatically. Uploads are public and are only available after the listing is acknowledged.":
+    "Selecteren start nooit automatisch een upload. Uploads zijn openbaar en zijn pas mogelijk nadat de advertentie is bevestigd.",
+  "Your listing has been acknowledged. Register public pending photo hashes, upload photographs, then publish the image update at the same listing address. Pending hashes expire within one hour and do not appear in the gallery.":
+    "Je advertentie is bevestigd. Registreer openbare hashes voor wachtende foto's, upload de foto's en publiceer daarna de foto-update op hetzelfde advertentieadres. Wachtende hashes vervallen binnen een uur en verschijnen niet in de galerij.",
+  "Publishing makes your listing public immediately. New listings are published without photos first. Existing listing photos are kept.":
+    "Publiceren maakt je advertentie meteen openbaar. Nieuwe advertenties worden eerst zonder foto's gepubliceerd. Foto's van bestaande advertenties blijven behouden.",
+  "Awaiting relay acknowledgement. Retry the same signed event before continuing.":
+    "Wachten op bevestiging van de relay. Verstuur hetzelfde ondertekende event opnieuw voordat je verdergaat.",
+  "Listing published. Your changes are acknowledged.":
+    "Advertentie gepubliceerd. Je wijzigingen zijn bevestigd.",
+  "Step 1 of 3: Add and review your listing information.":
+    "Stap 1 van 3: Voeg je advertentiegegevens toe en controleer ze.",
+  "Step 2 of 3: Choose your signer and publish the listing.":
+    "Stap 2 van 3: Kies je ondertekenaar en publiceer de advertentie.",
+  "Step 3 of 3: Your listing is public. Photographs are optional.":
+    "Stap 3 van 3: Je advertentie is openbaar. Foto's zijn optioneel.",
+  "Listing published. You can add photographs later with the same publishing identity.":
+    "Advertentie gepubliceerd. Je kunt later foto's toevoegen met dezelfde publicatie-identiteit.",
+  "Photographs selected locally. Nothing is uploaded until you choose to upload or publish the photo update.":
+    "Foto's lokaal geselecteerd. Er wordt niets geüpload totdat je kiest om te uploaden of de foto-update te publiceren.",
+  "Finish the current publication or retry the pending signed event before changing listings or identities.":
+    "Rond de huidige publicatie af of verstuur het wachtende ondertekende event opnieuw voordat je van advertentie of identiteit wisselt.",
+  "Retry the pending signed event before publishing another event.":
+    "Verstuur het wachtende ondertekende event opnieuw voordat je een ander event publiceert.",
+  "Retry the pending signed event before changing publishing identity.":
+    "Verstuur het wachtende ondertekende event opnieuw voordat je van publicatie-identiteit wisselt.",
+  "Publish the listing before uploading photos.":
+    "Publiceer de advertentie voordat je foto's uploadt.",
+  "Wait for the initial listing acknowledgement before uploading photographs.":
+    "Wacht op de bevestiging van de eerste advertentie voordat je foto's uploadt.",
+  "Review the listing fields.": "Controleer de advertentievelden.",
+  "Draft signed listing is invalid or belongs to another publishing identity.":
+    "De ondertekende advertentie in het concept is ongeldig of hoort bij een andere publicatie-identiteit.",
+  "Local storage warning: the acknowledged event could not be cached on this browser.":
+    "Waarschuwing voor lokale opslag: het bevestigde event kon niet in deze browser worden opgeslagen.",
+  "Property map location": "Kaartlocatie van het pand",
+  "Locate your property": "Zoek je pand",
+  "Find the property address on the map, then confirm or adjust the pin. Lookup sends the location above to OpenStreetMap. Confirmed coordinates are public. You can also enter coordinates manually.":
+    "Zoek het adres van het pand op de kaart en bevestig of verplaats de pin. Bij het zoeken wordt de bovenstaande locatie naar OpenStreetMap verstuurd. Bevestigde coördinaten zijn openbaar. Je kunt coördinaten ook handmatig invoeren.",
+  "Find on map": "Zoeken op de kaart",
+  "Adjust property location on map": "Locatie van het pand op de kaart aanpassen",
+  "Drag the pin or click the map to adjust. Only confirm a location you want to make public.":
+    "Versleep de pin of klik op de kaart om de locatie aan te passen. Bevestig alleen een locatie die je openbaar wilt maken.",
+  "Confirm property location": "Locatie van het pand bevestigen",
+  "Address search:": "Adres zoeken:",
+  "© OpenStreetMap contributors": "© OpenStreetMap-bijdragers",
+  "Nominatim usage policy": "Gebruiksbeleid van Nominatim",
+  "Location changed. Look up the address again or review your manual coordinates.":
+    "Locatie gewijzigd. Zoek het adres opnieuw op of controleer je handmatig ingevoerde coördinaten.",
+  "Finding your property address...": "Het adres van je pand zoeken…",
+  "Choose a matching address, then confirm its map pin.":
+    "Kies een overeenkomend adres en bevestig daarna de pin op de kaart.",
+  "No matching address found. Try a more complete address or enter coordinates manually.":
+    "Geen overeenkomend adres gevonden. Probeer een vollediger adres of voer coördinaten handmatig in.",
+  "Confirm the selected property location or enter coordinates manually.":
+    "Bevestig de geselecteerde locatie van het pand of voer coördinaten handmatig in.",
+  "Review the pin, then confirm. Coordinates have not been added yet.":
+    "Controleer de pin en bevestig daarna. Er zijn nog geen coördinaten toegevoegd.",
+  "Map unavailable. Review the address and coordinates above before confirming, or enter coordinates manually.":
+    "Kaart niet beschikbaar. Controleer het bovenstaande adres en de coördinaten voordat je bevestigt, of voer coördinaten handmatig in.",
+  "Address lookup failed. Enter coordinates manually.":
+    "Adres zoeken mislukt. Voer coördinaten handmatig in.",
+  "Property location confirmed: {latitude}, {longitude}. These coordinates will be public.":
+    "Locatie van het pand bevestigd: {latitude}, {longitude}. Deze coördinaten worden openbaar.",
+  "Enter a property address or city first.":
+    "Voer eerst een adres van een pand of een stad in.",
+  "Please wait a moment before looking up another address.":
+    "Wacht even voordat je een ander adres opzoekt.",
+  "Address lookup is unavailable. Try again later or enter coordinates manually.":
+    "Adres zoeken is niet beschikbaar. Probeer het later opnieuw of voer coördinaten handmatig in.",
+  "Address lookup returned an invalid response.":
+    "Adres zoeken gaf een ongeldig antwoord terug.",
+  "Photo uploads are paused until the relay and Blossom pending-media checks are confirmed. You can still publish listing information or finish without photos.":
+    "Foto-uploads zijn gepauzeerd totdat de controles voor wachtende media op de relay en Blossom zijn bevestigd. Je kunt nog steeds advertentiegegevens publiceren of afronden zonder foto's.",
+  "Photo uploads are paused until the relay and Blossom pending-media checks are confirmed.":
+    "Foto-uploads zijn gepauzeerd totdat de controles voor wachtende media op de relay en Blossom zijn bevestigd.",
+  "Preparing photographs and calculating their public pending hashes.":
+    "Foto's voorbereiden en hun openbare wachtende hashes berekenen.",
+  "Signing public pending photo references before uploading.":
+    "Openbare verwijzingen naar wachtende foto's ondertekenen vóór het uploaden.",
+  "The listing is missing its address identifier.":
+    "De adresidentificatie van de advertentie ontbreekt.",
+  "The current relay listing differs from the signed update. Review the current listing before publishing again.":
+    "De huidige advertentie op de relay wijkt af van de ondertekende update. Controleer de huidige advertentie voordat je opnieuw publiceert.",
+  "This listing exceeds the relay's 64-tag limit. Remove some photographs or optional metadata.":
+    "Deze advertentie overschrijdt de limiet van 64 tags van de relay. Verwijder enkele foto's of optionele metadata.",
+  "The saved processed photograph is invalid. Restore a valid draft or select the photograph again.":
+    "De opgeslagen verwerkte foto is ongeldig. Herstel een geldig concept of selecteer de foto opnieuw.",
+  "The saved processed photograph does not match its hash. Select the photograph again.":
+    "De opgeslagen verwerkte foto komt niet overeen met de bijbehorende hash. Selecteer de foto opnieuw.",
+  "Publish the listing with this identity before registering photographs.":
+    "Publiceer de advertentie met deze identiteit voordat je foto's registreert.",
+  "The current relay listing differs from this editor. Reload the listing and review it before registering photographs.":
+    "De huidige advertentie op de relay wijkt af van deze editor. Laad de advertentie opnieuw en controleer deze voordat je foto's registreert.",
+  "Only an active accepted listing can authorize photo uploads.":
+    "Alleen een actieve, geaccepteerde advertentie kan toestemming geven voor foto-uploads.",
+  "This listing has expired and cannot authorize photo uploads.":
+    "Deze advertentie is verlopen en kan geen toestemming geven voor foto-uploads.",
+  "The current relay listing changed before upload. Review its latest version and signer instead of retrying blindly.":
+    "De huidige advertentie op de relay is gewijzigd vóór het uploaden. Controleer de nieuwste versie en de ondertekenaar in plaats van blind opnieuw te proberen.",
+  "Reconcile expired photo registration":
+    "Verlopen fotoregistratie afstemmen",
+  "This photo registration is still valid. Retry the identical signed event before continuing.":
+    "Deze fotoregistratie is nog geldig. Verstuur exact hetzelfde ondertekende event opnieuw voordat je verdergaat.",
+  "Connect the identity that signed this registration before reconciling it.":
+    "Verbind de identiteit die deze registratie heeft ondertekend voordat je deze afstemt.",
+  "Expired photo registration reconciled. Review the current listing and renew the photo references before uploading.":
+    "Verlopen fotoregistratie afgestemd. Controleer de huidige advertentie en vernieuw de fotoverwijzingen voordat je uploadt.",
+  "The current relay listing changed before the final photo update. Reload it and review the current details before publishing.":
+    "De huidige advertentie op de relay is gewijzigd vóór de definitieve foto-update. Laad deze opnieuw en controleer de huidige gegevens voordat je publiceert.",
+  "Strict relay query requires a nonnegative integer limit.":
+    "Een strikte relayopvraag vereist een niet-negatief geheel getal als limiet.",
+  "Strict relay query could not send its subscription.":
+    "De strikte relayopvraag kon het abonnement niet versturen.",
+  "Strict relay query exceeded its response bounds.":
+    "De strikte relayopvraag heeft de antwoordlimieten overschreden.",
+  "Strict relay query received invalid JSON.":
+    "De strikte relayopvraag ontving ongeldige JSON.",
+  "Strict relay query was CLOSED before EOSE.":
+    "De strikte relayopvraag ontving CLOSED vóór EOSE.",
+  "Strict relay query received a malformed event.":
+    "De strikte relayopvraag ontving een onjuist gevormd event.",
+  "Strict relay query exceeded its event limit.":
+    "De strikte relayopvraag heeft de eventlimiet overschreden.",
+  "Strict relay query failed before EOSE.":
+    "De strikte relayopvraag is mislukt vóór EOSE.",
+  "Strict relay query closed before EOSE.":
+    "De verbinding voor de strikte relayopvraag is gesloten vóór EOSE.",
+  "Strict relay query timed out before EOSE.":
+    "De strikte relayopvraag heeft de wachttijd overschreden vóór EOSE.",
+  "No current signed listing found on the own relay.":
+    "Geen huidige ondertekende advertentie gevonden op de eigen relay.",
+  "Media grant revoked: current listing was deleted.":
+    "Toestemming voor media ingetrokken: de huidige advertentie is verwijderd.",
 } as const;
 
 export default nl;

@@ -9,6 +9,9 @@ import {
   type EventTemplate,
 } from "nostr-tools";
 import { generateBrowserKey } from "./generated-key";
+import { mnemonicToEntropy, validateMnemonic } from "@scure/bip39";
+import { wordlist } from "@scure/bip39/wordlists/english.js";
+import { privateKeyFromSeedWords } from "nostr-tools/nip06";
 
 function template(): EventTemplate {
   return {
@@ -34,7 +37,7 @@ describe("generateBrowserKey", () => {
     key.destroy();
   });
 
-  it("backs up matching npub and nsec keys that recover signing access", async () => {
+  it("backs up 24 checksum-valid recovery words and matching npub/nsec keys", async () => {
     const key = generateBrowserKey();
     const backup = key.backup();
     expect(backup).toContain("Vastgoed.net");
@@ -44,24 +47,34 @@ describe("generateBrowserKey", () => {
     expect(backup).toContain("trusted Nostr signer to manage future listings");
     expect(backup).toContain("private and offline");
     expect(backup).toContain("no membership account recovery");
+    expect(backup).toContain("Derivation path: m/44'/1237'/0'/0/0 (account 0)");
+    expect(backup).toContain("BIP39 passphrase: empty string (no passphrase)");
+    const mnemonic = backup.match(/^Recovery words .*: (.+)$/m)![1];
+    expect(mnemonic.split(" ")).toHaveLength(24);
+    expect(validateMnemonic(mnemonic, wordlist)).toBe(true);
+    expect(mnemonicToEntropy(mnemonic, wordlist)).toHaveLength(32);
+    const recoveredSecret = privateKeyFromSeedWords(mnemonic, "", 0);
 
     const publicKey = nip19.decode(backup.match(/npub1[a-z0-9]+/)![0]);
     const privateKey = nip19.decode(backup.match(/nsec1[a-z0-9]+/)![0]);
     expect(publicKey.type).toBe("npub");
     expect(publicKey.data).toBe(key.pubkey);
     if (privateKey.type !== "nsec") throw new Error("Expected nsec backup");
+    expect(recoveredSecret).toEqual(privateKey.data);
+    expect(getPublicKey(recoveredSecret)).toBe(key.pubkey);
     expect(getPublicKey(privateKey.data)).toBe(key.pubkey);
 
     const original = await key.sign(template());
     key.destroy();
     const recovered: Event = JSON.parse(
-      JSON.stringify(finalizeEvent(template(), privateKey.data)),
+      JSON.stringify(finalizeEvent(template(), recoveredSecret)),
     );
     expect(recovered.pubkey).toBe(original.pubkey);
     expect(recovered.id).toBe(original.id);
     expect(recovered.id).toBe(getEventHash(recovered));
     expect(verifyEvent(recovered)).toBe(true);
     privateKey.data.fill(0);
+    recoveredSecret.fill(0);
   });
 
   it("generates independent keys", async () => {
@@ -81,7 +94,9 @@ describe("generateBrowserKey", () => {
 
   it("keeps secrets out of the API object and public events", async () => {
     const key = generateBrowserKey();
-    const nsec = key.backup().match(/nsec1[a-z0-9]+/)![0];
+    const backup = key.backup();
+    const nsec = backup.match(/nsec1[a-z0-9]+/)![0];
+    const mnemonic = backup.match(/^Recovery words .*: (.+)$/m)![1];
     const decoded = nip19.decode(nsec);
     if (decoded.type !== "nsec") throw new Error("Expected nsec backup");
     const hex = Array.from(decoded.data, (byte) =>
@@ -110,6 +125,7 @@ describe("generateBrowserKey", () => {
     ]);
     for (const serialized of [JSON.stringify(key), JSON.stringify(event)]) {
       expect(serialized).not.toContain(nsec);
+      expect(serialized).not.toContain(mnemonic);
       expect(serialized).not.toContain(hex);
       expect(serialized).not.toContain(
         JSON.stringify(Array.from(decoded.data)),

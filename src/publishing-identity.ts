@@ -40,7 +40,7 @@ export function createPublishingIdentity(options: {
     <div class="key-backup-panel" hidden>
       <h4 data-i18n="Back up your publishing key">Back up your publishing key</h4>
       <p class="key-backup-warning" data-i18n="Keep your key private. Vastgoed cannot recover it.">Keep your key private. Vastgoed cannot recover it.</p>
-      <p data-i18n="The backup is an unencrypted text file. Keep it offline and never share it.">The backup is an unencrypted text file. Keep it offline and never share it.</p>
+      <p data-i18n="The recovery file contains 24 recovery words and your private key (nsec) in unencrypted text. Either can control your listings. Keep it offline and never share it.">The recovery file contains 24 recovery words and your private key (nsec) in unencrypted text. Either can control your listings. Keep it offline and never share it.</p>
       <p data-i18n="The key stays in memory only. Reloading or disconnecting clears it.">The key stays in memory only. Reloading or disconnecting clears it.</p>
       <p data-i18n="To manage listings later, import this backup into a trusted Nostr extension and connect it here.">To manage listings later, import this backup into a trusted Nostr extension and connect it here.</p>
       <button type="button" id="download-key-backup" data-i18n="Download private key backup">Download private key backup</button>
