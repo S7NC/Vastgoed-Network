@@ -422,12 +422,12 @@ test("dirty restore warns before replacing unsaved work and cancellation keeps t
     "Saved locally at",
   );
   await control(page, "title").fill("Unsaved replacement");
-  const confirmation = page.waitForEvent("dialog");
-  await page.locator("#restore-draft").click();
-  const dialog = await confirmation;
-  expect(dialog.type()).toBe("confirm");
-  expect(dialog.message()).toContain("Discard unsaved listing changes?");
-  await dialog.dismiss();
+  const confirmation = page.waitForEvent("dialog").then(async (dialog) => {
+    expect(dialog.type()).toBe("confirm");
+    expect(dialog.message()).toContain("Discard unsaved listing changes?");
+    await dialog.dismiss();
+  });
+  await Promise.all([confirmation, page.locator("#restore-draft").click()]);
   await expect(control(page, "title")).toHaveValue("Unsaved replacement");
   await expect(page.locator("#composer-draft-status")).toContainText(
     "Unsaved changes",

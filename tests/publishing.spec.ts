@@ -567,13 +567,11 @@ for (const width of [390, 1280]) {
     await page.locator("#publication-context-next").click();
     await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
     await expect(form.locator("details[open]")).toHaveCount(0);
-    for (const name of [
-      "country",
-      "has_building",
-      "price_mode",
-      "offered_scope",
-    ])
+    for (const name of ["country", "has_building", "price_mode"])
       await expect(form.locator(`[name="${name}"]`)).toBeVisible();
+    await expect(form.locator('[name="offered_scope"]')).toBeHidden();
+    await openFieldGroup(page, "offered_scope");
+    await expect(form.locator('[name="offered_scope"]')).toBeVisible();
     await expect(form.locator('[name="price_basis"]')).toBeHidden();
     await expect(form.locator("[data-publication-location]")).toBeVisible();
     await expect(form.locator("[data-publication-pricing]")).toBeVisible();

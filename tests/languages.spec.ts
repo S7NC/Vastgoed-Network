@@ -471,15 +471,16 @@ for (const width of [390, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     const mock = await network(page);
-    await page.goto("/?lang=en");
-    await loaded(page);
-    await controls(page);
     for (const [language, key] of [
       ["nl", "n"],
       ["fr", "f"],
       ["de", "d"],
       ["en", "e"],
     ] as const) {
+      // Isolate native typeahead buffers so rapid choices cannot form one search.
+      await page.goto(`/?lang=${language === "en" ? "de" : "en"}`);
+      await loaded(page);
+      await controls(page);
       await revealLanguage(page);
       const select = page.locator(".site-footer select[data-language-select]");
       await select.focus();
