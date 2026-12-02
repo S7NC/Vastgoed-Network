@@ -67,9 +67,17 @@ const preview = import.meta.env.DEV;
 const pathPage = location.pathname.split("/")[1];
 const page = preview
   ? (params.get("page") ??
-    (["dashboard", "listing", "profile", "guides", "contact", "about"].includes(pathPage)
+    ([
+      "dashboard",
+      "listing",
+      "profile",
+      "guides",
+      "contact",
+      "about",
+      "search",
+    ].includes(pathPage)
       ? pathPage
-      : "search"))
+      : "home"))
   : app?.dataset.page;
 if (page === "dashboard") document.body.classList.add("dashboard-client");
 let pubkey = "";
@@ -145,11 +153,11 @@ const route = (name: string, values: Record<string, string> = {}) => {
     new URLSearchParams(location.search).has("lang")
   )
     query.set("lang", getLanguage());
-  if (preview) {
+  if (preview && name !== "home" && name !== "search") {
     query.set("page", name);
     return `/?${query}`;
   }
-  return `/${name === "search" ? "" : `${name}/`}${query.size ? `?${query}` : ""}`;
+  return `/${name === "home" ? "" : `${name}/`}${query.size ? `?${query}` : ""}`;
 };
 const addressLink = (listing: Listing) =>
   route("listing", {
@@ -195,7 +203,16 @@ const types = [
   ["house", "House"],
   ["land", "Land"],
   ["commercial", "Commercial"],
+  ["residential", "Residential"],
+  ["industrial", "Industrial"],
   ["other", "Other"],
+];
+const categories = [
+  ["", "All property types"],
+  ["land", "Land"],
+  ["residential", "Residential"],
+  ["commercial", "Commercial"],
+  ["industrial", "Industrial"],
 ];
 const publishingIdentity = createPublishingIdentity({
   getPubkey: () => pubkey,
@@ -277,6 +294,13 @@ function card(listing: Listing) {
 
 function initSearch() {
   if (!app) return;
+  const home = page === "home";
+  app.classList.toggle("home-search", home);
+  app.setAttribute("aria-label", home ? "Home" : "Property search");
+  if (!home)
+    document
+      .querySelector<HTMLElement>(".publish-section")
+      ?.setAttribute("hidden", "");
   const get = (key: string) => params.get(key) ?? "";
   const icon = (path: string) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -294,28 +318,42 @@ function initSearch() {
       <div class="search-network-stat"><span class="network-live" aria-hidden="true"></span><strong data-loaded-count>0</strong><span>active listings loaded</span></div>
     </div>
     <form id="search-form" class="search-form">
-      <div class="property-searchbar">
+      <div class="property-searchbar ${home ? "home-searchbar" : ""}">
+        ${home ? `<fieldset class="transaction-toggle"><legend>Looking to</legend><label><input type="radio" name="transaction" value="sale" ${get("transaction") !== "rent" ? "checked" : ""}><span>For sale</span></label><label><input type="radio" name="transaction" value="rent" ${get("transaction") === "rent" ? "checked" : ""}><span>For rent</span></label></fieldset>` : ""}
         <div class="search-primary">
-          ${field("query", "City, region or keywords", get("query"), "search", 'placeholder="Where would you like to live?"')}
-          ${select(
-            "transaction",
-            "Looking to",
-            [
-              ["", "Buy or rent"],
-              ["sale", "Buy"],
-              ["rent", "Rent"],
-            ],
-            get("transaction"),
-          )}
-          ${select("propertyType", "Property type", types, get("propertyType"))}
-          <button class="button" type="submit">${icon("M21 21l-5-5 M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15")}Apply filters</button>
+          ${field("location", "Location", get("location"), "search", 'placeholder="City, region or country"')}
+          ${home ? "" : field("query", "City, region or keywords", get("query"), "search", 'placeholder="Where would you like to live?"')}
+          ${
+            home
+              ? ""
+              : select(
+                  "transaction",
+                  "Looking to",
+                  [
+                    ["", "Buy or rent"],
+                    ["sale", "Buy"],
+                    ["rent", "Rent"],
+                  ],
+                  get("transaction"),
+                )
+          }
+          ${select("propertyType", "Property type", home ? categories : types, get("propertyType"))}
+          <button class="button" type="submit">${icon("M21 21l-5-5 M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15")}${home ? "Search" : "Apply filters"}</button>
         </div>
         <div class="search-secondary">
+          ${
+            home
+              ? `<a class="text-link" id="advanced-search-link" href="${escape(route("search"))}">Advanced search</a>`
+              : `
           <button type="button" id="toggle-filters" aria-expanded="${moreFilters}" aria-controls="advanced-filters">${icon("M4 7h16 M4 17h16 M8 4v6 M16 14v6")}More filters <span data-filter-count hidden>0</span></button>
           <button type="button" id="reset-search">Reset</button>
-          <p class="search-hint">An open property network. No login to explore.</p>
+          <p class="search-hint">An open property network. No login to explore.</p>`
+          }
         </div>
-        <div class="advanced-filters" id="advanced-filters" ${moreFilters ? "" : "hidden"}>
+        ${
+          home
+            ? ""
+            : `<div class="advanced-filters" id="advanced-filters" ${moreFilters ? "" : "hidden"}>
           ${field("country", "Country code", get("country"), "text", 'placeholder="NL, BE, US" maxlength="2"')}
           ${field("currency", "Currency", get("currency"), "text", 'placeholder="EUR, USD" maxlength="3"')}
           ${field("minPrice", "Minimum price", get("minPrice"), "number", 'min="0" step="any"')}
@@ -334,7 +372,8 @@ function initSearch() {
             ],
             get("frequency"),
           )}
-        </div>
+        </div>`
+        }
       </div>
       <p class="search-validation" id="search-validation" role="status" hidden></p>
     </form>
@@ -342,21 +381,34 @@ function initSearch() {
       <div class="search-result-heading"><h2><span data-match-count>0</span> properties to explore</h2><p id="result-count" role="status" aria-live="polite"></p></div>
       <div class="search-tools">
         <div class="sort-field"><label for="sort-order">Sort</label><select id="sort-order"><option value="newest">Newest first</option><option value="oldest" ${get("sort") === "oldest" ? "selected" : ""}>Oldest first</option></select></div>
-        <div class="view-switch" role="group" aria-label="Search layout">
-          <button type="button" id="view-list" data-search-view="list" aria-pressed="false">${icon("M3 6h18 M3 12h18 M3 18h18")}List</button>
+        <div class="listing-presentation" role="group" aria-label="Listing presentation">
+          <button type="button" data-listing-view="grid" aria-pressed="true">Grid</button>
+          <button type="button" data-listing-view="list" aria-pressed="false">List</button>
+        </div>
+        ${
+          home
+            ? ""
+            : `<div class="view-switch" role="group" aria-label="Search layout">
+          <button type="button" id="view-list" data-search-view="list" aria-pressed="false">${icon("M3 6h18 M3 12h18 M3 18h18")}Filters</button>
           <button type="button" id="view-split" data-search-view="split" aria-pressed="false">${icon("M3 4h18v16H3z M12 4v16")}Split</button>
           <button type="button" id="view-map" data-search-view="map" aria-pressed="true">${icon("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16")}Map</button>
-        </div>
+        </div>`
+        }
       </div>
     </div>
-    <div class="search-layout" data-view="map">
-      <section class="results-panel" aria-label="Property results" tabindex="-1"><div id="listing-grid" class="listing-grid" aria-busy="true"></div><nav id="listing-pagination" class="listing-pagination" aria-label="Listing pagination" hidden></nav></section>
+    <div class="search-layout" data-view="${home ? "list" : "map"}">
+      <section class="results-panel" aria-label="Property results" tabindex="-1"><div id="listing-grid" class="listing-grid" data-presentation="grid" aria-busy="true"></div><nav id="listing-pagination" class="listing-pagination" aria-label="Listing pagination" hidden></nav></section>
+      ${
+        home
+          ? ""
+          : `
       <aside class="map-panel" aria-label="Property map">
         <div class="map-toolbar"><button id="search-area" class="button-secondary button-small">Search this map area</button><button id="clear-area" class="button-secondary button-small" hidden>Clear area</button></div>
         <div id="property-map"></div>
         <div class="map-caption"><span class="map-status"><span data-mapped-count>0</span> properties on the map</span><span>Map shows loaded matches, not just this page.</span><span>Locations may be approximate</span></div>
         <p id="map-feedback" class="map-feedback" role="status" hidden></p>
-      </aside>
+      </aside>`
+      }
     </div>
     <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>
     <p class="search-disclaimer">Listings are retrieved only from relay.vastgoed.net, not a complete market index. A signature does not verify property ownership. Verify properties and publishers independently.</p>
@@ -375,6 +427,42 @@ function initSearch() {
       next.delete("p");
       history.pushState(null, "", `${location.pathname}?${next}`);
       renderResults();
+    });
+  const advancedLink = document.querySelector<HTMLAnchorElement>(
+    "#advanced-search-link",
+  );
+  if (advancedLink) {
+    const updateAdvancedLink = () => {
+      const form = document.querySelector<HTMLFormElement>("#search-form")!;
+      const values = Object.fromEntries(
+        [...new FormData(form)].filter(([, value]) => String(value).trim()),
+      ) as Record<string, string>;
+      advancedLink.href = route("search", values);
+    };
+    updateAdvancedLink();
+    document
+      .querySelector("#search-form")!
+      .addEventListener("input", updateAdvancedLink);
+    document
+      .querySelector("#search-form")!
+      .addEventListener("change", updateAdvancedLink);
+    advancedLink.addEventListener("click", updateAdvancedLink);
+    window.addEventListener("vastgoed:languagechange", updateAdvancedLink);
+    window.addEventListener("popstate", updateAdvancedLink);
+  }
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-listing-view]")
+    .forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelector<HTMLElement>(
+          "#listing-grid",
+        )!.dataset.presentation = button.dataset.listingView;
+        document
+          .querySelectorAll<HTMLButtonElement>("[data-listing-view]")
+          .forEach((control) => {
+            control.setAttribute("aria-pressed", String(control === button));
+          });
+      });
     });
   document.querySelector("#reset-search")?.addEventListener("click", () => {
     (document.querySelector("#search-form") as HTMLFormElement).reset();
@@ -412,7 +500,7 @@ function initSearch() {
       );
     requestAnimationFrame(() => map?.resize());
   };
-  setSearchView("map");
+  setSearchView(home ? "list" : "map");
   document
     .querySelectorAll<HTMLElement>("[data-search-view]")
     .forEach((button) =>
@@ -456,10 +544,11 @@ function initSearch() {
     history.replaceState(null, "", url);
     renderResults();
   });
-  run(async () => {
-    await createMap();
-    renderResults();
-  });
+  if (!home)
+    run(async () => {
+      await createMap();
+      renderResults();
+    });
   renderResults();
   run(loadSearch);
 }
@@ -556,9 +645,11 @@ function renderResults() {
   ].filter((key) => String(new FormData(form).get(key) ?? "").trim()).length;
   const countBadge = document.querySelector<HTMLElement>(
     "[data-filter-count]",
-  )!;
-  countBadge.textContent = String(advancedCount);
-  countBadge.hidden = !advancedCount;
+  );
+  if (countBadge) {
+    countBadge.textContent = String(advancedCount);
+    countBadge.hidden = !advancedCount;
+  }
   document.querySelector("[data-loaded-count]")!.textContent =
     all.length.toLocaleString(getLocale());
   document.querySelector("[data-match-count]")!.textContent =
@@ -635,15 +726,15 @@ function renderResults() {
     );
   document.querySelector("#result-count")!.textContent =
     `${filtered.length} matching properties / ${all.length} active properties loaded${searchBusy ? " · Loading…" : ""}${bounds ? " · Map area applied" : ""}`;
-  document.querySelector<HTMLButtonElement>("#clear-area")!.hidden = !bounds;
+  const clearArea = document.querySelector<HTMLButtonElement>("#clear-area");
+  if (clearArea) clearArea.hidden = !bounds;
   const mappable = filtered
     .filter(
       (listing) => listing.latitude !== null && listing.longitude !== null,
     )
     .slice(0, 300);
-  document.querySelector("[data-mapped-count]")!.textContent = String(
-    mappable.length,
-  );
+  const mappedCount = document.querySelector("[data-mapped-count]");
+  if (mappedCount) mappedCount.textContent = String(mappable.length);
   const mappedAddresses = new Set(mappable.map((listing) => listing.address));
   for (const [address, marker] of markers) {
     if (!mappedAddresses.has(address)) {
@@ -2757,7 +2848,10 @@ async function boot() {
   initI18n();
   initCurrency();
   initNavigation();
-  if (page === "search" && location.hash === "#newsletter") {
+  if (
+    (page === "home" || page === "search") &&
+    location.hash === "#newsletter"
+  ) {
     const destination = new URL("/guides/", location.href);
     if (getLanguage() !== "en" || params.has("lang"))
       destination.searchParams.set("lang", getLanguage());
@@ -2821,7 +2915,7 @@ async function boot() {
     }
   }
   updateIdentity();
-  if (page === "search") initSearch();
+  if (page === "home" || page === "search") initSearch();
   else if (page === "dashboard") {
     if (pubkey) await loadDashboard();
     else renderDashboard();
@@ -2833,7 +2927,10 @@ async function boot() {
 }
 
 function refreshPrices() {
-  if (page === "search" && document.querySelector("#search-form"))
+  if (
+    (page === "home" || page === "search") &&
+    document.querySelector("#search-form")
+  )
     renderResults();
   else if (page === "listing" && detailContext) renderCurrentDetail();
   else if (page === "dashboard") showDashboardView();
@@ -2850,7 +2947,7 @@ window.addEventListener("vastgoed:currencychange", refreshPrices);
 
 window.addEventListener("popstate", () => {
   const form = document.querySelector<HTMLFormElement>("#search-form");
-  if (page !== "search" || !form) return;
+  if ((page !== "search" && page !== "home") || !form) return;
   const query = new URLSearchParams(location.search);
   resultsPage = readResultsPage(query);
   bounds = undefined;
@@ -2859,7 +2956,9 @@ window.addEventListener("popstate", () => {
       element instanceof HTMLInputElement ||
       element instanceof HTMLSelectElement
     )
-      element.value = query.get(element.name) ?? "";
+      if (element instanceof HTMLInputElement && element.type === "radio")
+        element.checked = element.value === (query.get(element.name) ?? "sale");
+      else element.value = query.get(element.name) ?? "";
   }
   document.querySelector<HTMLSelectElement>("#sort-order")!.value =
     query.get("sort") === "oldest" ? "oldest" : "newest";

@@ -35,6 +35,8 @@ async function network(page: Page, instrumentMap = false) {
           ["t", "real-estate"],
           ["title", point.title],
           ["location", point.title],
+          ["transaction", "sale"],
+          ["property_type", "house"],
           ["price", String(300000 + index), "EUR"],
           ["longitude", String(point.longitude)],
           ["latitude", String(point.latitude)],
@@ -102,8 +104,12 @@ async function network(page: Page, instrumentMap = false) {
 }
 
 async function openMenu(page: Page) {
+  await expect(page.locator(".site-header")).toHaveClass(/navigation-ready/);
   const toggle = page.locator("#site-menu-toggle");
-  if (await toggle.isVisible()) await toggle.click();
+  if (await toggle.isVisible()) {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  }
 }
 
 for (const width of [390, 768, 1100, 1280]) {
@@ -133,6 +139,22 @@ for (const width of [390, 768, 1100, 1280]) {
     ).toHaveCount(0);
     const toggle = page.locator("#site-menu-toggle");
     const panel = page.locator("#site-navigation");
+    await expect(panel.locator(".primary-nav a")).toHaveText([
+      "Home",
+      "Search",
+      "Place listing",
+      "How it works",
+    ]);
+    for (const [name, href] of [
+      ["Home", "/"],
+      ["Search", "/search/"],
+      ["Place listing", "/dashboard/#editor"],
+      ["How it works", "/guides/"],
+    ]) {
+      await expect(
+        panel.getByRole("link", { name, exact: true, includeHidden: true }),
+      ).toHaveAttribute("href", href);
+    }
     if (width <= 1100) {
       await expect(toggle).toBeVisible();
       await expect(toggle).toHaveAttribute("aria-controls", "site-navigation");
@@ -161,6 +183,15 @@ for (const width of [390, 768, 1100, 1280]) {
       );
     }
     await openMenu(page);
+    await panel.getByRole("link", { name: "Search", exact: true }).click();
+    await expect(page).toHaveURL(/\/search\/$/);
+    await expect(page.locator("#property-map")).toBeVisible();
+    await openMenu(page);
+    await panel.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL("http://127.0.0.1:5173/");
+    await expect(page.locator(".home-search #search-form")).toBeVisible();
+    await expect(page.locator("#property-map")).toHaveCount(0);
+    await openMenu(page);
     await panel
       .getByRole("link", { name: "How it works", exact: true })
       .click();
@@ -172,11 +203,11 @@ for (const width of [390, 768, 1100, 1280]) {
     await openMenu(page);
     await page
       .locator("#site-navigation")
-      .getByRole("link", { name: "My listings", exact: true })
+      .getByRole("link", { name: "Place listing", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/dashboard\/#listings$/);
-    await expect(page.locator("#npub-login")).toBeVisible();
-    await expect(page.locator("#listing-form")).toBeHidden();
+    await expect(page).toHaveURL(/\/dashboard\/#editor$/);
+    await expect(page.locator("#npub-login")).toBeHidden();
+    await expect(page.locator("#listing-form")).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
@@ -224,7 +255,7 @@ for (const width of [390, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     const points = await network(page, true);
-    await page.goto("/");
+    await page.goto("/search/");
     await expect(page.locator(".property-price-pin")).toHaveCount(3);
     await expect(page.locator("#property-map canvas")).toBeVisible();
     await expect(page.locator(".search-layout")).toHaveAttribute(

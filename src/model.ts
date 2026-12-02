@@ -48,6 +48,7 @@ export interface ListingInput {
 
 export interface ListingFilters {
   query?: string;
+  location?: string;
   transaction?: string;
   propertyType?: string;
   currency?: string;
@@ -243,6 +244,7 @@ export function filterListings(
   listings: Listing[],
   filters: ListingFilters,
 ): Listing[] {
+  const propertyType = filters.propertyType?.trim().toLowerCase() ?? "";
   const currency = filters.currency?.trim().toUpperCase() ?? "";
   const hasRange = !!(filters.minPrice?.trim() || filters.maxPrice?.trim());
   if (hasRange && !currency) return [];
@@ -265,6 +267,10 @@ export function filterListings(
     .trim()
     .split(/\s+/)
     .filter(Boolean);
+  const locationWords = normalize(filters.location ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   return listings.filter((listing) => {
     const text = normalize(
       [
@@ -276,12 +282,23 @@ export function filterListings(
         listing.propertyType,
       ].join(" "),
     );
+    const locationText = normalize(`${listing.location} ${listing.country}`);
     return (
       words.every((word) => text.includes(word)) &&
+      locationWords.every((word) => locationText.includes(word)) &&
       (!filters.transaction?.trim() ||
         listing.transaction === filters.transaction.trim().toLowerCase()) &&
-      (!filters.propertyType?.trim() ||
-        listing.propertyType === filters.propertyType.trim().toLowerCase()) &&
+      (!propertyType ||
+        (propertyType === "residential"
+          ? [
+              "residential",
+              "house",
+              "apartment",
+              "villa",
+              "studio",
+              "townhouse",
+            ].includes(listing.propertyType)
+          : listing.propertyType === propertyType)) &&
       (!currency || listing.currency === currency) &&
       (!frequency ||
         (frequency === "once"

@@ -1,6 +1,7 @@
 import type nl from "./nl";
 
 const de = {
+  "City, region or country": "Stadt, Region oder Land",
   "About Vastgoed": "Über Vastgoed",
   "Property, without borders.": "Immobilien, ohne Grenzen.",
   Explore: "Entdecken",
@@ -119,6 +120,15 @@ const de = {
   "Main navigation": "Hauptnavigation",
   "Footer navigation": "Fußzeilennavigation",
   "Property search": "Immobiliensuche",
+  Home: "Startseite",
+  Search: "Suchen",
+  "Place listing": "Inserat aufgeben",
+  Filters: "Filter",
+  Grid: "Raster",
+  "Listing presentation": "Inseratsdarstellung",
+  Residential: "Wohnimmobilien",
+  Industrial: "Industrieimmobilien",
+  "Advanced search": "Erweiterte Suche",
   Guides: "Ratgeber",
   guides: "Ratgeber",
   Dashboard: "Übersicht",

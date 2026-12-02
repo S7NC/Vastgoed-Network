@@ -223,12 +223,221 @@ async function noOverflow(page: Page) {
   ).toBeLessThanOrEqual(1);
 }
 
+test("homepage basic filters default to sale and submit local results into the URL", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  await page.goto("/");
+  await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+  const requests = network.requests.length;
+  const sale = page.getByRole("radio", { name: "For sale", exact: true });
+  const rent = page.getByRole("radio", { name: "For rent", exact: true });
+  await expect(sale).toBeChecked();
+  await expect(rent).not.toBeChecked();
+  for (const radio of [sale, rent]) {
+    await expect(radio).toHaveAttribute("name", "transaction");
+  }
+  const location = page.locator('input[name="location"]');
+  await expect(location).toBeVisible();
+  const propertyType = page.locator('select[name="propertyType"]');
+  expect(
+    await propertyType
+      .locator("option")
+      .evaluateAll((options) =>
+        options.map((option) => (option as HTMLOptionElement).value).sort(),
+      ),
+  ).toEqual(["", "commercial", "industrial", "land", "residential"]);
+  await expect(propertyType).toHaveValue("");
+  await expect(
+    page.locator(
+      "#property-map, .map-panel, [data-search-view], #toggle-filters, #advanced-filters",
+    ),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(
+      '[name="country"], [name="currency"], [name="minPrice"], [name="maxPrice"], [name="bedrooms"], [name="frequency"]',
+    ),
+  ).toHaveCount(0);
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Garden residence",
+    "Canal townhouse",
+  ]);
+  await rent.check();
+  await page
+    .locator('form:has(input[name="location"]) button[type="submit"]')
+    .click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/" && url.searchParams.get("transaction") === "rent",
+  );
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Courtyard studio",
+    "Dune cottage",
+    "Harbour apartment",
+  ]);
+  await location.fill("Rotterdam");
+  await propertyType.selectOption("residential");
+  await page
+    .locator('form:has(input[name="location"]) button[type="submit"]')
+    .click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/" &&
+      url.searchParams.get("location") === "Rotterdam" &&
+      url.searchParams.get("transaction") === "rent" &&
+      url.searchParams.get("propertyType") === "residential",
+  );
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await page.goBack();
+  await expect(rent).toBeChecked();
+  await expect(location).toHaveValue("");
+  await expect(propertyType).toHaveValue("");
+  await expect(page.locator(".property-card")).toHaveCount(3);
+  await page.goBack();
+  await expect(sale).toBeChecked();
+  await expect(page.locator(".property-card")).toHaveCount(2);
+  await page.goForward();
+  await page.goForward();
+  await expect(rent).toBeChecked();
+  await expect(location).toHaveValue("Rotterdam");
+  await expect(propertyType).toHaveValue("residential");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+  expect(network.requests.length).toBe(requests);
+  expect(network.styleRequests).toBe(0);
+  expect(network.publications).toEqual([]);
+});
+
+test("homepage advanced search carries current unsubmitted filters and language", async ({
+  page,
+}) => {
+  await mockPublicNetwork(page);
+  await page.goto("/?lang=nl");
+  await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+  await page.locator('input[name="transaction"][value="rent"]').check();
+  await page.locator('input[name="location"]').fill("Rotterdam");
+  await page.locator('select[name="propertyType"]').selectOption("residential");
+  await page.locator("#advanced-search-link").click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/search/" &&
+      url.searchParams.get("lang") === "nl" &&
+      url.searchParams.get("transaction") === "rent" &&
+      url.searchParams.get("propertyType") === "residential",
+  );
+  await expect(page.locator("html")).toHaveAttribute("lang", "nl");
+  await expect(page.locator('#search-form [name="location"]')).toHaveValue(
+    "Rotterdam",
+  );
+  await expect(page.locator('#search-form [name="transaction"]')).toHaveValue(
+    "rent",
+  );
+  await expect(page.locator('#search-form [name="propertyType"]')).toHaveValue(
+    "residential",
+  );
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await expect(page.locator(".search-layout")).toHaveAttribute(
+    "data-view",
+    "map",
+  );
+  await expect(page.locator("#property-map canvas")).toBeVisible();
+});
+
+for (const width of [1201, 1280, 390]) {
+  test(`${width}px homepage grid/list presentation stays responsive without a map`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const network = await mockPublicNetwork(page);
+    await page.goto("/");
+    await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+    await expect(page.locator(".property-card")).toHaveCount(2);
+    const grid = page.locator("#listing-grid");
+    await expect(grid).toHaveAttribute("data-presentation", "grid");
+    for (const view of ["list", "grid"]) {
+      const button = page.locator(`[data-listing-view="${view}"]`);
+      await expect(button).toHaveRole("button");
+      await button.click();
+      await expect(grid).toHaveAttribute("data-presentation", view);
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        page.locator(
+          `[data-listing-view="${view === "list" ? "grid" : "list"}"]`,
+        ),
+      ).toHaveAttribute("aria-pressed", "false");
+      const columns = await grid.evaluate(
+        (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
+      );
+      expect(columns).toBe(width >= 1201 && view === "grid" ? 5 : 1);
+      if (width >= 1201 && view === "list") {
+        const card = page.locator(".property-card").first();
+        const image = (await card.locator(".property-image").boundingBox())!;
+        const heading = (await card.locator("h3").boundingBox())!;
+        expect(heading.x).toBeGreaterThanOrEqual(image.x + image.width - 1);
+        expect(heading.y).toBeLessThan(image.y + image.height);
+      }
+      await noOverflow(page);
+    }
+    await expect(page.locator("#property-map")).toHaveCount(0);
+    expect(network.styleRequests).toBe(0);
+    await screenshot(page, `homepage-${width}.png`);
+  });
+}
+
+test("Search retains exact legacy property filters alongside broad categories", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  await page.goto("/search/");
+  await populated(page);
+  const requests = network.requests.length;
+  const propertyType = page.locator('#search-form [name="propertyType"]');
+  const values = await propertyType
+    .locator("option")
+    .evaluateAll((options) =>
+      options.map((option) => (option as HTMLOptionElement).value),
+    );
+  expect(values).toEqual(
+    expect.arrayContaining([
+      "",
+      "land",
+      "residential",
+      "commercial",
+      "industrial",
+      "house",
+      "apartment",
+      "other",
+    ]),
+  );
+  for (const type of ["house", "apartment", "other", "residential"]) {
+    await propertyType.selectOption(type);
+    await page
+      .getByRole("button", { name: "Apply filters", exact: true })
+      .click();
+    await expect(page.locator(".property-card")).toHaveCount(
+      type === "house" || type === "residential" ? 5 : 0,
+    );
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/search/" &&
+        url.searchParams.get("propertyType") === type,
+    );
+  }
+  expect(network.requests.length).toBe(requests);
+});
+
 test("desktop opens compact search above the fold with truthful counts and real map pins", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const network = await mockPublicNetwork(page, true);
-  await page.goto("/");
+  await page.goto("/search/");
   await expect(page.locator(".search-hero")).toHaveCount(0);
   await expect(page.locator("[data-loaded-count]")).toHaveText("0");
   await expect(page.locator("[data-match-count]")).toHaveText("0");
@@ -262,7 +471,14 @@ test("desktop opens compact search above the fold with truthful counts and real 
     "data-view",
     "map",
   );
-  for (const view of ["list", "map", "split"]) {
+  for (const [view, label] of [
+    ["list", "Filters"],
+    ["map", "Map"],
+    ["split", "Split"],
+  ]) {
+    await expect(
+      page.locator(`[data-search-view="${view}"]`),
+    ).toHaveAccessibleName(label);
     await page.locator(`[data-search-view="${view}"]`).click();
     await expect(page.locator(".search-layout")).toHaveAttribute(
       "data-view",
@@ -282,7 +498,7 @@ test("advanced currency, price, period and country filters stay local and reset"
   page,
 }) => {
   const network = await mockPublicNetwork(page);
-  await page.goto("/");
+  await page.goto("/search/");
   await populated(page);
   const requestCount = network.requests.length;
   await page.locator("#toggle-filters").click();
@@ -346,7 +562,7 @@ test("sort reverses signed fixture dates without querying relays", async ({
   page,
 }) => {
   const network = await mockPublicNetwork(page);
-  await page.goto("/");
+  await page.goto("/search/");
   await populated(page);
   const requests = network.requests.length;
   const newest = [...network.fixtures]
@@ -367,7 +583,7 @@ test("390px search defaults to map above cards and switches views without overfl
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockPublicNetwork(page);
-  await page.goto("/");
+  await page.goto("/search/");
   await populated(page);
   await expect(page.locator(".search-layout")).toHaveAttribute(
     "data-view",
@@ -404,13 +620,19 @@ test("free publishing links open the guest editor without an account gate", asyn
 }) => {
   const network = await mockPublicNetwork(page);
   await page.goto("/");
-  await populated(page);
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   const links = page.locator('a[href="/dashboard/#editor"]');
-  await expect(links).toHaveCount(2);
+  await expect(links).toHaveCount(3);
   for (const link of await links.all()) {
     await expect(link).toBeVisible();
-    await expect(link).toContainText(/free/i);
   }
+  await expect(
+    page.locator('#site-navigation a[href="/dashboard/#editor"]'),
+  ).toHaveText("Place listing");
+  await expect(links.last()).toContainText(/free/i);
   await expect(page.locator("#newsletter")).toBeHidden();
   await links.first().click();
   await expect(page).toHaveURL(`${origin}/dashboard/#editor`);
@@ -438,7 +660,10 @@ test("preview email submission creates no subscription and never sends the email
 }) => {
   const network = await mockPublicNetwork(page);
   await page.goto("/");
-  await populated(page);
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   await expect(page.locator("#newsletter")).toBeHidden();
   await page.route(`${origin}/guides/`, async (route) => {
     const response = await route.fetch();
@@ -521,7 +746,7 @@ test("signed titles remain text, signatures do not imply verified ownership, and
     network.secret,
   );
   await page.route(`${imageOrigin}/0.svg`, (route) => route.abort());
-  await page.goto("/");
+  await page.goto("/search/");
   await populated(page);
   await page.getByLabel("City, region or keywords").fill("Utrecht");
   await page.getByRole("button", { name: "Apply filters" }).click();

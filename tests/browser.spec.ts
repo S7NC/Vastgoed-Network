@@ -527,7 +527,7 @@ test("search discovers signed fixtures, filters locally, and escapes listing tit
       ),
     );
   }
-  await page.goto("/?page=search");
+  await page.goto("/search/");
   await expect(page.locator("#result-count")).toHaveText(
     "2 matching properties / 2 active properties loaded",
   );
@@ -557,7 +557,7 @@ test("mobile search and connected dashboard have no horizontal overflow", async 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockNetwork(page, true);
-  await page.goto("/?page=search");
+  await page.goto("/search/");
   await expect(page.locator("#result-count")).toHaveText(
     "0 matching properties / 0 active properties loaded",
   );
@@ -963,7 +963,7 @@ test("old unscoped cache and custom discovery settings cannot expose external li
     },
     { external, key: network.pubkey },
   );
-  await page.goto("/?page=search");
+  await page.goto("/search/");
   await expect(page.locator("#relay-reports")).toContainText(
     "relay.vastgoed.net: 0 events returned",
   );

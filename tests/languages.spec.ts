@@ -280,10 +280,26 @@ async function publicNavigation(page: Page, language: Language) {
   await openPublicMenu(page);
   const header = page.locator(".site-header");
   await expect(header.locator(".primary-nav a")).toHaveText([
-    text(language, "Property search"),
+    text(language, "Home"),
+    text(language, "Search"),
+    text(language, "Place listing"),
     text(language, "How it works"),
-    text(language, "My listings"),
   ]);
+  for (const [label, path, hash] of [
+    ["Home", "/", ""],
+    ["Search", "/search/", ""],
+    ["Place listing", "/dashboard/", "#editor"],
+    ["How it works", "/guides/", ""],
+  ]) {
+    const link = header.getByRole("link", {
+      name: text(language, label),
+      exact: true,
+    });
+    const url = new URL((await link.getAttribute("href"))!, origin);
+    expect(url.pathname).toBe(path);
+    expect(url.hash).toBe(hash);
+    expect(url.searchParams.get("lang")).toBe(language);
+  }
   await expect(
     header.locator('[data-language-slot], a[href*="contact"]'),
   ).toHaveCount(0);
@@ -303,7 +319,7 @@ async function publicNavigation(page: Page, language: Language) {
 
 for (const width of [390, 1280]) {
   for (const language of ["nl", "fr", "de"] as const) {
-    test(`${width}px ${language} flags persist through How it works, My listings and Publish navigation`, async ({
+    test(`${width}px ${language} flags persist through How it works, Search and Place listing navigation`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -339,21 +355,30 @@ for (const width of [390, 1280]) {
       await publicNavigation(page, language);
       await page
         .locator("#site-navigation")
-        .getByRole("link", { name: text(language, "My listings"), exact: true })
+        .getByRole("link", {
+          name: text(language, "Place listing"),
+          exact: true,
+        })
         .click();
       await expect(page).toHaveURL(
         (url) =>
           url.pathname === "/dashboard/" &&
           url.searchParams.get("lang") === language &&
-          url.hash === "#listings",
+          url.hash === "#editor",
       );
-      await expect(page.locator("#npub-login")).toBeVisible();
+      await expect(page.locator("#listing-form")).toBeVisible();
+      await expect(page.locator("#npub-login")).toBeHidden();
       await controls(page, true);
       await noGhostBranding(page);
       await page.reload();
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       await revealLanguage(page);
       await page.locator(".client-browse").click();
+      await expect(page).toHaveURL(
+        (url) =>
+          url.pathname === "/search/" &&
+          url.searchParams.get("lang") === language,
+      );
       await loaded(page);
       await publicNavigation(page, language);
       await page
@@ -369,7 +394,14 @@ for (const width of [390, 1280]) {
           exact: true,
         }),
       ).toBeVisible();
-      await page.locator(".header-publish").click();
+      await openPublicMenu(page);
+      await page
+        .locator("#site-navigation")
+        .getByRole("link", {
+          name: text(language, "Place listing"),
+          exact: true,
+        })
+        .click();
       await expect(page).toHaveURL(
         (url) =>
           url.pathname === "/dashboard/" &&
@@ -615,7 +647,7 @@ test.describe("browser language fallback", () => {
     await expect(
       page
         .locator(".primary-nav")
-        .getByRole("link", { name: "Vastgoed zoeken", exact: true }),
+        .getByRole("link", { name: "Zoeken", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("heading", {
@@ -639,13 +671,13 @@ test("query overrides storage and navigator; German persists through internal na
       sessionStorage.setItem("language-seeded", "1");
     }
   });
-  await page.goto("/?lang=fr");
+  await page.goto("/search/?lang=fr");
   await loaded(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.locator(".primary-nav a").first()).toHaveText(
-    text("fr", "Property search"),
+    text("fr", "Home"),
   );
-  const query = page.locator('#search-form input[type="search"]');
+  const query = page.locator('#search-form input[name="query"]');
   await query.fill("House");
   await selectLanguage(page, "de");
   await expect(query).toHaveValue("House");
@@ -975,7 +1007,8 @@ for (const mobile of [false, true]) {
     await loaded(page);
     await openPublicMenu(page);
     await page.locator('.primary-nav a[href*="dashboard"]').click();
-    await expect(page).toHaveURL(/\/dashboard\/(?:\?[^#]*)?#listings$/);
+    await expect(page).toHaveURL(/\/dashboard\/(?:\?[^#]*)?#editor$/);
+    await expect(page.locator("#listing-form")).toBeVisible();
     if (mobile) await page.locator("#client-menu").click();
     for (const language of ["nl", "fr", "de"] as const) {
       await selectLanguage(page, language);

@@ -24,6 +24,37 @@ const alt =
   "Vastgoed.net | Property, without borders. Explore Europe. Publish your property for free.";
 
 describe("server-rendered app metadata ownership", () => {
+  it("serves distinct Home and Search shells with publishing only on Home", () => {
+    const { render } = createThemeRenderer();
+    const home = render("home");
+    const search = render("search");
+    expect(themeSource("routes.yaml")).toContain(
+      "  /search/:\n    template: search",
+    );
+    expect(home).toContain(
+      'class="app-shell property-search home-search" data-page="home" aria-label="Home"',
+    );
+    expect(home).toContain('id="publish-title"');
+    expect(search).toContain(
+      'class="app-shell property-search" data-page="search" aria-label="Property search"',
+    );
+    expect(search).not.toContain('id="publish-title"');
+    expect(search).toMatch(/<noscript>[\s\S]*href="\/guides\/"[\s\S]*<\/noscript>/);
+  });
+
+  it("shows the four primary navigation links in order", () => {
+    const html = createThemeRenderer().render("home");
+    const header = html.match(/<header\b[\s\S]*?<\/header>/)![0];
+    const links = [...header.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]
+      .map(([, href, label]) => [href, label]);
+    expect(links).toEqual([
+      ["/", "Home"],
+      ["/search/", "Search"],
+      ["/dashboard/#editor", "Place listing"],
+      ["/guides/", "How it works"],
+    ]);
+  });
+
   it("serves About with the contact layout, network explanation and FAQ link", () => {
     const html = createThemeRenderer().render("about");
     expect(themeSource("routes.yaml")).toContain(
@@ -61,6 +92,7 @@ describe("server-rendered app metadata ownership", () => {
 
   it.each([
     ["home", "/", "Vastgoed.net | Find and publish property for free"],
+    ["search", "/search/", "Search property | Vastgoed.net"],
     ["contact", "/contact/", "Contact | Vastgoed.net"],
     ["about", "/about/", "About Vastgoed | Vastgoed.net"],
     [
@@ -154,7 +186,7 @@ describe("server-rendered app metadata ownership", () => {
     );
   });
 
-  it.each(["home", "dashboard", "listing", "profile", "index", "contact", "about"])(
+  it.each(["home", "search", "dashboard", "listing", "profile", "index", "contact", "about"])(
     "%s preview is noindex without losing native integrations",
     (template) => {
       const head = headOf(

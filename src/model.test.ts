@@ -263,6 +263,67 @@ describe("latestListings", () => {
 });
 
 describe("filterListings", () => {
+  it("aggregates residential property types without including other categories", () => {
+    const residential = [
+      "residential",
+      "house",
+      "apartment",
+      "villa",
+      "studio",
+      "townhouse",
+    ].map((propertyType) => listing({ propertyType }));
+    const others = [
+      "land",
+      "commercial",
+      "industrial",
+      "other",
+      "warehouse",
+      "",
+    ].map((propertyType) => listing({ propertyType }));
+    expect(
+      filterListings([...residential, ...others], {
+        propertyType: " Residential ",
+      }),
+    ).toEqual(residential);
+  });
+
+  it.each([
+    "house",
+    "apartment",
+    "villa",
+    "studio",
+    "townhouse",
+    "land",
+    "commercial",
+    "other",
+    "warehouse",
+  ])("preserves exact property type filtering for %s", (propertyType) => {
+    const match = listing({ propertyType });
+    const residential = listing({ propertyType: "residential" });
+    const industrial = listing({ propertyType: "industrial" });
+    expect(
+      filterListings([residential, match, industrial], {
+        propertyType: ` ${propertyType.toUpperCase()} `,
+      }),
+    ).toEqual([match]);
+  });
+
+  it("filters industrial exactly rather than aggregating arbitrary property types", () => {
+    const industrial = listing({ propertyType: "industrial" });
+    const all = [
+      industrial,
+      listing({ propertyType: "warehouse" }),
+      listing({ propertyType: "commercial" }),
+      listing({ propertyType: "residential" }),
+      listing({ propertyType: "house" }),
+    ];
+    expect(filterListings(all, { propertyType: " Industrial " })).toEqual([
+      industrial,
+    ]);
+    expect(filterListings(all, {})).toEqual(all);
+    expect(filterListings(all, { propertyType: " " })).toEqual(all);
+  });
+
   it("filters one-time and recurring prices independently", () => {
     const sale = listing({ frequency: "" });
     const monthly = listing({
@@ -315,6 +376,38 @@ describe("filterListings", () => {
 
   it("searches across fields ignoring accents, case and whitespace", () => {
     expect(filterListings(all, { query: "  CAFE   malaga " })).toEqual([euro]);
+  });
+
+  it("matches all location words ignoring accents, case, order and whitespace", () => {
+    expect(filterListings(all, { location: "  es   MALAGA " })).toEqual([euro]);
+    expect(filterListings(all, { location: "M\u00c1LAGA" })).toEqual([euro]);
+    expect(filterListings(all, { location: "malaga nl" })).toEqual([]);
+    expect(filterListings(all, { location: " \t " })).toEqual(all);
+  });
+
+  it.each(["title", "summary", "description", "propertyType"] as const)(
+    "does not match location words found only in %s",
+    (field) => {
+      const item = listing({ [field]: "M\u00e1laga" });
+      expect(filterListings([item], { location: "malaga" })).toEqual([]);
+      expect(filterListings([item], { query: "malaga" })).toEqual([item]);
+    },
+  );
+
+  it("combines the location filter with the existing keyword and category filters", () => {
+    expect(
+      filterListings(all, {
+        location: "malaga es",
+        query: "CAFE apartment",
+        propertyType: "residential",
+      }),
+    ).toEqual([euro]);
+    expect(
+      filterListings(all, { location: "malaga", query: "missing" }),
+    ).toEqual([]);
+    expect(
+      filterListings(all, { location: "amsterdam", query: "cafe" }),
+    ).toEqual([]);
   });
 
   it("requires explicit exact currency for any price range", () => {

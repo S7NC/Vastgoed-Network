@@ -139,7 +139,7 @@ test("24/24/5 pages stay disjoint in Map, List and Split without relay queries",
   page,
 }) => {
   const mock = await network(page);
-  await page.goto("/?kind=30402");
+  await page.goto("/search/?kind=30402");
   await loaded(page);
   const requests = mock.requests.length;
   const discovery = mock.requests.filter((filter) =>
@@ -188,7 +188,7 @@ test("relay load-more keeps the card cap while loading and after completion", as
   page,
 }) => {
   const mock = await network(page);
-  await page.goto("/");
+  await page.goto("/search/");
   await loaded(page);
   mock.hold();
   const requests = mock.requests.length;
@@ -208,7 +208,7 @@ test("reload and Back/Forward restore page, filters and sort; apply and reset re
   page,
 }) => {
   const mock = await network(page);
-  await page.goto("/?kind=30402&p=2");
+  await page.goto("/search/?kind=30402&p=2");
   await loaded(page);
   await pagination(page, 2);
   await page.reload();
@@ -266,7 +266,7 @@ test("map-area actions reset pagination and popstate clears bounds", async ({
   page,
 }) => {
   await network(page);
-  await page.goto("/?p=2");
+  await page.goto("/search/?p=2");
   await loaded(page);
   await expect(page.locator("#property-map canvas")).toBeVisible();
   await page.locator("#search-area").click();
@@ -299,7 +299,7 @@ for (const [value, current] of [
     page,
   }) => {
     await network(page);
-    await page.goto(`/?p=${value}`);
+    await page.goto(`/search/?p=${value}`);
     await loaded(page);
     await pagination(page, current);
     await expect(page.locator(".property-card h3")).toHaveText(
@@ -314,7 +314,7 @@ test("a delayed page-three deep link survives the initial empty render", async (
   page,
 }) => {
   const mock = await network(page, true);
-  await page.goto("/?p=3");
+  await page.goto("/search/?p=3");
   await expect(page.locator("[data-loaded-count]")).toHaveText("0");
   await expect(page.locator(".property-card")).toHaveCount(0);
   await expect(page.locator("#listing-pagination")).toBeHidden();
@@ -332,7 +332,7 @@ for (const width of [1280, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     const mock = await network(page);
-    await page.goto("/?p=2&kind=30402&country=NL&sort=oldest");
+    await page.goto("/search/?p=2&kind=30402&country=NL&sort=oldest");
     await loaded(page);
     const requests = mock.requests.length;
     const expectedTitles = titles(34, 19, true);

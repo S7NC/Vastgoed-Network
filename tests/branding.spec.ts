@@ -34,9 +34,9 @@ async function offline(page: Page) {
   return imageRequests;
 }
 
-async function brand(link: Locator, visible = true) {
+async function brand(link: Locator, visible = true, href = "/") {
   if (visible) await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", /^\/(?:\?page=search)?$/);
+  await expect(link).toHaveAttribute("href", href);
   await expect(link.locator(":scope > span.brand-symbol")).toHaveCount(1);
   await expect(link.locator(":scope > span.brand-name")).toHaveText(
     "vastgoed.net",
@@ -93,11 +93,19 @@ for (const width of [390, 1280]) {
 
     await page.goto("/dashboard/#editor");
     await expect(page.locator("#listing-form")).toBeVisible();
-    await brand(page.locator(".client-mobile-bar .wordmark"), width === 390);
-    await brand(page.locator(".client-sidebar .wordmark"), width === 1280);
+    await brand(
+      page.locator(".client-mobile-bar .wordmark"),
+      width === 390,
+      "/search/",
+    );
+    await brand(
+      page.locator(".client-sidebar .wordmark"),
+      width === 1280,
+      "/search/",
+    );
     if (width === 390) {
       await page.locator("#client-menu").click();
-      await brand(page.locator(".client-sidebar .wordmark"));
+      await brand(page.locator(".client-sidebar .wordmark"), true, "/search/");
       await page.locator("#client-close").click();
     }
     expect(

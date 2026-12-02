@@ -1,6 +1,8 @@
 routes:
   /:
     template: home
+  /search/:
+    template: search
   /listing/:
     template: listing
   /profile/:
