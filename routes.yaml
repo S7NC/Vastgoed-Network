@@ -9,6 +9,8 @@ routes:
     template: dashboard
   /contact/:
     template: contact
+  /about/:
+    template: about
 
 collections:
   /guides/:

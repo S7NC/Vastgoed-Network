@@ -54,6 +54,8 @@ import { createPublishingIdentity } from "./publishing-identity";
 import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
+import { renderAbout } from "./about";
+import { initCurrency } from "./currency";
 import { mountLocationPicker } from "./location-picker";
 import { brandMarkup } from "./brand";
 
@@ -65,7 +67,7 @@ const preview = import.meta.env.DEV;
 const pathPage = location.pathname.split("/")[1];
 const page = preview
   ? (params.get("page") ??
-    (["dashboard", "listing", "profile", "guides", "contact"].includes(pathPage)
+    (["dashboard", "listing", "profile", "guides", "contact", "about"].includes(pathPage)
       ? pathPage
       : "search"))
   : app?.dataset.page;
@@ -2753,6 +2755,7 @@ async function showProfile() {
 
 async function boot() {
   initI18n();
+  initCurrency();
   initNavigation();
   if (page === "search" && location.hash === "#newsletter") {
     const destination = new URL("/guides/", location.href);
@@ -2823,12 +2826,13 @@ async function boot() {
     if (pubkey) await loadDashboard();
     else renderDashboard();
   } else if (page === "contact") renderContact(app);
+  else if (page === "about") renderAbout(app);
   else if (page === "guides") renderGuides(app);
   else if (page === "listing") await showListing();
   else if (page === "profile") await showProfile();
 }
 
-window.addEventListener("vastgoed:languagechange", () => {
+function refreshPrices() {
   if (page === "search" && document.querySelector("#search-form"))
     renderResults();
   else if (page === "listing" && detailContext) renderCurrentDetail();
@@ -2840,7 +2844,9 @@ window.addEventListener("vastgoed:languagechange", () => {
       if (listing) node.textContent = formatPrice(listing);
     });
   if (previewDialog) renderLocalPreview();
-});
+}
+window.addEventListener("vastgoed:languagechange", refreshPrices);
+window.addEventListener("vastgoed:currencychange", refreshPrices);
 
 window.addEventListener("popstate", () => {
   const form = document.querySelector<HTMLFormElement>("#search-form");

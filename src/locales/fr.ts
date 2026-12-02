@@ -1,6 +1,27 @@
 import type nl from "./nl";
 
 const fr = {
+  "About Vastgoed": "À propos de Vastgoed",
+  "Property, without borders.": "L’immobilier, sans frontières.",
+  Explore: "Explorer",
+  Preferences: "Préférences",
+  FAQ: "Questions fréquentes",
+  "Vastgoed is an independent real estate network where anyone can publish property listings and search for property for free.":
+    "Vastgoed est un réseau immobilier indépendant où chacun peut publier des annonces et rechercher un bien gratuitement.",
+  "Connect directly with the publisher of a listing to ask questions, arrange a viewing, or discuss the next steps.":
+    "Contactez directement l’annonceur pour poser des questions, organiser une visite ou discuter des prochaines étapes.",
+  "Listings are public, digitally signed events on Nostr, an open communication protocol. A signature links a listing to its publishing key; it does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
+    "Les annonces sont des événements publics, signés numériquement sur Nostr, un protocole de communication ouvert. Une signature relie une annonce à sa clé de publication ; elle ne vérifie ni l’identité de l’annonceur, ni la propriété du bien, ni l’exactitude de l’annonce. Effectuez toujours vos propres vérifications avant de vous engager.",
+  "Display currency": "Devise d’affichage",
+  "Original currency": "Devise d’origine",
+  "Bitcoin (BTC)": "Bitcoin (BTC)",
+  "Showing original asking prices.": "Les prix demandés d’origine sont affichés.",
+  "Loading exchange rates; showing original prices where unavailable.":
+    "Chargement des taux de change ; les prix d’origine sont affichés lorsque les taux sont indisponibles.",
+  "Exchange rates unavailable; showing original prices.":
+    "Taux de change indisponibles ; les prix d’origine sont affichés.",
+  "Estimates using external Coinbase exchange rates. Original asking prices are shown; unavailable currencies remain original.":
+    "Estimations basées sur les taux de change externes de Coinbase. Les prix demandés d’origine sont affichés ; les devises sans taux disponible restent inchangées.",
   Contact: "Contact",
   "Let's connect.": "Prenons contact.",
   "Have a question, an idea, or want to work together? Email us and we will take it from there.":

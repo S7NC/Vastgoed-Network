@@ -337,14 +337,12 @@ for (const width of [1280, 390]) {
     const requests = mock.requests.length;
     const expectedTitles = titles(34, 19, true);
     for (const [language, catalog] of Object.entries({ nl, fr, de })) {
-      if (!(await page.locator("[data-language-button]:visible").count()))
-        await page.locator("#site-menu-toggle").click();
       await page
-        .locator(`[data-language-button="${language}"]:visible`)
+        .locator(
+          `.site-footer [data-language-slot] [data-language-button="${language}"]`,
+        )
         .click();
       await expect(page.locator("html")).toHaveAttribute("lang", language);
-      if (await page.locator('#site-menu-toggle[aria-expanded="true"]').count())
-        await page.keyboard.press("Escape");
       const text = (source: string) =>
         (catalog as Record<string, string>)[source] ?? source;
       const nav = page.locator("#listing-pagination");

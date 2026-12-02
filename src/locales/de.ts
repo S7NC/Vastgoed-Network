@@ -1,6 +1,27 @@
 import type nl from "./nl";
 
 const de = {
+  "About Vastgoed": "Über Vastgoed",
+  "Property, without borders.": "Immobilien, ohne Grenzen.",
+  Explore: "Entdecken",
+  Preferences: "Einstellungen",
+  FAQ: "Häufige Fragen",
+  "Vastgoed is an independent real estate network where anyone can publish property listings and search for property for free.":
+    "Vastgoed ist ein unabhängiges Immobiliennetzwerk, in dem alle kostenlos Immobilien inserieren und suchen können.",
+  "Connect directly with the publisher of a listing to ask questions, arrange a viewing, or discuss the next steps.":
+    "Kontaktieren Sie den Anbieter eines Inserats direkt, um Fragen zu stellen, eine Besichtigung zu vereinbaren oder die nächsten Schritte zu besprechen.",
+  "Listings are public, digitally signed events on Nostr, an open communication protocol. A signature links a listing to its publishing key; it does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
+    "Inserate sind öffentliche, digital signierte Events auf Nostr, einem offenen Kommunikationsprotokoll. Eine Signatur verknüpft ein Inserat mit seinem Veröffentlichungsschlüssel; sie bestätigt weder die Identität des Anbieters noch das Eigentum an der Immobilie oder die Richtigkeit des Inserats. Prüfen Sie die Angaben stets selbst, bevor Sie Verpflichtungen eingehen.",
+  "Display currency": "Anzeigewährung",
+  "Original currency": "Ursprüngliche Währung",
+  "Bitcoin (BTC)": "Bitcoin (BTC)",
+  "Showing original asking prices.": "Die ursprünglichen Angebotspreise werden angezeigt.",
+  "Loading exchange rates; showing original prices where unavailable.":
+    "Wechselkurse werden geladen; bei fehlenden Kursen werden die ursprünglichen Preise angezeigt.",
+  "Exchange rates unavailable; showing original prices.":
+    "Wechselkurse nicht verfügbar; die ursprünglichen Preise werden angezeigt.",
+  "Estimates using external Coinbase exchange rates. Original asking prices are shown; unavailable currencies remain original.":
+    "Schätzungen anhand externer Coinbase-Wechselkurse. Die ursprünglichen Angebotspreise werden angezeigt; Währungen ohne verfügbaren Kurs bleiben unverändert.",
   Contact: "Kontakt",
   "Let's connect.": "Kommen wir ins Gespräch.",
   "Have a question, an idea, or want to work together? Email us and we will take it from there.":

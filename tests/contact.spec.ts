@@ -17,28 +17,24 @@ for (const width of [390, 1280]) {
     await expect(email).toHaveAttribute("href", "mailto:info@vastgoed.org");
     await expect(email).toContainText("info@vastgoed.org");
     await expect(page.locator(".publish-section")).toBeHidden();
+    await expect(page.locator('.site-header a[href*="contact"]')).toHaveCount(
+      0,
+    );
     const headings = {
       nl: "Laten we kennismaken.",
       fr: "Prenons contact.",
       de: "Kommen wir ins Gespräch.",
     };
     for (const [language, heading] of Object.entries(headings)) {
-      const menu = page.locator("#site-menu-toggle");
-      if (
-        (await menu.isVisible()) &&
-        (await menu.getAttribute("aria-expanded")) !== "true"
-      )
-        await menu.click();
       await page
-        .locator(`.site-header [data-language-button="${language}"]`)
+        .locator(
+          `.site-footer [data-language-slot] [data-language-button="${language}"]`,
+        )
         .click();
       await expect(page.locator("#app h1")).toHaveText(heading);
       await expect(email).toHaveAttribute("href", "mailto:info@vastgoed.org");
       await expect(
-        page.locator('.primary-nav a[href*="contact"]'),
-      ).toHaveAttribute("aria-current", "page");
-      await expect(
-        page.locator('.primary-nav a[href*="contact"]'),
+        page.locator('.site-footer a[href*="contact"]'),
       ).toHaveAttribute("href", `/contact/?lang=${language}`);
       expect(
         await page.evaluate(

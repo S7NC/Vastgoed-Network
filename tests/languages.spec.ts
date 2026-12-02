@@ -185,11 +185,7 @@ async function revealLanguage(page: Page) {
     .first()
     .waitFor({ state: "attached" });
   if (await page.locator("[data-language-button]:visible").count()) return;
-  const toggle = page.locator("#site-menu-toggle");
-  if (await toggle.isVisible()) {
-    if ((await toggle.getAttribute("aria-expanded")) !== "true")
-      await toggle.click();
-  } else if (await page.locator("#client-menu").isVisible()) {
+  if (await page.locator("#client-menu").isVisible()) {
     const menu = page.locator("#client-menu");
     if ((await menu.getAttribute("aria-expanded")) !== "true")
       await menu.click();
@@ -208,7 +204,9 @@ async function openPublicMenu(page: Page) {
 
 async function controls(page: Page, dashboard = false) {
   await revealLanguage(page);
-  const root = page.locator(dashboard ? ".client-sidebar" : ".site-header");
+  const root = page.locator(
+    dashboard ? ".client-sidebar" : ".site-footer [data-language-slot]",
+  );
   await expect(root.locator("[data-language-button]:visible")).toHaveCount(4);
   await expect(
     root.locator('[data-language-button][aria-pressed="true"]'),
@@ -285,8 +283,10 @@ async function publicNavigation(page: Page, language: Language) {
     text(language, "Property search"),
     text(language, "How it works"),
     text(language, "My listings"),
-    text(language, "Contact"),
   ]);
+  await expect(
+    header.locator('[data-language-slot], a[href*="contact"]'),
+  ).toHaveCount(0);
   await expect(
     header.locator(
       '.site-newsletter-link, a[href*="newsletter"], a[href*="#email"]',
@@ -401,7 +401,7 @@ for (const width of [390, 1280]) {
     ] as const) {
       await revealLanguage(page);
       const button = page.locator(
-        `.site-header [data-language-button="${language}"]`,
+        `.site-footer [data-language-slot] [data-language-button="${language}"]`,
       );
       await button.focus();
       await expect(button).toBeFocused();
@@ -411,6 +411,134 @@ for (const width of [390, 1280]) {
       await publicNavigation(page, language);
     }
     noDelivery(mock);
+  });
+
+  test(`${width}px footer preferences convert EUR to BTC without losing original prices and persist across navigation`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await network(page);
+    let rateRequests = 0;
+    await page.route(
+      "https://api.coinbase.com/v2/exchange-rates?currency=EUR",
+      (route) => {
+        rateRequests++;
+        expect(route.request().method()).toBe("GET");
+        return route.fulfill({
+          json: {
+            data: {
+              currency: "EUR",
+              rates: {
+                EUR: "1",
+                USD: "1.2",
+                GBP: "0.8",
+                CHF: "0.95",
+                BTC: "0.00002",
+              },
+            },
+          },
+        });
+      },
+    );
+    await page.goto("/?lang=en");
+    await loaded(page);
+    const footer = page.locator(".site-footer");
+    const currency = footer
+      .locator("[data-currency-slot]")
+      .getByRole("combobox");
+    await footer.scrollIntoViewIfNeeded();
+    await expect(currency).toBeVisible();
+    await expect(currency).toHaveValue("");
+    await expect(
+      footer.locator("[data-language-slot] [data-language-button]:visible"),
+    ).toHaveCount(4);
+    await expect(
+      page.locator(
+        ".site-header [data-language-slot], .site-header [data-currency-slot]",
+      ),
+    ).toHaveCount(0);
+    const price = page.locator(".property-card .price").first();
+    await expect(price).toHaveText("€425,000.50");
+    expect(rateRequests).toBe(0);
+
+    await currency.selectOption("BTC");
+    const estimate = new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency: "BTC",
+      minimumFractionDigits: 8,
+      maximumFractionDigits: 8,
+    }).format(425000.5 * 0.00002);
+    await expect(price).toHaveText(
+      `${estimate} (estimate; original asking price: €425,000.50)`,
+    );
+    await expect(
+      footer.locator("[data-currency-slot]").getByRole("status"),
+    ).toContainText("Coinbase");
+    expect(rateRequests).toBe(1);
+    expect(
+      await page.evaluate(() => localStorage.getItem("vastgoed:currency")),
+    ).toBe("BTC");
+    await page.locator(".property-card a.property-image").first().click();
+    await expect(page.locator(".listing-price > p")).toHaveText(
+      `${estimate} (estimate; original asking price: €425,000.50)`,
+    );
+    await page.reload();
+    await expect(currency).toHaveValue("BTC");
+    await expect(page.locator(".listing-price > p")).toHaveText(
+      `${estimate} (estimate; original asking price: €425,000.50)`,
+    );
+    await currency.selectOption("EUR");
+    await expect(page.locator(".listing-price > p")).toHaveText("€425,000.50");
+    await currency.selectOption("");
+    expect(
+      await page.evaluate(() => localStorage.getItem("vastgoed:currency")),
+    ).toBeNull();
+    await selectLanguage(page, "nl");
+    const about = footer.locator('a[href^="/about/"]');
+    await expect(about).toHaveAttribute("href", "/about/?lang=nl");
+    await about.click();
+    await expect(page).toHaveURL(/\/about\/\?lang=nl$/);
+    await expect(page.locator("#app h1")).toBeVisible();
+    await expect(page.locator("#search-form")).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "nl");
+    await expect(currency).toHaveValue("");
+    await controls(page);
+    await noOverflow(page);
+  });
+
+  test(`${width}px failed Coinbase rates keep original asking prices and the saved footer preference`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await network(page);
+    await page.route(
+      "https://api.coinbase.com/v2/exchange-rates?currency=EUR",
+      (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }),
+    );
+    await page.goto("/?lang=en");
+    await loaded(page);
+    const slot = page.locator(".site-footer [data-currency-slot]");
+    const currency = slot.getByRole("combobox", { name: "Display currency" });
+    await currency.selectOption("BTC");
+    await expect(slot.getByRole("status")).toHaveText(
+      "Exchange rates unavailable; showing original prices.",
+    );
+    await expect(page.locator(".property-card .price")).toHaveText([
+      "€425,000.50",
+      "€425,000.50",
+    ]);
+    await page.reload();
+    await loaded(page);
+    await expect(currency).toHaveValue("BTC");
+    await expect(slot.getByRole("status")).toHaveText(
+      "Exchange rates unavailable; showing original prices.",
+    );
+    await expect(page.locator(".property-card .price")).toHaveText([
+      "€425,000.50",
+      "€425,000.50",
+    ]);
+    await noOverflow(page);
   });
 }
 

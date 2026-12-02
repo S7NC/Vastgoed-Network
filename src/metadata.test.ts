@@ -24,6 +24,22 @@ const alt =
   "Vastgoed.net | Property, without borders. Explore Europe. Publish your property for free.";
 
 describe("server-rendered app metadata ownership", () => {
+  it("serves About with the contact layout, network explanation and FAQ link", () => {
+    const html = createThemeRenderer().render("about");
+    expect(themeSource("routes.yaml")).toContain(
+      "  /about/:\n    template: about",
+    );
+    expect(html).toContain('class="page-shell contact-page"');
+    expect(html).toContain('aria-labelledby="about-title"');
+    expect(html).toContain('id="about-title">Property, without borders.</h1>');
+    expect(html).toContain("independent real estate network");
+    expect(html).toContain("search for property for free");
+    expect(html).toContain("Connect directly with the publisher");
+    expect(html).toContain("public, digitally signed events on Nostr");
+    expect(html).toContain("it does not verify the publisher's identity");
+    expect(html).toContain('href="/guides/#how-faq-title">FAQ</a>');
+  });
+
   it("places the public signup only on guides, after the FAQ and before articles", () => {
     const { render } = createThemeRenderer();
     const data = { site: { members_enabled: true } };
@@ -46,6 +62,7 @@ describe("server-rendered app metadata ownership", () => {
   it.each([
     ["home", "/", "Vastgoed.net | Find and publish property for free"],
     ["contact", "/contact/", "Contact | Vastgoed.net"],
+    ["about", "/about/", "About Vastgoed | Vastgoed.net"],
     [
       "dashboard",
       "/dashboard/",
@@ -137,7 +154,7 @@ describe("server-rendered app metadata ownership", () => {
     );
   });
 
-  it.each(["home", "dashboard", "listing", "profile", "index", "contact"])(
+  it.each(["home", "dashboard", "listing", "profile", "index", "contact", "about"])(
     "%s preview is noindex without losing native integrations",
     (template) => {
       const head = headOf(

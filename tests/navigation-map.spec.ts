@@ -118,6 +118,16 @@ for (const width of [390, 768, 1100, 1280]) {
     await expect(page.locator(".site-header [data-identity]")).toBeHidden();
     await expect(
       page.locator(
+        '.site-header [data-language-slot], .site-header a[href*="contact"]',
+      ),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(
+        ".site-footer [data-language-slot] [data-language-button]:visible",
+      ),
+    ).toHaveCount(4);
+    await expect(
+      page.locator(
         '.site-header .site-newsletter-link, .site-header a[href*="newsletter"], .site-header a[href*="#email"]',
       ),
     ).toHaveCount(0);
@@ -134,7 +144,7 @@ for (const width of [390, 768, 1100, 1280]) {
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(panel).toBeVisible();
       await expect(panel.locator("[data-language-button]:visible")).toHaveCount(
-        4,
+        0,
       );
       await page.keyboard.press("Escape");
       await expect(panel).toBeHidden();
@@ -147,7 +157,7 @@ for (const width of [390, 768, 1100, 1280]) {
       await expect(toggle).toBeHidden();
       await expect(panel).toBeVisible();
       await expect(panel.locator("[data-language-button]:visible")).toHaveCount(
-        4,
+        0,
       );
     }
     await openMenu(page);

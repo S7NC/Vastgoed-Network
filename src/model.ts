@@ -1,4 +1,5 @@
 import { verifyEvent, type Event } from "nostr-tools";
+import { convertPrice } from "./currency";
 
 export interface Listing {
   address: string;
@@ -321,7 +322,18 @@ export function formatPrice(listing: Listing, locale = "en"): string {
     price =
       `${listing.price.toLocaleString(locale)} ${listing.currency}`.trim();
   }
-  return listing.frequency ? `${price} / ${listing.frequency}` : price;
+  const original = listing.frequency
+    ? `${price} / ${listing.frequency}`
+    : price;
+  const converted = convertPrice(listing.price, listing.currency);
+  if (!converted) return original;
+  const estimate = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: converted.currency,
+    minimumFractionDigits: converted.currency === "BTC" ? 8 : 0,
+    maximumFractionDigits: converted.currency === "BTC" ? 8 : 2,
+  }).format(converted.value);
+  return `${estimate}${listing.frequency ? ` / ${listing.frequency}` : ""} (estimate; original asking price: ${original})`;
 }
 
 export function buildListingTags(

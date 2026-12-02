@@ -1,4 +1,25 @@
 const nl = {
+  "About Vastgoed": "Over Vastgoed",
+  "Property, without borders.": "Vastgoed, zonder grenzen.",
+  Explore: "Ontdek",
+  Preferences: "Voorkeuren",
+  FAQ: "Veelgestelde vragen",
+  "Vastgoed is an independent real estate network where anyone can publish property listings and search for property for free.":
+    "Vastgoed is een onafhankelijk vastgoednetwerk waar iedereen gratis vastgoedadvertenties kan plaatsen en vastgoed kan zoeken.",
+  "Connect directly with the publisher of a listing to ask questions, arrange a viewing, or discuss the next steps.":
+    "Neem rechtstreeks contact op met de aanbieder van een advertentie om vragen te stellen, een bezichtiging te regelen of de volgende stappen te bespreken.",
+  "Listings are public, digitally signed events on Nostr, an open communication protocol. A signature links a listing to its publishing key; it does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
+    "Advertenties zijn openbare, digitaal ondertekende events op Nostr, een open communicatieprotocol. Een handtekening koppelt een advertentie aan de publicatiesleutel; ze verifieert niet de identiteit van de aanbieder, het eigendom van het vastgoed of de juistheid van de advertentie. Doe altijd zelf onderzoek voordat je verplichtingen aangaat.",
+  "Display currency": "Weergavevaluta",
+  "Original currency": "Oorspronkelijke valuta",
+  "Bitcoin (BTC)": "Bitcoin (BTC)",
+  "Showing original asking prices.": "Oorspronkelijke vraagprijzen worden getoond.",
+  "Loading exchange rates; showing original prices where unavailable.":
+    "Wisselkoersen laden; waar deze ontbreken worden oorspronkelijke prijzen getoond.",
+  "Exchange rates unavailable; showing original prices.":
+    "Wisselkoersen niet beschikbaar; oorspronkelijke prijzen worden getoond.",
+  "Estimates using external Coinbase exchange rates. Original asking prices are shown; unavailable currencies remain original.":
+    "Schattingen op basis van externe wisselkoersen van Coinbase. Oorspronkelijke vraagprijzen worden getoond; valuta zonder beschikbare koers blijven ongewijzigd.",
   Contact: "Contact",
   "Let's connect.": "Laten we kennismaken.",
   "Have a question, an idea, or want to work together? Email us and we will take it from there.":
