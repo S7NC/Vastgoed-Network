@@ -1,24 +1,22 @@
-body .wordmark:has(.brand-symbol) {
-    align-items: center;
-    gap: 9px;
-}
-
-.wordmark .brand-symbol {
-    display: inline-block;
-    flex: 0 0 30px;
-    width: 30px;
-    height: 34px;
-    background-color: currentColor;
-    -webkit-mask: url("../images/vastgoed-mark.svg") center / contain no-repeat;
-    mask: url("../images/vastgoed-mark.svg") center / contain no-repeat;
-}
-
-.wordmark .brand-name {
-    font-family: "Manrope", var(--sans, "Helvetica Neue", Helvetica, Arial, sans-serif);
-    font-weight: 700;
-}
-
-.wordmark .brand-suffix {
-    color: #819077;
-    font-weight: 400;
+:root { --brand-logo-width: 190px; --brand-header-inset: 32px; }
+body .wordmark { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: flex-start; gap: 0; width: var(--brand-logo-width); min-width: var(--brand-logo-width); height: auto; aspect-ratio: 1580 / 544; padding: 0; overflow: visible; line-height: 0; text-decoration: none; }
+.wordmark img.brand-wordmark { display: block; flex: none; width: 100%; max-width: none; height: auto; aspect-ratio: 1580 / 544; object-fit: contain; }
+.wordmark img.brand-ink-light { display: none; }
+.site-footer .wordmark img.brand-ink-dark { display: none; }
+.site-footer .wordmark img.brand-ink-light { display: block; }
+body:not(.dashboard-client) .site-header .header-inner { width: min(var(--page-width), calc(100% - var(--brand-header-inset) * 2)); }
+body:not(.dashboard-client) .site-footer { padding-inline: max(var(--brand-header-inset), calc((100% - var(--page-width)) / 2)); }
+.wordmark:focus-visible { outline: 2px solid currentColor; outline-offset: 6px; border-radius: 2px; }
+body[data-brand-theme="dark"] :is(.site-header, .client-sidebar, .client-mobile-bar),
+:is(.site-header, .client-sidebar, .client-mobile-bar)[data-brand-theme="dark"] { --surface: #1f211d; --forest: #f5f1e9; --muted: #d3d5ca; --line: #ffffff44; background: #1f211d; }
+body[data-brand-theme="dark"] :is(.site-header, .client-sidebar, .client-mobile-bar) .brand-ink-dark,
+:is(.site-header, .client-sidebar, .client-mobile-bar)[data-brand-theme="dark"] .brand-ink-dark { display: none; }
+body[data-brand-theme="dark"] :is(.site-header, .client-sidebar, .client-mobile-bar) .brand-ink-light,
+:is(.site-header, .client-sidebar, .client-mobile-bar)[data-brand-theme="dark"] .brand-ink-light { display: block; }
+:is(.site-header, .client-sidebar, .client-mobile-bar, .site-footer)[data-brand-theme="light"] .wordmark img.brand-ink-dark { display: block; }
+:is(.site-header, .client-sidebar, .client-mobile-bar, .site-footer)[data-brand-theme="light"] .wordmark img.brand-ink-light { display: none; }
+body .site-header[data-brand-theme="light"], body .site-footer[data-brand-theme="light"] { --surface: #fffefa; --forest: #173e35; --muted: #68756e; --line: #dce1d8; background: #fffefa; color: #173e35; }
+@media (max-width: 800px) {
+  :root { --brand-logo-width: 155px; --brand-header-inset: 16px; }
+  .dashboard-client .client-mobile-bar { padding-inline: var(--brand-header-inset); }
 }

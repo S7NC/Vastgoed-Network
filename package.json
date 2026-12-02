@@ -25,7 +25,8 @@
     "test:browser": "playwright test",
     "check:theme": "gscan . --verbose",
     "generate:brand": "node scripts/generate-brand-assets.mjs",
-    "package": "npm run build && node scripts/package.mjs"
+    "generate:presskit": "node scripts/generate-presskit.mjs",
+    "package": "npm run build && npm run generate:presskit && node scripts/package.mjs"
   },
   "config": {
     "card_assets": true,

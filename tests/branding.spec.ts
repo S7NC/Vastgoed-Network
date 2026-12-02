@@ -1,26 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+const origin = "http://127.0.0.1:5173";
+const artwork = "/assets/images/copperplate/vastgoed-net-";
+
 async function offline(page: Page) {
-  const imageRequests: string[] = [];
-  page.on("request", (request) => {
-    if (request.resourceType() === "image") imageRequests.push(request.url());
-  });
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === "http://127.0.0.1:5173") return route.continue();
+    if (url.origin === origin) return route.continue();
     if (url.href === "https://tiles.openfreemap.org/styles/positron") {
       return route.fulfill({
-        json: {
-          version: 8,
-          sources: {},
-          layers: [
-            {
-              id: "offline",
-              type: "background",
-              paint: { "background-color": "#e5ece6" },
-            },
-          ],
-        },
+        json: { version: 8, sources: {}, layers: [] },
       });
     }
     return route.abort();
@@ -31,110 +20,223 @@ async function offline(page: Page) {
       if (type === "REQ") socket.send(JSON.stringify(["EOSE", id]));
     });
   });
-  return imageRequests;
 }
 
-async function brand(link: Locator, visible = true, href = "/") {
-  if (visible) await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", href);
-  await expect(link.locator(":scope > span.brand-symbol")).toHaveCount(1);
-  await expect(link.locator(":scope > span.brand-name")).toHaveText(
-    "vastgoed.net",
-  );
-  await expect(link.locator(".brand-symbol")).toHaveAttribute(
-    "aria-hidden",
-    "true",
-  );
-  await expect(link).not.toContainText(".org");
-  if (visible) {
-    const mask = await link
-      .locator(".brand-symbol")
-      .evaluate((element) => getComputedStyle(element).maskImage);
-    // Vite may inline this local asset rather than issue a separate SVG request.
-    if (mask.startsWith('url("data:image/svg+xml,')) {
-      const svg = decodeURIComponent(mask);
-      expect(svg).toContain("M3 34V15L18 4l15 11v19H22V21l-8 6v10H3");
-      expect(svg).toContain("m9 19 9-6.5 9 6.5");
-    } else {
-      expect(mask).toBe(
-        'url("http://127.0.0.1:5173/assets/images/vastgoed-mark.svg")',
-      );
-    }
+async function brand(link: Locator, width: number, ink = "dark") {
+  await expect(link).toBeVisible();
+  await link.scrollIntoViewIfNeeded();
+  await expect(link).toHaveAttribute("href", "/");
+  await expect(link).toHaveAccessibleName("Vastgoed.net - Home");
+  await expect(
+    link.locator(".brand-symbol, .brand-name, .brand-suffix, span"),
+  ).toHaveCount(0);
+  await expect(link.locator("img.brand-wordmark")).toHaveCount(2);
+  for (const variant of ["dark", "light"]) {
+    const image = link.locator(`img.brand-wordmark.brand-ink-${variant}`);
+    await expect(image).toHaveAttribute("src", `${artwork}${variant}-ink.svg`);
+    await expect(image).toHaveAttribute("width", "1580");
+    await expect(image).toHaveAttribute("height", "544");
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (img: HTMLImageElement) =>
+            img.complete && img.naturalWidth > 0 && img.naturalHeight > 0,
+        ),
+      )
+      .toBe(true);
+    if (variant === ink) await expect(image).toBeVisible();
+    else await expect(image).toBeHidden();
   }
+  const image = link.locator(`.brand-ink-${ink}`);
+  const box = (await image.boundingBox())!;
+  expect(box.width).toBeCloseTo(width, 1);
+  expect(box.height).toBeCloseTo((width * 544) / 1580, 1);
+  const linkBox = (await link.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(linkBox.x - 1);
+  expect(box.y).toBeGreaterThanOrEqual(linkBox.y - 1);
+  expect(box.x + box.width).toBeLessThanOrEqual(linkBox.x + linkBox.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(
+    linkBox.y + linkBox.height + 1,
+  );
+  expect(
+    await image.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      for (
+        let parent = element.parentElement;
+        parent;
+        parent = parent.parentElement
+      ) {
+        const style = getComputedStyle(parent);
+        const bounds = parent.getBoundingClientRect();
+        if (
+          /(hidden|clip|auto|scroll)/.test(style.overflowX) &&
+          (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)
+        )
+          return true;
+        if (
+          /(hidden|clip|auto|scroll)/.test(style.overflowY) &&
+          (rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1)
+        )
+          return true;
+      }
+      return false;
+    }),
+  ).toBe(false);
 }
 
-for (const width of [390, 1280]) {
-  test(`${width}px public and client brands use the local mark without overflow`, async ({
+async function noOverflow(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+}
+
+for (const viewport of [390, 1280]) {
+  const logoWidth = viewport <= 800 ? 155 : 190;
+  test(`${viewport}px local artwork, home destinations and theme-stable geometry`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const imageRequests = await offline(page);
+    await page.setViewportSize({ width: viewport, height: 900 });
+    await offline(page);
     await page.goto("/");
-    await brand(page.locator(".site-header .wordmark"));
-    const footer = page.locator(".site-footer .wordmark");
-    await brand(footer);
-    const colors = await footer.locator(".brand-symbol").evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { background: style.backgroundColor, color: style.color };
-    });
-    expect(colors.background).toBe(colors.color);
-    const channels = colors.color.match(/\d+/g)!.slice(0, 3).map(Number);
-    expect(Math.min(...channels)).toBeGreaterThan(200);
+    const header = page.locator(".site-header .wordmark");
+    await brand(header, logoWidth);
+    const initialLink = await header.boundingBox();
+    const initialImage = await header.locator(".brand-ink-dark").boundingBox();
+    expect(initialImage!.x).toBeCloseTo(viewport <= 800 ? 16 : 32, 0);
+    await brand(page.locator(".site-footer .wordmark"), logoWidth, "light");
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth - innerWidth,
-      ),
-    ).toBeLessThanOrEqual(1);
-    const headerBox = await page
-      .locator(".site-header .wordmark")
-      .boundingBox();
-    expect(headerBox!.x).toBeGreaterThanOrEqual(0);
-    expect(headerBox!.x + headerBox!.width).toBeLessThanOrEqual(width);
+      (await page
+        .locator(".site-footer .wordmark .brand-ink-light")
+        .boundingBox())!.x,
+    ).toBeCloseTo(initialImage!.x, 0);
+    await noOverflow(page);
+
+    // Preview only the logo's ink override, not a whole-application dark theme.
+    for (const target of ["body", ".site-header"]) {
+      await page.locator(target).evaluate((element) => {
+        element.setAttribute("data-brand-theme", "dark");
+        (element as HTMLElement).style.backgroundColor = "#1f211d";
+      });
+      await brand(header, logoWidth, "light");
+      expect(await header.boundingBox()).toEqual(initialLink);
+      expect(await header.locator(".brand-ink-light").boundingBox()).toEqual(
+        initialImage,
+      );
+      await page.locator(target).evaluate((element) => {
+        element.removeAttribute("data-brand-theme");
+        (element as HTMLElement).style.removeProperty("background-color");
+      });
+      await brand(header, logoWidth);
+    }
 
     await page.goto("/search/");
+    await expect(page.locator('a.wordmark:not([href="/"])')).toHaveCount(0);
     await page.locator(".site-header .wordmark").click();
-    await expect(page).toHaveURL("http://127.0.0.1:5173/");
-    await expect(page.locator("#home-title [data-loaded-count]")).toBeVisible();
-    await expect(
-      page.locator("#home-title [data-home-listing-label]"),
-    ).toHaveText("listings loaded");
-
+    await expect(page).toHaveURL(`${origin}/`);
     await page.goto("/dashboard/#editor");
     await expect(page.locator("#listing-form")).toBeVisible();
-    await brand(
-      page.locator(".client-mobile-bar .wordmark"),
-      width === 390,
-      "/search/",
+    const dashboard = page.locator(
+      viewport <= 800
+        ? ".client-mobile-bar .wordmark"
+        : ".client-sidebar .wordmark",
     );
-    await brand(
-      page.locator(".client-sidebar .wordmark"),
-      width === 1280,
-      "/search/",
-    );
-    if (width === 390) {
+    await brand(dashboard, logoWidth);
+    await expect(page.locator('a.wordmark:not([href="/"])')).toHaveCount(0);
+    if (viewport <= 800) {
       await page.locator("#client-menu").click();
-      await brand(page.locator(".client-sidebar .wordmark"), true, "/search/");
+      await brand(page.locator(".client-sidebar .wordmark"), logoWidth);
       await page.locator("#client-close").click();
     }
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth - innerWidth,
-      ),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      imageRequests.filter(
-        (url) => new URL(url).origin !== "http://127.0.0.1:5173",
-      ),
-    ).toEqual([]);
+    await noOverflow(page);
+    await dashboard.click();
+    await expect(page).toHaveURL(`${origin}/`);
+  });
+
+  test(`${viewport}px header stays on .net without an organization menu link`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport, height: 900 });
+    await offline(page);
+    await page.goto("/");
+    const header = page.locator(".site-header .wordmark");
+    await brand(header, logoWidth);
+    await expect(
+      page.locator('.site-header a[href*="vastgoed.org"]'),
+    ).toHaveCount(0);
+    await expect(page.locator(".site-header .domain-switch")).toHaveCount(0);
     await expect(page.locator('a.wordmark[href*="vastgoed.org"]')).toHaveCount(
       0,
     );
+    await noOverflow(page);
+  });
+}
+
+test("wordmark has visible keyboard focus and localized home names", async ({
+  page,
+}) => {
+  await offline(page);
+  await page.goto("/");
+  const header = page.locator(".site-header .wordmark");
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await page.keyboard.press("Tab");
+    if (await header.evaluate((element) => element === document.activeElement))
+      break;
+  }
+  await expect(header).toBeFocused();
+  expect(
+    await header.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        element.matches(":focus-visible") &&
+        ((style.outlineStyle !== "none" &&
+          parseFloat(style.outlineWidth) > 0 &&
+          style.outlineColor !== "transparent") ||
+          style.boxShadow !== "none")
+      );
+    }),
+  ).toBe(true);
+  for (const [language, home] of [
+    ["nl", "Startpagina"],
+    ["fr", "Accueil"],
+    ["de", "Startseite"],
+    ["en", "Home"],
+  ]) {
+    await page
+      .locator(".site-footer [data-language-select]")
+      .selectOption(language);
+    await expect(header).toHaveAccessibleName(`Vastgoed.net - ${home}`);
+    await expect(page.locator(".site-footer .wordmark")).toHaveAccessibleName(
+      `Vastgoed.net - ${home}`,
+    );
+    const destination = new URL(
+      (await header.getAttribute("href"))!,
+      page.url(),
+    );
+    expect(destination.origin).toBe(origin);
+    expect(destination.pathname).toBe("/");
+  }
+});
+
+for (const width of [800, 801]) {
+  test(`${width}px header wordmark honors the 800px breakpoint`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await offline(page);
+    await page.goto("/");
+    await brand(
+      page.locator(".site-header .wordmark"),
+      width <= 800 ? 155 : 190,
+    );
+    await noOverflow(page);
   });
 }
 
 test.describe("static preview without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
-  test("ships the brand and social metadata in the actual HTTP head before app startup", async ({
+  test("ships local header/footer artwork and social metadata before startup", async ({
     page,
   }) => {
     await offline(page);
@@ -146,8 +248,8 @@ test.describe("static preview without JavaScript", () => {
     );
     expect(head.match(/name="description"/g)).toHaveLength(1);
     expect(head).not.toMatch(/Thoughts|@ghost|default[-_]image/i);
-    await brand(page.locator(".site-header .wordmark"));
-    await brand(page.locator(".site-footer .wordmark"));
+    await brand(page.locator(".site-header .wordmark"), 190);
+    await brand(page.locator(".site-footer .wordmark"), 190, "light");
     for (const key of ["og:image", "twitter:image"]) {
       const selector = key.startsWith("og:")
         ? `meta[property="${key}"]`

@@ -1,4 +1,36 @@
 const nl = {
+  Presskit: "Presskit",
+  "Vastgoed.net / Presskit": "Vastgoed.net / Presskit",
+  "Original artwork and a few words about what we are building. For stories, references, and introductions to Vastgoed.net.":
+    "Origineel beeldmateriaal en een paar woorden over wat we bouwen. Voor verhalen, verwijzingen en kennismakingen met Vastgoed.net.",
+  "Download the presskit": "Download de presskit",
+  "01 / The artwork": "01 / Het beeldmateriaal",
+  "One signature. Two inks.": "Eén signatuur. Twee inktkleuren.",
+  "Original vector artwork, ready to scale.": "Origineel vectorbeeldmateriaal, schaalbaar naar elk formaat.",
+  "Complete Vastgoed.net wordmark and diamond in dark ink": "Volledig Vastgoed.net-woordmerk met diamant in donkere inkt",
+  "Complete Vastgoed.net wordmark and diamond in light ink": "Volledig Vastgoed.net-woordmerk met diamant in lichte inkt",
+  "Dark ink / light surface": "Donkere inkt / lichte ondergrond",
+  "Light ink / dark surface": "Lichte inkt / donkere ondergrond",
+  "Download SVG": "SVG downloaden",
+  "Keep the original proportions and the full wordmark, including the diamond and .net domain. Leave breathing room around the artwork and choose the ink that contrasts with your background. The SVGs contain the artwork; no font files are needed or included.":
+    "Behoud de oorspronkelijke verhoudingen en het volledige woordmerk, inclusief de diamant en het .net-domein. Laat voldoende ruimte rond het beeldmateriaal en kies de inktkleur die contrasteert met je achtergrond. De SVG's bevatten het beeldmateriaal; lettertypebestanden zijn niet nodig en worden niet meegeleverd.",
+  "02 / The mission": "02 / De missie",
+  "An open door to property.": "Een open deur naar vastgoed.",
+  "Download mission / Markdown": "Missie downloaden / Markdown",
+  "Vastgoed.net exists to make property publishing open, free, and direct.":
+    "Vastgoed.net bestaat om vastgoed publiceren open, gratis en rechtstreeks te maken.",
+  "Anyone can publish property listings and search for property for free. People connect directly with the publisher to ask questions, arrange a viewing, and discuss the next steps.":
+    "Iedereen kan gratis vastgoedadvertenties plaatsen en vastgoed zoeken. Mensen nemen rechtstreeks contact op met de aanbieder om vragen te stellen, een bezichtiging te regelen en de volgende stappen te bespreken.",
+  "Built on Nostr, an open communication protocol, the network uses public, digitally signed listings rather than a closed listing database. Publishers use an independent, key-based identity that can travel across compatible Nostr services. Open listings and portable identity help people participate without tying their presence to a single platform.":
+    "Het netwerk is gebouwd op Nostr, een open communicatieprotocol, en gebruikt openbare, digitaal ondertekende advertenties in plaats van een gesloten advertentiedatabase. Aanbieders gebruiken een onafhankelijke, op sleutels gebaseerde identiteit die ze bij compatibele Nostr-diensten kunnen gebruiken. Open advertenties en een overdraagbare identiteit helpen mensen deel te nemen zonder hun aanwezigheid aan één platform te binden.",
+  "Our aim is a real estate network where access to publishing and direct communication is open to everyone.":
+    "Ons doel is een vastgoednetwerk waar iedereen toegang heeft tot publiceren en rechtstreekse communicatie.",
+  "Editorial note.": "Redactionele opmerking.",
+  "A signature links a listing to its publishing key. It does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
+    "Een handtekening koppelt een advertentie aan de publicatiesleutel. Ze verifieert niet de identiteit van de aanbieder, het eigendom van het vastgoed of de juistheid van de advertentie. Doe altijd zelf onderzoek voordat je verplichtingen aangaat.",
+  "Vastgoed.net / Property, without borders.": "Vastgoed.net / Vastgoed, zonder grenzen.",
+  "More about the network": "Meer over het netwerk",
+  "Vastgoed.net - Home": "Vastgoed.net - Startpagina",
   "(estimate; original asking price: {price})": "(schatting; oorspronkelijke vraagprijs: {price})",
   "City or region": "Stad of regio",
   Required: "Verplicht",

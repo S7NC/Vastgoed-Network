@@ -279,7 +279,7 @@ for (const width of [320, 390, 768, 1280, 1920]) {
       "Publishers",
       "Network",
     ]);
-    await expect(links.getByRole("link")).toHaveCount(9);
+    await expect(links.getByRole("link")).toHaveCount(10);
     const columns = await links.evaluate(
       (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
     );

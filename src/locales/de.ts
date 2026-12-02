@@ -1,6 +1,38 @@
 import type nl from "./nl";
 
 const de = {
+  Presskit: "Pressekit",
+  "Vastgoed.net / Presskit": "Vastgoed.net / Pressekit",
+  "Original artwork and a few words about what we are building. For stories, references, and introductions to Vastgoed.net.":
+    "Originalgrafiken und ein paar Worte darüber, was wir aufbauen. Für Berichte, Verweise und Vorstellungen von Vastgoed.net.",
+  "Download the presskit": "Pressekit herunterladen",
+  "01 / The artwork": "01 / Die Grafiken",
+  "One signature. Two inks.": "Eine Signatur. Zwei Druckfarben.",
+  "Original vector artwork, ready to scale.": "Originale Vektorgrafiken, beliebig skalierbar.",
+  "Complete Vastgoed.net wordmark and diamond in dark ink": "Vollständige Vastgoed.net-Wortmarke mit Raute in dunkler Druckfarbe",
+  "Complete Vastgoed.net wordmark and diamond in light ink": "Vollständige Vastgoed.net-Wortmarke mit Raute in heller Druckfarbe",
+  "Dark ink / light surface": "Dunkle Druckfarbe / heller Hintergrund",
+  "Light ink / dark surface": "Helle Druckfarbe / dunkler Hintergrund",
+  "Download SVG": "SVG herunterladen",
+  "Keep the original proportions and the full wordmark, including the diamond and .net domain. Leave breathing room around the artwork and choose the ink that contrasts with your background. The SVGs contain the artwork; no font files are needed or included.":
+    "Behalten Sie die ursprünglichen Proportionen und die vollständige Wortmarke einschließlich der Raute und der .net-Domain bei. Lassen Sie genügend Freiraum um die Grafik und wählen Sie die Druckfarbe, die sich von Ihrem Hintergrund abhebt. Die SVGs enthalten die Grafiken; Schriftdateien sind weder erforderlich noch enthalten.",
+  "02 / The mission": "02 / Die Mission",
+  "An open door to property.": "Eine offene Tür zu Immobilien.",
+  "Download mission / Markdown": "Mission herunterladen / Markdown",
+  "Vastgoed.net exists to make property publishing open, free, and direct.":
+    "Vastgoed.net gibt es, um das Veröffentlichen von Immobilieninseraten offen, kostenlos und direkt zu gestalten.",
+  "Anyone can publish property listings and search for property for free. People connect directly with the publisher to ask questions, arrange a viewing, and discuss the next steps.":
+    "Alle können kostenlos Immobilien inserieren und suchen. Interessierte kontaktieren den Anbieter direkt, um Fragen zu stellen, eine Besichtigung zu vereinbaren und die nächsten Schritte zu besprechen.",
+  "Built on Nostr, an open communication protocol, the network uses public, digitally signed listings rather than a closed listing database. Publishers use an independent, key-based identity that can travel across compatible Nostr services. Open listings and portable identity help people participate without tying their presence to a single platform.":
+    "Das Netzwerk basiert auf Nostr, einem offenen Kommunikationsprotokoll, und nutzt öffentliche, digital signierte Inserate statt einer geschlossenen Inseratsdatenbank. Anbieter verwenden eine unabhängige, schlüsselbasierte Identität, die sich bei kompatiblen Nostr-Diensten nutzen lässt. Offene Inserate und eine übertragbare Identität ermöglichen die Teilnahme, ohne die eigene Präsenz an eine einzige Plattform zu binden.",
+  "Our aim is a real estate network where access to publishing and direct communication is open to everyone.":
+    "Unser Ziel ist ein Immobiliennetzwerk, in dem der Zugang zum Veröffentlichen und zur direkten Kommunikation allen offensteht.",
+  "Editorial note.": "Redaktioneller Hinweis.",
+  "A signature links a listing to its publishing key. It does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
+    "Eine Signatur verknüpft ein Inserat mit seinem Veröffentlichungsschlüssel. Sie bestätigt weder die Identität des Anbieters noch das Eigentum an der Immobilie oder die Richtigkeit des Inserats. Prüfen Sie die Angaben stets selbst, bevor Sie Verpflichtungen eingehen.",
+  "Vastgoed.net / Property, without borders.": "Vastgoed.net / Immobilien, ohne Grenzen.",
+  "More about the network": "Mehr über das Netzwerk",
+  "Vastgoed.net - Home": "Vastgoed.net - Startseite",
   "(estimate; original asking price: {price})": "(Schätzung; ursprünglicher Angebotspreis: {price})",
   "City or region": "Stadt oder Region",
   Required: "Erforderlich",

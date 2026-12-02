@@ -4,13 +4,21 @@ A Ghost theme and browser-only real estate client powered by Nostr. Ghost hosts 
 
 ## Shared Branding And Link Previews
 
-- The house/key mark and favicon are shared with Vastgoed.org, while the wordmark remains `vastgoed.net`. Assets are served locally from `assets/images/`, including the dark/light current-color logo mask, SVG favicon, and 180px touch icon. No logo or font request depends on the other domain.
+- Header, dashboard, and footer wordmarks use the supplied complete Copperplate SVGs in `assets/images/copperplate/`. The lettering, `.net` suffix, and filled brass diamond remain outlined artwork, not HTML text or an external font. Their original `viewBox="33 17 1580 544"` is preserved. The small favicon/touch icon and existing social illustration remain separate assets; no logo or font request depends on another domain.
+- Shared sizing tokens in `assets/css/brand.css` set logo width to 190px above 800px and 155px at or below 800px, with automatic height and the intrinsic aspect ratio reserved. Public header/footer left insets are 32px desktop and 16px mobile, widening only to center the site's maximum content width. Logo links point to the current site's homepage and have localized accessible names. Keep these dimensions, viewBox, and alignment rules in sync when updating the separate `.org` site; that codebase is not maintained or verified here.
+- Light headers use `vastgoed-net-dark-ink.svg`; the dark footer uses `vastgoed-net-light-ink.svg`. The local `data-brand-theme="dark"`/`"light"` surface override supports contrasting artwork without introducing a global theme switch or following OS color preference independently of the actual header background. The wordmark always remains a home link; the header has no `.org` menu link.
 - The public application templates render their own title, description, canonical, Open Graph and Twitter tags on the server. A 1200 x 630 PNG preview card replaces the stock publication cover and generic tagline. This works for crawlers without JavaScript and contains no invented listing counts or properties.
 - Application metadata uses `ghost_head` exclusions for `metadata,social_data,schema`, preserving native integration scripts without competing metadata. This requires a recent helper implementation; the declared minimum is Ghost 5.130. Earlier Ghost 5 releases are not supported by this override.
 - Editorial posts, pages and author/tag archives retain their native CMS metadata so per-article SEO and feature images are not overwritten. Set the publication title, description, logo, icon, and social accounts in site settings to match Vastgoed.net as well, particularly for RSS and editorial fallbacks. Remove default social-account handles and avoid injecting a second metadata set through code injection.
 - Listing and profile links receive branded application-shell previews, not property-specific server-rendered previews: Nostr content is still fetched in the browser. Individual listing social cards require server-visible listing data in a future integration.
 - After deployment, verify the raw page source and `https://vastgoed.net/assets/images/social-preview.png`. Social platforms may retain earlier previews until their cache is refreshed or the URL is re-scraped.
 - To regenerate the checked-in PNG assets from the authored SVG and shared favicon, install Playwright Chromium and run `npm run generate:brand`. Normal builds reuse the committed assets and do not require this image-generation step.
+
+## Presskit
+
+- `/presskit/` contains light/dark artwork previews, individual SVG downloads, usage guidance, and the mission statement. Web copy follows interface localization; `assets/presskit/MISSION.md` is the canonical English download.
+- `assets/presskit/vastgoed-net-presskit.zip` includes the two complete SVGs in `copperplate/`, `MISSION.md`, and `README.md`. Run `npm run generate:presskit` after changing those sources. `npm run package` also regenerates the archive before packaging the theme; ZIP timestamps are fixed for reproducible output. No fonts or `.org` artwork are included.
+- Upload the updated `routes.yaml` separately in Ghost Admin to activate `/presskit/`; uploading the theme alone does not update Ghost routes.
 
 ## Public Property Search
 

@@ -13,6 +13,8 @@ routes:
     template: contact
   /about/:
     template: about
+  /presskit/:
+    template: presskit
 
 collections:
   /guides/:

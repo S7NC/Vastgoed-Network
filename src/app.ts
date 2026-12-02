@@ -62,6 +62,7 @@ import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
 import { renderAbout } from "./about";
+import { renderPresskit } from "./presskit";
 import { homeHeroMarkup, renderHomeSpotlight } from "./home";
 import { renderPrice } from "./price-view";
 import {
@@ -103,6 +104,7 @@ const page = preview
       "contact",
       "about",
       "search",
+      "presskit",
     ].includes(pathPage)
       ? pathPage
       : "home"))
@@ -1453,6 +1455,10 @@ function mountClientShell(views: Record<string, HTMLElement>) {
     `<svg class="client-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
   const retry = app.querySelector<HTMLElement>("#retry-publish");
   app.innerHTML = `<div class="client-shell"><header class="client-mobile-bar"><a class="wordmark" href="${route("search")}">${brandMarkup()}</a><button id="client-menu" aria-expanded="false" aria-controls="client-sidebar" aria-label="Open navigation">${icon("M3 6h18 M3 12h18 M3 18h18")}</button></header><button class="client-backdrop" aria-label="Close navigation" tabindex="-1"></button><aside class="client-sidebar" id="client-sidebar" aria-label="Client sidebar"><a class="client-brand wordmark" href="${route("search")}">${brandMarkup()}</a><div class="client-account">${avatar ? `<img class="client-avatar" src="${escape(avatar)}" alt="" referrerpolicy="no-referrer">` : `<span class="client-avatar" aria-hidden="true">${escape(name.slice(0, 1).toUpperCase())}</span>`}<div><strong class="client-account-name">${escape(name)}</strong><span class="client-account-key" title="${pubkey ? npub(pubkey) : ""}">${pubkey ? `${npub(pubkey).slice(0, 13)}…${npub(pubkey).slice(-5)}` : "Extension or public npub"}</span></div></div><nav class="client-nav" aria-label="Dashboard navigation">${clientViews.map(([key, label, path]) => `<a href="#${key}" data-client-nav="${key}">${icon(path)}<span>${label}</span></a>`).join("")}</nav><div class="client-sidebar-footer"><a href="${route("search")}" class="client-browse">${icon("M3 11l9-8 9 8 M5 10v11h14V10 M10 21v-7h4v7")}Browse Properties</a><button class="client-account-switch button-secondary" id="switch-account">${pubkey ? "Switch account / Disconnect" : "Connect an account"}</button><p class="client-status" role="status" aria-live="polite">${pubkey ? "Loading account…" : "No private key required"}</p></div></aside><div class="client-workspace"><div class="client-view-heading"><div><p class="eyebrow">Vastgoed / Nostr client</p><h1 id="client-view-title">My Listings</h1></div>${pubkey ? '<button id="reload-dashboard" class="button-secondary button-small">Refresh from relays</button>' : ""}</div><div class="client-main"></div>${pubkey ? '<details class="client-coverage"><summary>Discovery coverage</summary><p id="dashboard-coverage" class="muted"></p><p class="muted">Results depend on the relays queried and may be incomplete. Empty replies can mean no matches, access restrictions, or a timeout.</p></details>' : ""}</div></div>`;
+  app.querySelectorAll<HTMLAnchorElement>("a.wordmark").forEach((link) => {
+    link.href = route("home");
+    link.setAttribute("aria-label", "Vastgoed.net - Home");
+  });
   const main = app.querySelector(".client-main")!;
   app
     .querySelector(".client-sidebar")
@@ -3537,6 +3543,7 @@ async function boot() {
     });
   } else if (page === "contact") renderContact(app);
   else if (page === "about") renderAbout(app);
+  else if (page === "presskit") renderPresskit(app);
   else if (page === "guides") renderGuides(app);
   else if (page === "listing") await showListing();
   else if (page === "profile") await showProfile();

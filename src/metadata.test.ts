@@ -39,7 +39,9 @@ describe("server-rendered app metadata ownership", () => {
       'class="app-shell property-search" data-page="search" aria-label="Property search"',
     );
     expect(search).not.toContain('id="publish-title"');
-    expect(search).toMatch(/<noscript>[\s\S]*href="\/guides\/"[\s\S]*<\/noscript>/);
+    expect(search).toMatch(
+      /<noscript>[\s\S]*href="\/guides\/"[\s\S]*<\/noscript>/,
+    );
   });
 
   it("shows three primary navigation links and public sign in, with Home on the wordmark", () => {
@@ -54,7 +56,7 @@ describe("server-rendered app metadata ownership", () => {
       ["/guides/", "How it works"],
     ]);
     expect(header).toMatch(
-      /<a class="wordmark" href="[^"]+" aria-label="Vastgoed.net home"/,
+      /<a class="wordmark" href="[^"]+" aria-label="Vastgoed.net - Home"/,
     );
     expect(header).toMatch(
       /id="site-navigation"[\s\S]*<button[^>]*data-connect>Sign In<\/button>[\s\S]*<\/div>/,
@@ -75,6 +77,67 @@ describe("server-rendered app metadata ownership", () => {
     expect(html).toContain("public, digitally signed events on Nostr");
     expect(html).toContain("it does not verify the publisher's identity");
     expect(html).toContain('href="/guides/#how-faq-title">FAQ</a>');
+  });
+
+  it("serves the presskit with original SVG previews, native downloads and mission", () => {
+    const html = createThemeRenderer().render("presskit");
+    expect(themeSource("routes.yaml")).toContain(
+      "  /presskit/:\n    template: presskit",
+    );
+    expect(html).toContain(
+      'class="page-shell presskit-page" aria-label="Presskit"',
+    );
+    expect(html).toContain('href="/network/assets/css/presskit.css"');
+    for (const ink of ["dark", "light"]) {
+      const file = `vastgoed-net-${ink}-ink.svg`;
+      const path = `/network/assets/images/copperplate/${file}`;
+      expect(html).toContain(`<img src="${path}" width="1580" height="544"`);
+      expect(html).toContain(`href="${path}" download="${file}"`);
+      expect(themeSource(`assets/images/copperplate/${file}`)).toContain(
+        'viewBox="33 17 1580 544"',
+      );
+    }
+    for (const file of ["vastgoed-net-presskit.zip", "MISSION.md"]) {
+      expect(html).toContain(
+        `href="/network/assets/presskit/${file}" download="${file}"`,
+      );
+    }
+    const mission = themeSource("assets/presskit/MISSION.md");
+    for (const paragraph of mission
+      .split("\n\n")
+      .filter(
+        (text) => text && !text.startsWith("#") && !text.startsWith("https:"),
+      )) {
+      expect(html).toContain(paragraph);
+    }
+    expect(html).toContain("including the diamond and .net domain");
+    expect(html).not.toContain('id="publish-title"');
+    const zip = readFileSync(
+      new URL("../assets/presskit/vastgoed-net-presskit.zip", import.meta.url),
+    );
+    expect(zip.subarray(0, 4).toString("hex")).toBe("504b0304");
+  });
+
+  it("keeps the presskit preview markup aligned with the server-rendered page", () => {
+    const html = createThemeRenderer().render("presskit");
+    const server = html.match(
+      /<main class="page-shell presskit-page"[^>]*>([\s\S]*?)<\/main>/,
+    )![1];
+    const preview = themeSource("src/presskit.ts").match(
+      /root\.innerHTML = `([\s\S]*?)`;/,
+    )![1];
+    const normalize = (markup: string) =>
+      markup
+        .replaceAll("/network/assets/", "/assets/")
+        .replace(/>\s+</g, "><")
+        .trim();
+    expect(normalize(preview)).toBe(normalize(server));
+    expect(themeSource("src/presskit.ts")).toContain(
+      'root.setAttribute("aria-label", "Presskit")',
+    );
+    expect(themeSource("src/presskit.ts")).toContain(
+      '.querySelector<HTMLElement>(".publish-section")',
+    );
   });
 
   it("places the public signup only on guides, after the FAQ and before articles", () => {
@@ -101,6 +164,7 @@ describe("server-rendered app metadata ownership", () => {
     ["search", "/search/", "Search property | Vastgoed.net"],
     ["contact", "/contact/", "Contact | Vastgoed.net"],
     ["about", "/about/", "About Vastgoed | Vastgoed.net"],
+    ["presskit", "/presskit/", "Presskit | Vastgoed.net"],
     [
       "dashboard",
       "/dashboard/",
@@ -192,18 +256,25 @@ describe("server-rendered app metadata ownership", () => {
     );
   });
 
-  it.each(["home", "search", "dashboard", "listing", "profile", "index", "contact", "about"])(
-    "%s preview is noindex without losing native integrations",
-    (template) => {
-      const head = headOf(
-        createThemeRenderer().render(template, {
-          context: [template, "preview"],
-        }),
-      );
-      expect(content(head, "robots")).toBe("noindex,nofollow");
-      expect(head).toContain(integration);
-    },
-  );
+  it.each([
+    "home",
+    "search",
+    "dashboard",
+    "listing",
+    "profile",
+    "index",
+    "contact",
+    "about",
+    "presskit",
+  ])("%s preview is noindex without losing native integrations", (template) => {
+    const head = headOf(
+      createThemeRenderer().render(template, {
+        context: [template, "preview"],
+      }),
+    );
+    expect(content(head, "robots")).toBe("noindex,nofollow");
+    expect(head).toContain(integration);
+  });
 
   it.each([
     ["post", "post"],
@@ -300,7 +371,7 @@ describe("shared brand assets", () => {
     },
   );
 
-  it("keeps the organization mark geometry local and masks it with currentColor", () => {
+  it("keeps the icon local and uses complete Copperplate images for wordmarks", () => {
     const svg = themeSource("assets/images/vastgoed-mark.svg");
     expect(svg).toContain('viewBox="0 0 36 40"');
     expect(
@@ -309,15 +380,23 @@ describe("shared brand assets", () => {
     expect(svg).toContain('stroke="currentColor"');
     expect(svg).not.toMatch(/(?:href|src)="https?:|<image|<script/);
     const css = themeSource("assets/css/brand.css");
-    expect(css).toContain('url("../images/vastgoed-mark.svg")');
-    expect(css).toContain("background-color: currentColor");
+    expect(css).toContain("--brand-logo-width: 190px");
+    expect(css).toContain("--brand-logo-width: 155px");
+    expect(css).toContain("aspect-ratio: 1580 / 544");
+    expect(css).not.toContain("mask:");
     expect(css).not.toMatch(/https?:\/\//);
     const { hbs, render } = createThemeRenderer();
-    expect(hbs.compile('{{> "brand"}}')({})).toContain(
-      '<span class="brand-symbol" aria-hidden="true"></span><span class="brand-name">vastgoed<span class="brand-suffix">.net</span></span>',
-    );
+    const markup = hbs.compile('{{> "brand"}}')({});
+    expect(markup.match(/<img /g)).toHaveLength(2);
+    for (const ink of ["dark", "light"])
+      expect(markup).toContain(
+        `images/copperplate/vastgoed-net-${ink}-ink.svg`,
+      );
     const html = render("home");
-    expect(html.match(/aria-label="Vastgoed.net home"/g)).toHaveLength(2);
-    expect(html).not.toMatch(/<a[^>]+href="https?:\/\/vastgoed\.org/);
+    expect(html.match(/aria-label="Vastgoed.net - Home"/g)).toHaveLength(2);
+    expect(html).not.toContain('class="domain-switch"');
+    expect(html).not.toMatch(
+      /<a class="wordmark"[^>]+href="https?:\/\/vastgoed\.org/,
+    );
   });
 });
