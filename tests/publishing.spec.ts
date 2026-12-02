@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import registry from "../src/publication-registry.json" with { type: "json" };
 import {
   finalizeEvent,
   getPublicKey,
@@ -330,17 +331,38 @@ async function extension(
   return pubkey;
 }
 
+async function openFieldGroup(page: Page, name: string) {
+  const control = page.locator(`#listing-form [name="${name}"]`);
+  const master = control.locator(
+    "xpath=ancestor::details[contains(@class, 'publication-optional-sections')]",
+  );
+  if (
+    (await master.count()) &&
+    !(await master.evaluate((element: HTMLDetailsElement) => element.open))
+  )
+    await master.locator(":scope > summary").click();
+  const group = await control.evaluate((element) => {
+    const details = element.closest("details");
+    return details && !details.open;
+  });
+  if (group)
+    await control
+      .locator("xpath=ancestor::details[1]")
+      .locator(":scope > summary")
+      .click();
+}
+
 async function fillPublicationContext(page: Page) {
-  await page
-    .locator('#listing-form [name="category"]')
-    .selectOption("residential");
-  await page.locator('#listing-form [name="transaction"]').selectOption("sale");
-  await page.locator('#listing-form [name="country"]').fill("NL");
-  await page.locator('#listing-form [name="jurisdiction"]').selectOption("NL");
+  await page.locator('[data-context-transaction="sale"]').click();
+  await page.locator('[data-context-category="residential"]').click();
+  await page.locator("[data-subtype-picker]").selectOption("house");
+  await page.locator("#publication-context-next").click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await page.locator('#listing-form [name="country"]').selectOption("NL");
   await page
     .locator('#listing-form [name="has_building"]')
     .selectOption("true");
-  await page.locator('#listing-form [name="publicationLanguage"]').fill("en");
+  await page.locator("[data-publication-language]").selectOption("en");
   await page
     .locator('#listing-form [name="price_mode"]')
     .selectOption("on-request");
@@ -358,6 +380,7 @@ async function fillGuest(page: Page) {
   await page
     .locator('#listing-form [name="description"]')
     .fill("A public property description without private account data.");
+  await openFieldGroup(page, "summary");
   await page
     .locator('#listing-form [name="summary"]')
     .fill("Locally composed summary");
@@ -499,6 +522,106 @@ async function noSecretLeak(
   expect(mock.wire.join("\n")).not.toContain("private-newsletter@example.com");
   return state;
 }
+
+for (const width of [390, 1280]) {
+  test(`${width}px new listing requires context before details without signing or uploading`, async ({
+    page,
+  }) => {
+    const mock = await network(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/dashboard/#editor");
+    const form = page.locator("#listing-form");
+    const context = page.locator('[data-composer-step="0"]');
+    const picker = form.locator("[data-subtype-picker]");
+    await expect(context).toBeVisible();
+    await expect(form.locator('[name="title"]')).toBeHidden();
+    for (const name of ["transaction", "category", "propertyType"]) {
+      await expect(form.locator(`[name="${name}"]`)).toHaveValue("");
+      await expect(form.locator(`[name="${name}"]`)).toBeHidden();
+    }
+    await expect(picker).not.toHaveAttribute("name");
+    await expect(picker).toBeDisabled();
+    await page.locator("#publication-context-next").click();
+    await expect(context).toBeVisible();
+    await expect(form.locator("[data-context-error]")).toBeVisible();
+    await form.locator('[data-context-transaction="rent"]').click();
+    await page.locator("#publication-context-next").click();
+    await expect(context).toBeVisible();
+    for (const { category, subtypes } of registry.subtypeCatalogue.categories) {
+      await form.locator(`[data-context-category="${category}"]`).click();
+      expect(
+        await picker
+          .locator("option")
+          .evaluateAll((options) =>
+            options.map((option) => (option as HTMLOptionElement).value),
+          ),
+      ).toEqual(["", ...subtypes, "__custom__"]);
+    }
+    await page.locator("#publication-context-next").click();
+    await expect(context).toBeVisible();
+    await picker.selectOption("__custom__");
+    await form.locator("[data-custom-subtype]").fill("Bespoke workshop");
+    await expect(form.locator('[name="propertyType"]')).toHaveValue(
+      "Bespoke workshop",
+    );
+    await page.locator("#publication-context-next").click();
+    await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+    await expect(form.locator("details[open]")).toHaveCount(0);
+    for (const name of [
+      "country",
+      "has_building",
+      "price_mode",
+      "offered_scope",
+    ])
+      await expect(form.locator(`[name="${name}"]`)).toBeVisible();
+    await expect(form.locator('[name="price_basis"]')).toBeHidden();
+    await expect(form.locator("[data-publication-location]")).toBeVisible();
+    await expect(form.locator("[data-publication-pricing]")).toBeVisible();
+    await page.locator("#composer-back").click();
+    await expect(context).toBeVisible();
+    await expect(picker).toHaveValue("__custom__");
+    await expect(form.locator("[data-custom-subtype]")).toHaveValue(
+      "Bespoke workshop",
+    );
+    expect(mock.events.size).toBe(0);
+    expect(mock.writes).toHaveLength(0);
+    expect(mock.uploads).toHaveLength(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
+
+test("partial context draft restores unanswered choices on context step", async ({
+  page,
+}) => {
+  const mock = await network(page);
+  await page.goto("/dashboard/#editor");
+  await page.locator('[data-context-transaction="rent"]').click();
+  await page.locator('[data-context-category="land"]').click();
+  await page.locator("#save-draft").click();
+  await expect(page.locator("#app-message")).toContainText("Draft saved");
+  await page.reload();
+  await page.locator("#restore-draft").click();
+  await expect(page.locator("#app-message")).toContainText(
+    "Local draft restored",
+  );
+  await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+  await expect(
+    page.locator('[data-context-transaction="rent"]'),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-context-category="land"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("[data-subtype-picker]")).toHaveValue("");
+  await page.locator("#publication-context-next").click();
+  await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+  expect(mock.events.size).toBe(0);
+  expect(mock.writes).toHaveLength(0);
+});
 
 test("guest CSPRNG key requires downloaded backup and acknowledgement, then uploads and signs stable NIP-99 edits", async ({
   page,
@@ -750,6 +873,7 @@ test("guest local drafts restore actual Blob photos after reload, without persis
   await expect(page.locator("#app-message")).toContainText(
     "Local draft restored",
   );
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
   await expect(page.locator('#listing-form [name="title"]')).toHaveValue(
     "Guest canal home",
   );
@@ -886,6 +1010,10 @@ test("initial acknowledgement gates photos and retry sends the identical event w
     .locator('#listing-form [name="title"]')
     .fill("Unsaved while retrying");
   await page.locator("#composer-next").click();
+  const review = page.locator("[data-publication-review]");
+  await expect(review).toContainText("Guest canal home");
+  await expect(review).not.toContainText("Unsaved while retrying");
+  await expect(review).toContainText("exact signed version");
   mock.controls.rejectAcknowledgements = false;
   await page.locator("#publish-listing").click();
   await expect(page.locator('[data-composer-go="3"]')).toHaveAttribute(
@@ -1691,8 +1819,7 @@ test("disabled pending-media gate leaves initial listings usable without registr
   await expect(page.locator("#finish-listing")).toBeVisible();
   const upload = page.locator("#upload-queued-photos");
   if (await upload.isVisible()) await expect(upload).toBeDisabled();
-  await page.locator("#publish-listing").click();
-  await expect(page.locator("#publish-listing")).toBeEnabled();
+  await expect(page.locator("#publish-listing")).toBeDisabled();
   expect(mock.writes).toHaveLength(0);
   expect(mock.uploads).toHaveLength(0);
   expect(
@@ -1774,17 +1901,20 @@ test("New Listing and account switches clear old content and identity-bound addr
   await page.locator("#publish-listing").click();
   await expect(page.locator("#finish-listing")).toBeVisible();
   await page.locator('[data-client-nav="listings"]').click();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.locator('[data-client-nav="editor"]').click();
   await expect(page.locator('#listing-form [name="title"]')).toHaveValue("");
   await expect(page.locator('#listing-form [name="description"]')).toHaveValue(
     "",
   );
+  await fillPublicationContext(page);
   await page
     .locator('#listing-form [name="title"]')
     .fill("Do not carry to another account");
   await page.locator("#switch-account").click();
   await page.locator('[data-client-nav="editor"]').click();
   await expect(page.locator('#listing-form [name="title"]')).toHaveValue("");
+  await fillPublicationContext(page);
   await page
     .locator('#listing-form [name="title"]')
     .fill("Guest content must not enter an account lookup");
@@ -1824,6 +1954,24 @@ test("signing in flight blocks composer replacement and disconnect before an eve
   });
   await page.locator("#publish-listing").click();
   await expect(page.locator("#publish-listing")).toBeDisabled();
+  for (const selector of [
+    '[data-context-category="land"]',
+    '[data-context-transaction="rent"]',
+  ]) {
+    await expect(page.locator(selector)).toBeDisabled();
+    await page
+      .locator(selector)
+      .evaluate((button: HTMLButtonElement) => button.click());
+  }
+  await expect(page.locator('#listing-form [name="category"]')).toHaveValue(
+    "residential",
+  );
+  await expect(page.locator('#listing-form [name="transaction"]')).toHaveValue(
+    "sale",
+  );
+  await expect(page.locator('#listing-form [name="propertyType"]')).toHaveValue(
+    "house",
+  );
   await page.locator("#restore-draft").click();
   await expect(page.locator("#app-message")).toContainText(
     "Finish the current publication",
@@ -2047,6 +2195,7 @@ for (const stage of ["read", "hash"] as const) {
         await page.locator('[data-client-nav="editor"]').click();
       } else if (action === "new" || action === "edit") {
         await page.locator('[data-client-nav="listings"]').click();
+        page.once("dialog", (dialog) => dialog.accept());
         await page
           .locator(action === "new" ? "#new-listing" : "[data-edit]")
           .click();
@@ -2158,6 +2307,7 @@ test("concurrent draft restores commit only the latest attempt and retain prepar
     draft.input.title = "Latest restore wins";
     await writeLocal(`draft:${author}`, draft);
   }, author);
+  page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#restore-draft").click();
   await expect(page.locator("#app-message")).toContainText(
     "Local draft restored",
@@ -2202,11 +2352,13 @@ test("draft restore rejects a disconnected form even when identity and editing r
 }) => {
   const { author } = await preparedRestore(page, "read");
   await page.locator('[data-client-nav="listings"]').click();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#new-listing").click();
   await page.locator("#restore-draft").click();
   await page.waitForFunction(() => Reflect.get(window, "restorePaused"));
   await page.locator('[data-client-nav="listings"]').click();
   await page.locator("#new-listing").click();
+  await fillPublicationContext(page);
   await page.locator('#listing-form [name="title"]').fill("Fresh composer");
   const changes = await page.evaluate(() =>
     Reflect.get(window, "restoreURLChanges"),
@@ -2404,6 +2556,111 @@ test("invalid hidden draft images do not block info or initial publication", asy
     "Your changes are acknowledged",
   );
   expect(mock.events.size).toBe(2);
+});
+
+test("missing profile country reports a field error and focuses the country picker", async ({ page }) => {
+  const mock = await network(page);
+  await fillGuest(page);
+  const country = page.locator('#listing-form [name="country"]');
+  await country.selectOption("");
+  await page.locator("#composer-next").click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await expect(page.locator("[data-publication-error]").first()).toBeVisible();
+  await expect(country).toBeFocused();
+  await expect(page.locator("#choose-extension")).toBeHidden();
+  expect(mock.events.size).toBe(0);
+  expect(mock.writes).toHaveLength(0);
+});
+
+test("review exposes the exact public address before initial publication", async ({ page }) => {
+  const mock = await network(page);
+  await fillGuest(page);
+  const form = page.locator("#listing-form");
+  const address = {
+    street: "Canal Street",
+    house_number: "42",
+    unit: "B",
+    postal_code: "3511 AA",
+    municipality: "Utrecht",
+    latitude: "52.09",
+    longitude: "5.12",
+  };
+  for (const [name, value] of Object.entries(address))
+    await form.locator(`[name="${name}"]`).fill(value);
+  await photos(page);
+  await page.locator("#composer-next").click();
+  const review = page.locator("[data-publication-review]");
+  await expect(review).toBeVisible();
+  for (const value of Object.values(address)) await expect(review).toContainText(value);
+  await expect(review).toContainText("Your address and confirmed map location will be public.");
+  await expect(review).toContainText("Selected local photos (not yet included)");
+  await extension(page);
+  await page.locator("#choose-extension").click();
+  expect(mock.events.size).toBe(0);
+  expect(mock.writes).toHaveLength(0);
+  await page.locator("#publish-listing").click();
+  await expect.poll(() => mock.events.size).toBe(1);
+  const initial = [...mock.events.values()][0];
+  for (const [name, value] of Object.entries(address))
+    expect(initial.tags).toContainEqual(["vastgoed", name, value]);
+  expect(initial.tags.some(([name]) => name === "image" || name === "vastgoed-pending-media")).toBe(false);
+  expect(mock.uploads).toHaveLength(0);
+});
+
+test("dirty New cancellation preserves fields and photos, then confirmed reset retains the saved draft", async ({ page }) => {
+  const mock = await network(page);
+  await fillGuest(page);
+  await extension(page);
+  await page.locator("#composer-next").click();
+  await page.locator("#choose-extension").click();
+  await page.locator("#publish-listing").click();
+  await expect(page.locator("#finish-listing")).toBeVisible();
+  await page.locator("#composer-back").click();
+  await page.locator("#save-draft").click();
+  await expect(page.locator("#composer-draft-status")).toContainText(/saved/i);
+  await page.locator('[name="title"]').fill("Unsaved local changes");
+  await photos(page);
+  await page.locator('[data-client-nav="listings"]').click();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.locator("#new-listing").click();
+  await page.locator('[data-client-nav="editor"]').evaluate((node) => {
+    location.hash = (node as HTMLAnchorElement).hash;
+  });
+  await expect(page.locator('[name="title"]')).toHaveValue("Unsaved local changes");
+  await expect(page.locator("#composer-photo-queue img")).toHaveCount(2);
+  await page.locator('[data-client-nav="listings"]').click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#new-listing").click();
+  await expect(page.locator('[name="title"]')).toHaveValue("");
+  await expect(page.locator("#composer-photo-queue img")).toHaveCount(0);
+  await page.locator("#restore-draft").click();
+  await expect(page.locator('[name="title"]')).toHaveValue("Guest canal home");
+  expect(mock.events.size).toBe(1);
+  expect(mock.writes).toHaveLength(0);
+});
+
+test("explicit price on request clears and hides priced fields and restores session amounts", async ({ page }) => {
+  const mock = await network(page);
+  await fillGuest(page);
+  const form = page.locator("#listing-form");
+  await form.locator('[name="price_mode"]').selectOption("fixed");
+  await form.locator('[name="price"]').fill("325000");
+  await form.locator('[name="currency"]').fill("EUR");
+  await expect(form.locator('[name="price_basis"]')).toHaveValue("total");
+  await expect(form.locator('[name="price_basis"]')).toBeHidden();
+  await form.locator('[name="price_mode"]').selectOption("on-request");
+  for (const name of ["price", "currency", "frequency"]) {
+    await expect(form.locator(`[name="${name}"]`)).toHaveValue("");
+    await expect(form.locator(`[name="${name}"]`)).toBeHidden();
+  }
+  await page.locator("#composer-next").click();
+  await expect(page.locator("[data-publication-review]")).not.toContainText("325000");
+  await page.locator("[data-review-edit]").click();
+  await form.locator('[name="price_mode"]').selectOption("fixed");
+  await expect(form.locator('[name="price"]')).toHaveValue("325000");
+  await expect(form.locator('[name="currency"]')).toHaveValue("EUR");
+  expect(mock.events.size).toBe(0);
+  expect(mock.writes).toHaveLength(0);
 });
 
 test("relay acknowledgement survives cache failure and unlocks photos", async ({

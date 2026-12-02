@@ -5,7 +5,9 @@ body:not(.dashboard-client) .publish-section.publish-editorial {
   align-items: center;
   gap: 0 clamp(24px, 4vw, 72px);
   margin-block: 72px 0;
-  padding: clamp(28px, 4vw, 64px);
+  width: 100%;
+  margin-inline: 0;
+  padding: clamp(28px, 4vw, 64px) max(32px, calc((100% - var(--page-width)) / 2));
   border-top: 1px solid #173e35;
   border-radius: 0;
   background: #f0eee4;
@@ -109,7 +111,7 @@ body:not(.dashboard-client) .publish-editorial .publish-fineprint {
   line-height: 1.7;
 }
 @media (max-width: 1000px) {
-  body:not(.dashboard-client) .publish-section.publish-editorial { gap: 0 20px; padding: 32px; }
+  body:not(.dashboard-client) .publish-section.publish-editorial { gap: 0 20px; padding-block: 32px; }
   body:not(.dashboard-client) .publish-editorial h2 { font-size: clamp(44px, 6vw, 64px); }
 }
 @media (max-width: 700px) {
@@ -117,7 +119,7 @@ body:not(.dashboard-client) .publish-editorial .publish-fineprint {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
     margin-top: 40px;
-    padding: 28px 22px;
+    padding: 28px 16px;
   }
   body:not(.dashboard-client) .publish-editorial h2 { font-size: clamp(43px, 9.5vw, 64px); }
   .publish-editorial .publish-art { width: min(100%, 440px); margin: 20px auto 0; padding: 0; }
@@ -126,7 +128,7 @@ body:not(.dashboard-client) .publish-editorial .publish-fineprint {
   body:not(.dashboard-client) .publish-editorial .publish-steps :is(li, li:first-child) { flex-direction: column; gap: 4px; font-size: 11px; }
 }
 @media (max-width: 380px) {
-  body:not(.dashboard-client) .publish-section.publish-editorial { padding-inline: 18px; }
+  body:not(.dashboard-client) .publish-section.publish-editorial { padding-inline: 16px; }
   .publish-editorial .publish-actions { align-items: stretch; }
   body:not(.dashboard-client) .publish-editorial .button { gap: 16px; }
   .publish-editorial .text-link { align-self: flex-start; }

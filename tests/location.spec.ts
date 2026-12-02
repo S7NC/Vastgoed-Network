@@ -2,14 +2,19 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function fillPublicationContext(page: Page) {
   const form = page.locator("#listing-form");
-  await form.locator('[name="category"]').selectOption("residential");
-  await form.locator('[name="transaction"]').selectOption("sale");
-  await form.locator('[name="country"]').fill("NL");
-  await form.locator('[name="jurisdiction"]').selectOption("NL");
+  await form.locator('[data-context-transaction="sale"]').click();
+  await form.locator('[data-context-category="residential"]').click();
+  await form.locator("[data-subtype-picker]").selectOption("house");
+  await page.locator("#publication-context-next").click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await form.locator('[name="country"]').selectOption("NL");
   await form.locator('[name="has_building"]').selectOption("true");
-  await form.locator('[name="publicationLanguage"]').fill("en");
+  await form.locator("[data-publication-language]").selectOption("en");
   await form.locator('[name="price_mode"]').selectOption("on-request");
-  await form.locator('[name="location_precision"]').selectOption("exact");
+  await expect(form.locator("[data-publication-location]")).toBeVisible();
+  await expect(form.locator('[name="latitude"]')).toBeVisible();
+  await expect(form.locator('[name="longitude"]')).toBeVisible();
+  await expect(form.locator('[name="location_precision"]')).toBeHidden();
 }
 
 for (const width of [390, 1280]) {
@@ -65,12 +70,13 @@ for (const width of [390, 1280]) {
       .click();
     await expect(form.locator('[name="latitude"]')).toHaveValue("52.090700");
     await expect(form.locator('[name="longitude"]')).toHaveValue("5.121400");
+    await expect(form.locator('[name="location_precision"]')).toHaveValue("exact");
     await expect(form.locator('[name="country"]')).toHaveValue("NL");
     await expect(page.locator(".location-status")).toContainText(
       "will be public",
     );
     await page.locator("#composer-next").click();
-    await expect(page.locator('[data-composer-step="2"]')).toBeVisible();
+    await expect(page.locator("[data-publication-review]")).toBeVisible();
     expect(lookups).toBe(1);
     await page.locator("#composer-back").click();
     await form.locator('[name="location"]').fill("Another property");
@@ -105,6 +111,7 @@ test("lookup failure leaves manual coordinates available", async ({ page }) => {
   );
   await page.locator('#listing-form [name="latitude"]').fill("52.09");
   await page.locator('#listing-form [name="longitude"]').fill("5.12");
+  await expect(page.locator('#listing-form [name="location_precision"]')).toHaveValue("exact");
   await expect(page.locator('#listing-form [name="latitude"]')).toHaveValue(
     "52.09",
   );

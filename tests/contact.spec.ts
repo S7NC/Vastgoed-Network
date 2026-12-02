@@ -27,10 +27,8 @@ for (const width of [390, 1280]) {
     };
     for (const [language, heading] of Object.entries(headings)) {
       await page
-        .locator(
-          `.site-footer [data-language-slot] [data-language-button="${language}"]`,
-        )
-        .click();
+        .locator(".site-footer [data-language-select]")
+        .selectOption(language);
       await expect(page.locator("#app h1")).toHaveText(heading);
       await expect(email).toHaveAttribute("href", "mailto:info@vastgoed.org");
       await expect(

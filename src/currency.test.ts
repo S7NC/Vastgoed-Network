@@ -234,6 +234,37 @@ describe("display currency", () => {
     );
   });
 
+  it("separates converted values from the secondary asking-price note", async () => {
+    const currency = await import("./currency");
+    const { formatPriceParts } = await import("./model");
+    const { renderPrice } = await import("./price-view");
+    const listing = {
+      price: 100,
+      currency: "EUR",
+      frequency: "month",
+    } as Listing;
+    expect(formatPriceParts(listing)).toEqual({
+      amount: "€100 / month",
+      original: null,
+    });
+    await currency.setCurrency("USD");
+    expect(formatPriceParts(listing)).toEqual({
+      amount: "$120 / month",
+      original: "€100 / month",
+    });
+    const markup = renderPrice(listing);
+    expect(markup).toContain('class="price-value">US$120 / month</span>');
+    expect(markup).toContain(
+      '<small class="price-conversion-note">(estimate; original asking price: €100 / month)</small>',
+    );
+    expect(markup).toContain("data-price-converted");
+    await currency.setCurrency(null);
+    expect(renderPrice(listing)).not.toContain("price-conversion-note");
+    expect(
+      renderPrice({ ...listing, currency: '<img src=x onerror="bad()">' }),
+    ).not.toContain("<img");
+  });
+
   it("mounts an accessible selector once and reports loading, source and failure", async () => {
     class Element extends EventTarget {
       children: (Element | string)[] = [];

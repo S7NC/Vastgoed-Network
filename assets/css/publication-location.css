@@ -1,0 +1,32 @@
+.publication-location {
+  grid-column: 1 / -1;
+  margin-block: 1.5rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--client-line, #d9ddd9);
+  border-radius: 12px;
+  background: var(--client-surface, #fffdf7);
+}
+.publication-location h3 {
+  margin-top: 0;
+}
+.publication-location-warning {
+  max-width: 75ch;
+  line-height: 1.6;
+}
+.publication-location .form-grid {
+  margin-block: 1rem;
+}
+.publication-location .field {
+  min-width: 0;
+}
+.publication-location .location-picker {
+  margin-bottom: 0;
+}
+.publication-location [hidden] {
+  display: none !important;
+}
+@media (max-width: 640px) {
+  .publication-location .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

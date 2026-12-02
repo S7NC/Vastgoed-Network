@@ -21,7 +21,7 @@ const content = (head: string, key: string) => {
 const image =
   "https://preview.example/network/assets/images/social-preview.png";
 const alt =
-  "Vastgoed.net | Property, without borders. Explore Europe. Publish your property for free.";
+  "Vastgoed.net | Property, without borders. Explore properties. Publish your property for free.";
 
 describe("server-rendered app metadata ownership", () => {
   it("serves distinct Home and Search shells with publishing only on Home", () => {

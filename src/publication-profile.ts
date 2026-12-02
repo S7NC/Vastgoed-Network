@@ -1,5 +1,26 @@
 import type { Event } from "nostr-tools";
 import pinned from "./publication-registry.json";
+import { getLanguage, t } from "./i18n";
+import {
+  applicablePublicationFields,
+  controlName,
+  PUBLICATION_FIELDS,
+  valueOf,
+  type PublicationField,
+} from "./publication-fields";
+export {
+  applicablePublicationFields,
+  PUBLICATION_FIELDS,
+  type Condition,
+  type PublicationField,
+} from "./publication-fields";
+import {
+  humanizePublicationValue,
+  presentedPublicationFields,
+  recommendedPublicationFields,
+  subtypeChoices,
+  validatePublicationContext,
+} from "./publication-presentation";
 import {
   buildListingTags,
   canonicalizeDecimal,
@@ -22,24 +43,6 @@ export const PUBLICATION_PRESETS = CATEGORIES.flatMap((category) =>
     transaction,
   })),
 );
-type Condition = { field: string; op: string; value?: string | string[] };
-export interface PublicationField {
-  key: string;
-  label: string;
-  group: string;
-  type: string;
-  options?: string[];
-  categories?: string[];
-  transaction?: string;
-  jurisdictions?: string[];
-  appliesWhen?: Condition;
-  repeat?: boolean;
-  requiredByProfile: boolean;
-  minimum?: string;
-  maximum?: string;
-  unit?: string;
-}
-export const PUBLICATION_FIELDS = pinned.fields as PublicationField[];
 // Explicit precision policy for supplemental rates; unknown assets require review.
 const rateMinorUnits: Record<string, number> = {
   EUR: 2,
@@ -53,52 +56,11 @@ const rateMinorUnits: Record<string, number> = {
   ETH: 18,
 };
 type Values = Record<string, string>;
-const aliases: Record<string, string> = {
-  subtype: "propertyType",
-  living_area: "area",
-};
-const controlName = (key: string) => aliases[key] ?? key;
-const valueOf = (values: Values, key: string) => values[controlName(key)] ?? "";
 export const isLegacyPublication = (event: Event | null) =>
   !!event &&
   !event.tags.some((tag) => tag[0] === "vastgoed-schema") &&
   (event.tags.some((tag) => tag[0] === "vastgoed_schema") ||
     !event.tags.some((tag) => tag[0] === "vastgoed"));
-
-export function applicablePublicationFields(
-  values: Values,
-): PublicationField[] {
-  return PUBLICATION_FIELDS.filter((field) => {
-    if (
-      field.categories &&
-      values.category &&
-      !field.categories.includes(values.category)
-    )
-      return false;
-    if (
-      field.transaction &&
-      values.transaction &&
-      field.transaction !== values.transaction
-    )
-      return false;
-    if (
-      field.jurisdictions &&
-      values.jurisdiction &&
-      !field.jurisdictions.includes(values.jurisdiction)
-    )
-      return false;
-    const condition = field.appliesWhen;
-    if (!condition) return true;
-    const deciding = valueOf(values, condition.field);
-    // Undecided applicability is visible, never treated as an exemption.
-    if (!deciding) return true;
-    return condition.op === "eq"
-      ? deciding === condition.value
-      : condition.op === "in"
-        ? (condition.value as string[]).includes(deciding)
-        : true;
-  });
-}
 
 const decimalPattern = /^(?!-0$)-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/;
 export function comparePublicationDecimals(a: string, b: string): number {
@@ -621,10 +583,21 @@ export function buildPublicationTags(
               ],
             ]
           : []),
-        ...input.images.map((url) => {
+        ...input.images.flatMap((url, index) => {
           if (!safeUrl(url) || url !== url.trim())
             throw new Error("Images require safe HTTPS URLs");
-          return ["image", url];
+          const matches =
+            original?.tags.filter(
+              (tag) =>
+                tag[0] === "image" && safeUrl(tag[1] ?? "") === safeUrl(url),
+            ) ?? [];
+          const preceding = input.images
+            .slice(0, index)
+            .filter((value) => safeUrl(value) === safeUrl(url)).length;
+          // A retained URL keeps every original shape, including duplicate metadata.
+          if (matches.length && preceding === 0)
+            return matches.map((tag) => [...tag]);
+          return preceding < matches.length ? [] : [["image", url]];
         }),
       ];
   generated.push(...standard);
@@ -684,14 +657,21 @@ const html = (text: string) =>
 export function mountPublicationControls(
   form: HTMLFormElement,
   event: Event | null,
-) {
+): {
+  context: HTMLElement | null;
+  validateContext(): boolean;
+  refresh(): void;
+} {
   const values = publicationFormValues(event);
   if (event) {
     for (const [name, value] of Object.entries(values)) {
       const control = form.elements.namedItem(name);
       if (control instanceof HTMLSelectElement) {
-        if (![...control.options].some((option) => option.value === value))
-          control.add(new Option(value || "Unspecified (preserved)", value));
+        if (![...control.options].some((option) => option.value === value)) {
+          const option = new Option(value || "Unspecified (preserved)", value);
+          option.dataset.userContent = "";
+          control.add(option);
+        }
         control.value = value;
       } else if (
         control instanceof HTMLInputElement ||
@@ -706,7 +686,8 @@ export function mountPublicationControls(
   // On-request offers have no standard price/currency tag. Validate a currency
   // in the encoder when a price is supplied, not when reopening the editor.
   form.querySelector('[name="currency"]')?.removeAttribute("required");
-  if (isLegacyPublication(event)) return;
+  if (isLegacyPublication(event))
+    return { context: null, validateContext: () => true, refresh: () => {} };
   for (const name of [
     "country",
     "transaction",
@@ -719,31 +700,105 @@ export function mountPublicationControls(
   ])
     form.querySelector(`[name="${name}"]`)?.closest("label")?.remove();
   const grid = form.querySelector(".form-grid")!;
+  const text = (source: string) => html(t(source));
+  const context = document.createElement("section");
+  context.dataset.publicationContext = "";
+  context.className = "publication-context";
+  context.setAttribute("aria-labelledby", "publication-context-title");
+  const categoryCards = [
+    [
+      "land",
+      "Land",
+      "Plots, farmland and parking",
+      "M3 17 9 5l5 8 3-5 4 9H3Zm6-12v12m5-4v4",
+    ],
+    [
+      "residential",
+      "Residential",
+      "Homes and places to live",
+      "m3 11 9-8 9 8M5 9v12h14V9M9 21v-8h6v8",
+    ],
+    [
+      "commercial",
+      "Commercial",
+      "Offices, shops and hospitality",
+      "M4 21V7h16v14M2 7l2-4h16l2 4M8 11h2m4 0h2M8 15h2m4 0h2M10 21v-3h4v3",
+    ],
+    [
+      "industrial",
+      "Industrial",
+      "Warehouses, workshops and logistics",
+      "M3 21V10l6 3V7l6 3V3h4v18H3Zm4-4h2m4 0h2m2 0h2",
+    ],
+  ];
+  context.innerHTML = `<header><h3 id="publication-context-title">${text("What are you listing?")}</h3><p>${text("Start with the essentials. We will show the details that fit your property.")}</p></header>
+    <div class="publication-context-choices" role="group" aria-label="${text("Transaction")}">${[
+      ["sale", "For sale", "Find a buyer"],
+      ["rent", "For rent", "Find a tenant"],
+    ]
+      .map(
+        ([value, label, hint]) =>
+          `<button type="button" class="publication-context-card" data-context-transaction="${value}" aria-pressed="false" aria-labelledby="context-${value}-label" aria-describedby="context-${value}-hint"><strong id="context-${value}-label">${text(label)}</strong><span id="context-${value}-hint">${text(hint)}</span></button>`,
+      )
+      .join("")}</div>
+    <div class="publication-context-categories" role="group" aria-label="${text("Property category")}">${categoryCards.map(([value, label, hint, path]) => `<button type="button" class="publication-context-card" data-context-category="${value}" aria-pressed="false" aria-labelledby="context-${value}-label" aria-describedby="context-${value}-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg><strong id="context-${value}-label">${text(label)}</strong><span id="context-${value}-hint">${text(hint)}</span></button>`).join("")}</div>
+    <label class="field" data-publication-field="subtype">${text("Property type")}<input type="hidden" name="propertyType" value="${html(values.propertyType)}"><select data-subtype-picker aria-describedby="publication-subtype-hint publication-context-review"></select></label>
+    <p id="publication-subtype-hint" class="muted">${text("Choose the closest type, or describe your own.")}</p>
+    <label class="field" hidden>${text("Custom property type")}<input type="text" data-custom-subtype placeholder="${text("Describe the property type")}"></label>
+    <p id="publication-context-review" data-context-review hidden></p>
+    <p data-context-error role="alert" hidden></p>
+    <button id="publication-context-next" type="button">${text("Continue to property details")}</button>`;
+  grid.before(context);
+  const subtype = context.querySelector<HTMLInputElement>(
+    '[name="propertyType"]',
+  )!;
+  const picker = context.querySelector<HTMLSelectElement>(
+    "[data-subtype-picker]",
+  )!;
+  const custom = context.querySelector<HTMLInputElement>(
+    "[data-custom-subtype]",
+  )!;
+  const review = context.querySelector<HTMLElement>("[data-context-review]")!;
+  const error = context.querySelector<HTMLElement>("[data-context-error]")!;
+  let customMode = false;
+  context.addEventListener("click", (click) => {
+    const button = (click.target as HTMLElement).closest<HTMLElement>(
+      "[data-context-transaction], [data-context-category]",
+    );
+    if (!button) return;
+    const name = button.dataset.contextTransaction ? "transaction" : "category";
+    const select = form.elements.namedItem(name) as HTMLSelectElement;
+    select.value =
+      button.dataset.contextTransaction ?? button.dataset.contextCategory!;
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  picker.addEventListener("change", () => {
+    customMode = picker.value === "__custom__";
+    subtype.value = customMode ? custom.value : picker.value;
+    subtype.dispatchEvent(new window.Event("change", { bubbles: true }));
+    if (customMode) custom.focus();
+  });
+  custom.addEventListener("input", () => {
+    subtype.value = custom.value;
+    subtype.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
   const language = document.createElement("label");
   language.className = "field";
-  language.innerHTML = `Default publication language<input name="publicationLanguage" value="${html(values.publicationLanguage)}" placeholder="en">`;
+  language.innerHTML = `${text("Default publication language")}<input name="publicationLanguage" value="${html(event ? values.publicationLanguage : getLanguage())}" placeholder="en">`;
   grid.append(language);
   const coreFields = new Set([
-    "category",
-    "transaction",
     "country",
     "jurisdiction",
     "has_building",
-    "subtype",
-    "living_area",
-    "bedrooms",
-    "bathrooms",
-    "latitude",
-    "longitude",
-    "location_precision",
     "price_basis",
     "price_mode",
-    "offered_scope",
   ]);
   const groups = new Map<string, HTMLDetailsElement>();
+  const optionalHomes = new Map<HTMLElement, HTMLElement>();
   const additionalFacts = document.createElement("div");
   additionalFacts.className = "publication-fact-groups";
   for (const field of PUBLICATION_FIELDS) {
+    if (field.key === "subtype") continue;
     const label = document.createElement("label");
     label.className = "field";
     label.dataset.publicationField = field.key;
@@ -751,15 +806,18 @@ export function mountPublicationControls(
       value = values[name];
     const options =
       field.type === "boolean" ? ["true", "false"] : field.options;
-    const caption = `${field.label}${field.unit ? ` (${field.unit})` : ""}${field.requiredByProfile ? " (profile required)" : ""}`;
+    const caption = `${t(field.key === "has_building" ? "Does the property include a building?" : field.key === "offered_scope" ? "What is included?" : field.label)}${field.unit ? ` (${field.unit})` : ""}${field.requiredByProfile ? ` (${t("Required")})` : ""}`;
     label.innerHTML = `${html(caption)}${
       field.repeat
-        ? `<textarea name="${name}" rows="2" placeholder="One distinct value per line">${html(value)}</textarea>`
+        ? `<textarea name="${name}" rows="2" placeholder="${text("One distinct value per line")}">${html(value)}</textarea>`
         : options
-          ? `<select name="${name}"><option value="">Unanswered</option>${[...new Set([...options, ...(value && !options.includes(value) ? [value] : [])])].map((option) => `<option value="${html(option)}" ${option === value ? "selected" : ""}>${html(option)}</option>`).join("")}</select>`
+          ? `<select name="${name}"><option value="">${text("Unanswered")}</option>${[...new Set([...options, ...(value && !options.includes(value) ? [value] : [])])].map((option) => `<option value="${html(option)}" ${option === value ? "selected" : ""} ${options.includes(option) ? "" : "data-user-content"}>${options.includes(option) ? text(humanizePublicationValue(option)) : html(option)}</option>`).join("")}</select>`
           : `<input name="${name}" type="${field.type === "date" && (!value || (/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value)) ? "date" : "text"}" ${["integer", "decimal"].includes(field.type) ? 'inputmode="decimal"' : ""} value="${html(value)}">`
     }`;
-    if (coreFields.has(field.key)) {
+    if (["category", "transaction"].includes(field.key)) {
+      label.hidden = true;
+      context.append(label);
+    } else if (coreFields.has(field.key)) {
       grid.append(label);
     } else {
       let group = groups.get(field.group);
@@ -768,68 +826,201 @@ export function mountPublicationControls(
         group.className = "publication-fact-group";
         group.dataset.publicationGroup = field.group;
         const summary = document.createElement("summary");
-        summary.textContent = field.group;
+        summary.textContent = t(field.group);
+        const description = document.createElement("p");
+        description.className = "publication-group-description muted";
         const fields = document.createElement("div");
         fields.className = "form-grid";
-        group.append(summary, fields);
+        group.append(summary, description, fields);
         additionalFacts.append(group);
         groups.set(field.group, group);
       }
-      group.querySelector(".form-grid")!.append(label);
+      const home = group.querySelector<HTMLElement>(".form-grid")!;
+      home.append(label);
+      optionalHomes.set(label, home);
     }
   }
-  const suggestions = document.createElement("datalist");
-  suggestions.id = "publication-subtypes";
-  grid.append(suggestions);
-  form
-    .querySelector('[name="propertyType"]')
-    ?.setAttribute("list", suggestions.id);
   form.querySelector('[name="price"]')?.setAttribute("type", "text");
   const frequency = form.querySelector<HTMLSelectElement>('[name="frequency"]');
   if (
     frequency &&
     ![...frequency.options].some((option) => option.value === "hour")
   )
-    frequency.add(new Option("Per hour", "hour"));
+    frequency.add(new Option(t("Per hour"), "hour"));
   const note = document.createElement("p");
   note.className = "muted";
-  note.textContent =
-    "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.";
-  grid.after(note, additionalFacts);
+  note.textContent = t(
+    "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.",
+  );
+  const optionalSections = document.createElement("details");
+  optionalSections.className = "publication-optional-sections";
+  optionalSections.innerHTML = `<summary>${text("Add optional property details")}</summary><p class="muted">${text("Choose only the sections you need. Unanswered details are not published.")}</p>`;
+  optionalSections.append(additionalFacts, note);
+  const recommendedSection = document.createElement("section");
+  recommendedSection.className = "publication-recommended-fields";
+  recommendedSection.setAttribute(
+    "aria-labelledby",
+    "publication-recommended-title",
+  );
+  recommendedSection.innerHTML = `<h3 id="publication-recommended-title">${text("Property essentials")}</h3><p class="muted">${text("Useful details for this property type. Add what you know.")}</p><div class="form-grid"></div>`;
+  const recommendedGrid =
+    recommendedSection.querySelector<HTMLElement>(".form-grid")!;
+  grid.after(recommendedSection, optionalSections);
   const refresh = () => {
     const current = Object.fromEntries(new FormData(form)) as Values;
+    const validation = validatePublicationContext(current);
+    const choices = subtypeChoices(current.category);
+    const listed = choices.some((choice) => choice.value === subtype.value);
+    const isCustom = !!subtype.value && !listed && !validation.review;
+    if (isCustom) custom.value = subtype.value;
+    if (listed || validation.review) customMode = false;
+    picker.disabled = choices.length === 0;
+    picker.innerHTML = `<option value="">${text(picker.disabled ? "Choose a category first" : "Choose a property type")}</option>${choices.map((choice) => `<option value="${html(choice.value)}">${text(choice.label)}</option>`).join("")}${picker.disabled ? "" : `<option value="__custom__">${text("Custom property type...")}</option>`}`;
+    picker.value = picker.disabled
+      ? ""
+      : listed
+        ? subtype.value
+        : isCustom || customMode
+          ? "__custom__"
+          : "";
+    custom.closest("label")!.hidden = picker.value !== "__custom__";
+    review.hidden = !validation.review;
+    review.innerHTML = validation.review
+      ? t(
+          "{type} is not a type in this category. Choose a new type to continue; the previous value is preserved until you do.",
+          {
+            type: `<span data-user-content>${text(humanizePublicationValue(subtype.value))}</span>`,
+          },
+        )
+      : "";
+    for (const button of context.querySelectorAll<HTMLElement>(
+      "[data-context-transaction], [data-context-category]",
+    ))
+      button.setAttribute(
+        "aria-pressed",
+        String(
+          button.dataset.contextTransaction
+            ? button.dataset.contextTransaction === current.transaction
+            : button.dataset.contextCategory === current.category,
+        ),
+      );
+    if (!error.hidden) error.textContent = t(validation.message);
+    if (validation.valid) {
+      error.hidden = true;
+      context
+        .querySelectorAll('[aria-invalid="true"]')
+        .forEach((element) => element.removeAttribute("aria-invalid"));
+    }
     const visible = new Set(
-      applicablePublicationFields(current).map((field) => field.key),
+      presentedPublicationFields(current).map((field) => field.key),
     );
-    suggestions.innerHTML = pinned.subtypeCatalogue.categories
-      .filter(
-        (group) => !current.category || group.category === current.category,
+    const recommended = new Set(
+      recommendedPublicationFields(current).map((field) => field.key),
+    );
+    for (const [label, home] of optionalHomes) {
+      if (
+        label.closest(
+          "[data-publication-location], [data-publication-pricing], [data-publication-details]",
+        )
       )
-      .flatMap((group) => group.subtypes)
-      .map((subtype) => `<option value="${html(subtype)}"></option>`)
-      .join("");
+        continue;
+      const destination = recommended.has(label.dataset.publicationField!)
+        ? recommendedGrid
+        : home;
+      // Do not detach an already placed control on input: that loses focus.
+      if (label.parentElement !== destination) destination.append(label);
+    }
+    recommendedSection.hidden = recommendedGrid.childElementCount === 0;
     for (const label of form.querySelectorAll<HTMLElement>(
       "[data-publication-field]",
-    ))
+    )) {
+      if (context.contains(label)) continue;
+      if (
+        label.closest(
+          "[data-publication-location], [data-publication-pricing], [data-publication-details]",
+        )
+      )
+        continue;
       label.hidden = !visible.has(label.dataset.publicationField!);
-    for (const group of groups.values())
-      group.hidden = !group.querySelector(
+    }
+    for (const [name, group] of groups) {
+      const count = group.querySelectorAll(
         "[data-publication-field]:not([hidden])",
+      ).length;
+      group.hidden = count === 0;
+      group.querySelector("summary")!.textContent =
+        `${t(groupLabels[name] ?? name)} (${count})`;
+      group.querySelector(".publication-group-description")!.textContent = t(
+        "Add relevant {group} details when available. Unanswered details are not published.",
+        { group: t(groupLabels[name] ?? name) },
       );
+    }
+    const frequencyLabel = frequency?.closest<HTMLElement>("label");
+    if (frequencyLabel && !frequencyLabel.closest("[data-publication-pricing]"))
+      frequencyLabel.hidden = current.transaction !== "rent";
+  };
+  const groupLabels: Record<string, string> = {
+    Identity: "Availability and reference",
+    Location: "Address and map location",
+    Price: "Additional pricing details",
+    Rental: "Rental terms",
+    Areas: "Sizes and areas",
+    Residential: "Rooms and living spaces",
+    Building: "Building and construction",
+    Amenities: "Features and amenities",
+    Energy: "Energy and sustainability",
+    Business: "Business facilities",
+    Industrial: "Industrial facilities",
+    "Regional disclosures": "Local disclosures",
+    Planning: "Planning and permitted use",
   };
   form.addEventListener(
     "invalid",
     (event) => {
       if (event.target instanceof HTMLElement) {
-        const group = event.target.closest<HTMLDetailsElement>(
-          ".publication-fact-group",
-        );
-        if (group) group.open = true;
+        let ancestor = event.target.parentElement;
+        while (ancestor && ancestor !== form) {
+          if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+          ancestor = ancestor.parentElement;
+        }
       }
     },
     true,
   );
-  form.addEventListener("input", refresh);
+  form.addEventListener("input", (input) => {
+    // Native selects emit input before change; let the picker commit first.
+    if (input.target !== picker) refresh();
+  });
   form.addEventListener("change", refresh);
   refresh();
+  return {
+    context,
+    refresh,
+    validateContext: () => {
+      refresh();
+      const result = validatePublicationContext(
+        Object.fromEntries(new FormData(form)) as Values,
+      );
+      error.hidden = result.valid;
+      error.textContent = t(result.message);
+      context
+        .querySelectorAll('[aria-invalid="true"]')
+        .forEach((element) => element.removeAttribute("aria-invalid"));
+      if (!result.valid) {
+        const target =
+          result.field === "propertyType"
+            ? picker.value === "__custom__"
+              ? custom
+              : picker
+            : context.querySelector<HTMLElement>(
+                `[data-context-${result.field}]`,
+              )!;
+        target.setAttribute("aria-invalid", "true");
+        target.setAttribute("aria-errormessage", "publication-context-error");
+        error.id = "publication-context-error";
+        target.focus();
+      }
+      return result.valid;
+    },
+  };
 }

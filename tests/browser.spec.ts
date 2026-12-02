@@ -145,16 +145,40 @@ async function connectDashboard(page: Page) {
   ).toBeVisible();
 }
 
+async function openFieldGroup(page: Page, name: string) {
+  const control = page.locator(`#listing-form [name="${name}"]`);
+  const master = control.locator(
+    "xpath=ancestor::details[contains(@class, 'publication-optional-sections')]",
+  );
+  if (
+    (await master.count()) &&
+    !(await master.evaluate((element: HTMLDetailsElement) => element.open))
+  )
+    await master.locator(":scope > summary").click();
+  if (
+    await control.evaluate((element) => {
+      const details = element.closest("details");
+      return details && !details.open;
+    })
+  )
+    await control
+      .locator("xpath=ancestor::details[1]")
+      .locator(":scope > summary")
+      .click();
+}
+
 async function fillPublicationContext(page: Page) {
   const form = page.locator("#listing-form");
-  await form.locator('[name="category"]').selectOption("residential");
-  await form.locator('[name="transaction"]').selectOption("sale");
-  await form.locator('[name="country"]').fill("NL");
-  await form.locator('[name="jurisdiction"]').selectOption("NL");
+  await form.locator('[data-context-transaction="sale"]').click();
+  await form.locator('[data-context-category="residential"]').click();
+  await form.locator("[data-subtype-picker]").selectOption("house");
+  await page.locator("#publication-context-next").click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await form.locator('[name="country"]').selectOption("NL");
   await form.locator('[name="has_building"]').selectOption("true");
-  await form.locator('[name="propertyType"]').fill("house");
+  await openFieldGroup(page, "area");
   await form.locator('[name="area"]').fill("120");
-  await form.locator('[name="publicationLanguage"]').fill("en");
+  await form.locator("[data-publication-language]").selectOption("en");
   await form.locator('[name="price_mode"]').selectOption("on-request");
 }
 
@@ -242,17 +266,17 @@ test("signed listing is acknowledged and a second edit preserves its address", a
   await connectDashboard(page);
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
-  await form.getByLabel("Title", { exact: true }).fill("Canal house");
   await fillPublicationContext(page);
+  await form.getByLabel("Title", { exact: true }).fill("Canal house");
   await form
-    .getByLabel("Location", { exact: true })
+    .locator('[name="location"]')
     .fill("Utrecht, Netherlands");
   await form
     .getByLabel("Description / public contact details")
     .fill("A sunny home. Contact the publisher.");
-  await expect(form.getByLabel("Currency code")).toHaveValue("EUR");
+  await expect(form.locator('[name="currency"]')).toHaveValue("EUR");
   await page.locator("#composer-next").click();
-  await form.getByRole("button", { name: "Sign and publish" }).click();
+  await page.locator("#publish-listing").click();
   await expect(page.locator("#app-message")).toContainText(
     "1/1 relays acknowledged.",
   );
@@ -283,16 +307,24 @@ test("signed listing is acknowledged and a second edit preserves its address", a
   await expect(page.locator(".client-status")).toHaveText("1 listing loaded");
   await expect(page).toHaveURL(/#editor$/);
   await page.getByRole("link", { name: "My Listings", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await page
+    .getByRole("button", { name: "Change property type", exact: true })
+    .click();
+  await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+  await expect(form.locator("[data-subtype-picker]")).toHaveValue("house");
+  await page.locator("#publication-context-next").click();
   await expect(
-    page.getByRole("heading", { name: "Edit property" }),
+    page.getByRole("heading", { name: "Tell us about the property" }),
   ).toBeVisible();
   await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
     "Canal house",
   );
   await form.getByLabel("Title", { exact: true }).fill("Updated canal house");
   await page.locator("#composer-next").click();
-  await form.getByRole("button", { name: "Sign and publish" }).click();
+  await page.locator("#publish-listing").click();
   await expect.poll(() => published.size).toBe(2);
   await expect(page.locator("#app-message")).toContainText(
     "1/1 relays acknowledged.",
@@ -313,9 +345,9 @@ test("local draft survives a reload and restores without publishing", async ({
   await connectDashboard(page);
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
-  await form.getByLabel("Title", { exact: true }).fill("Device-only draft");
   await fillPublicationContext(page);
-  await form.getByLabel("Location", { exact: true }).fill("Rotterdam");
+  await form.getByLabel("Title", { exact: true }).fill("Device-only draft");
+  await form.locator('[name="location"]').fill("Rotterdam");
   await form
     .getByLabel("Description / public contact details")
     .fill("Draft description");
@@ -330,16 +362,17 @@ test("local draft survives a reload and restores without publishing", async ({
   await expect(page.locator("#app-message")).toHaveText(
     "Local draft restored. Review before publishing.",
   );
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
   await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
     "Device-only draft",
   );
-  await expect(form.getByLabel("Location", { exact: true })).toHaveValue(
+  await expect(form.locator('[name="location"]')).toHaveValue(
     "Rotterdam",
   );
   await expect(
     form.getByLabel("Description / public contact details"),
   ).toHaveValue("Draft description");
-  await expect(form.getByLabel("Currency code")).toHaveValue("EUR");
+  await expect(form.locator('[name="currency"]')).toHaveValue("EUR");
   for (const [field, value] of Object.entries({
     category: "residential",
     transaction: "sale",
@@ -362,15 +395,15 @@ test("a lost acknowledgement keeps the listing address stable on resubmission", 
   await connectDashboard(page);
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
-  await form.getByLabel("Title", { exact: true }).fill("Retry house");
   await fillPublicationContext(page);
-  await form.getByLabel("Location", { exact: true }).fill("Utrecht");
+  await form.getByLabel("Title", { exact: true }).fill("Retry house");
+  await form.locator('[name="location"]').fill("Utrecht");
   await form
     .getByLabel("Description / public contact details")
     .fill("A public listing.");
   controls.rejectAcknowledgements = true;
   await page.locator("#composer-next").click();
-  await form.getByRole("button", { name: "Sign and publish" }).click();
+  await page.locator("#publish-listing").click();
   await expect(page.locator("#app-message")).toContainText(
     "No relay acknowledged",
   );
@@ -511,6 +544,7 @@ test("Blossom upload signs the re-encoded image hash and adds its public URL", a
   });
   await connectDashboard(page);
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
+  await fillPublicationContext(page);
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 20;
@@ -525,7 +559,6 @@ test("Blossom upload signs the re-encoded image hash and adds its public URL", a
   });
   expect(uploaded).toBe(false);
   await page.locator('#listing-form [name="title"]').fill("Photo listing");
-  await fillPublicationContext(page);
   await page.locator('#listing-form [name="location"]').fill("Utrecht");
   await page
     .locator('#listing-form [name="description"]')
@@ -591,7 +624,7 @@ test("search discovers signed fixtures, filters locally, and escapes listing tit
     await page.evaluate(() => Reflect.get(window, "__listingXss")),
   ).toBeUndefined();
   const requestCount = requests.length;
-  await page.getByLabel("City, region or keywords").fill("Amsterdam");
+  await page.getByRole("searchbox", { name: "Place or region", exact: true }).fill("Amsterdam");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.locator(".property-card")).toHaveCount(1);
   await expect(page.locator("#result-count")).toHaveText(
@@ -679,11 +712,12 @@ test("npub login discovers an untagged own-relay listing but cannot sign edits",
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const form = page.locator("#listing-form");
   await expect(form).toBeVisible();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
   await expect(form.getByLabel("Title", { exact: true })).toHaveValue(
     "Owner relay house",
   );
   await expect(page.locator("#generate-listing-key")).toBeDisabled();
-  await expect(form.getByLabel("Location", { exact: true })).toHaveValue(
+  await expect(form.locator('[name="location"]')).toHaveValue(
     "Delft",
   );
   await expect(
@@ -703,7 +737,7 @@ test("npub login discovers an untagged own-relay listing but cannot sign edits",
     "Unsigned owner edit",
   );
   await page.locator("#composer-next").click();
-  await form.getByRole("button", { name: "Sign and publish" }).click();
+  await page.locator("#publish-listing").click();
   await expect(page.locator("#app-message")).toContainText("Install a NIP-07");
   expect(network.published.size).toBe(0);
 });
@@ -738,7 +772,7 @@ test("extension signs an own-relay edit with its original address", async ({
     .getByLabel("Title", { exact: true })
     .fill("Updated owner relay house");
   await page.locator("#composer-next").click();
-  await form.getByRole("button", { name: "Sign and publish" }).click();
+  await page.locator("#publish-listing").click();
   await expect(page.locator("#app-message")).toContainText(
     "1/1 relays acknowledged",
   );
@@ -773,9 +807,12 @@ test("extension signs an own-relay edit with its original address", async ({
       original.tags.find(([name]) => name === tag),
     );
   expect(photoUpdate.tags).toContainEqual(["t", "waterfront"]);
-  expect(
-    network.relayRequests.some(({ relay }) => relay === "wss://owner.example"),
-  ).toBe(false);
+  const ownerMetadata = network.relayRequests.filter(({ relay }) => relay === "wss://owner.example");
+  expect(ownerMetadata.length).toBeGreaterThan(0);
+  for (const { filter } of ownerMetadata) expect(filter.kinds).toEqual([0]);
+  for (const { relay, filter } of network.relayRequests)
+    if (filter.kinds?.some((kind) => kind === 30402 || kind === 5))
+      expect(relay).toBe("wss://relay.vastgoed.net");
   expect(
     network.relayRequests.some(
       ({ relay }) =>
@@ -802,7 +839,7 @@ test("direct profile hash, browser back, and disconnect reset the workspace", as
   await expect(page.locator("#profile-form")).toBeVisible();
   await expect(page.locator("#listing-form")).toBeHidden();
   await page
-    .getByRole("button", { name: "Switch account / Disconnect" })
+    .getByRole("button", { name: "Log out", exact: true })
     .click();
   await expect(page.locator(".client-account-name")).toHaveText(
     "Not connected",
@@ -1020,8 +1057,9 @@ test("old unscoped cache and custom discovery settings cannot expose external li
     { external, key: network.pubkey },
   );
   await page.goto("/search/");
-  await expect(page.locator("#relay-reports")).toContainText(
-    "relay.vastgoed.net: 0 events returned",
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
   );
   await expect(page.locator(".property-card")).toHaveCount(0);
   await expect(page.locator("#discovery-settings")).toHaveCount(0);

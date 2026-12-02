@@ -1,6 +1,38 @@
 import type nl from "./nl";
 
 const de = {
+  "(estimate; original asking price: {price})": "(Schätzung; ursprünglicher Angebotspreis: {price})",
+  "City or region": "Stadt oder Region",
+  Required: "Erforderlich",
+  "Does the property include a building?": "Gehört ein Gebäude zur Immobilie?",
+  "What is included?": "Was wird angeboten?",
+  "Latest listings": "Neueste Inserate",
+  "Loading your Nostr profile…": "Ihr Nostr-Profil wird geladen…",
+  "Your Nostr profile is loaded.": "Ihr Nostr-Profil wurde geladen.",
+  "The latest profile contains invalid metadata. Editing is disabled to avoid replacing it.":
+    "Das neueste Profil enthält ungültige Metadaten. Die Bearbeitung ist deaktiviert, um ein Überschreiben zu vermeiden.",
+  "Some profile relays could not be reached. Loaded metadata may be incomplete.":
+    "Einige Profil-Relays konnten nicht erreicht werden. Die geladenen Metadaten sind möglicherweise unvollständig.",
+  "No profile was found on the queried relays. You can create one, but an existing profile may be stored elsewhere.":
+    "Auf den abgefragten Relays wurde kein Profil gefunden. Sie können eines erstellen, ein bestehendes Profil kann jedoch anderswo gespeichert sein.",
+  "Log out": "Abmelden",
+  "listing loaded": "Inserat geladen",
+  "listings loaded": "Inserate geladen",
+  "Property essentials": "Wichtige Immobiliendaten",
+  "Useful details for this property type. Add what you know.":
+    "Nützliche Angaben für diesen Immobilientyp. Tragen Sie ein, was Sie wissen.",
+  "Add optional property details": "Optionale Immobiliendaten hinzufügen",
+  "Choose only the sections you need. Unanswered details are not published.":
+    "Wählen Sie nur die benötigten Bereiche. Nicht ausgefüllte Angaben werden nicht veröffentlicht.",
+  Yes: "Ja",
+  No: "Nein",
+  Netherlands: "Niederlande",
+  Belgium: "Belgien",
+  Flanders: "Flandern",
+  Brussels: "Brüssel",
+  Wallonia: "Wallonien",
+  Publishers: "Anbieter",
+  Network: "Netzwerk",
   "A place for": "Ein Ort für",
   "what comes next.": "das, was als Nächstes kommt.",
   "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
@@ -677,14 +709,14 @@ const de = {
   "Generated key has been destroyed.": "Der erzeugte Schlüssel wurde gelöscht.",
   "An open property network": "Ein offenes Immobiliennetzwerk",
   "How Vastgoed works": "So funktioniert Vastgoed",
-  "Find a place in Europe. Share your property for free. Keep control of your publishing identity.":
-    "Finden Sie einen Ort in Europa. Teilen Sie Ihre Immobilie kostenlos. Behalten Sie die Kontrolle über Ihre Veröffentlichungsidentität.",
+  "Find your next place. Share your property for free. Keep control of your publishing identity.":
+    "Finden Sie Ihre nächste Immobilie. Teilen Sie Ihre Immobilie kostenlos. Behalten Sie die Kontrolle über Ihre Veröffentlichungsidentität.",
   "Getting started": "Erste Schritte",
   "01 / Explore": "01 / Entdecken",
   "02 / Create": "02 / Erstellen",
   "03 / Publish": "03 / Veröffentlichen",
-  "Browse properties across Europe, refine your search and explore the map. You do not need an account to browse. Contact publishers using the details they choose to share.":
-    "Entdecken Sie Immobilien in ganz Europa, verfeinern Sie Ihre Suche und erkunden Sie die Karte. Zum Stöbern benötigen Sie kein Konto. Kontaktieren Sie Anbieter über die von ihnen geteilten Angaben.",
+  "Browse properties, refine your search and explore the map. You do not need an account to browse. Contact publishers using the details they choose to share.":
+    "Entdecken Sie Immobilien, verfeinern Sie Ihre Suche und erkunden Sie die Karte. Zum Stöbern benötigen Sie kein Konto. Kontaktieren Sie Anbieter über die von ihnen geteilten Angaben.",
   "Start with your property": "Beginnen Sie mit Ihrer Immobilie",
   "Open the composer and add your property details without an email signup. Stage photographs locally while you prepare your listing. Local previews are not published or backed up to the network.":
     "Öffnen Sie den Editor und ergänzen Sie die Immobiliendaten ohne E-Mail-Anmeldung. Wählen Sie Fotos lokal aus, während Sie Ihr Inserat vorbereiten. Lokale Vorschauen werden weder veröffentlicht noch im Netzwerk gesichert.",
@@ -989,6 +1021,226 @@ const de = {
   "Price presentation": "Preisdarstellung",
   "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.":
     "Veröffentlichungsprofil 0.2.0-draft (Katalog 2026-12-01). Prüfungen regionaler rechtlicher Hinweise erfordern eine manuelle Überprüfung; die Rechtskonformität wird nicht bestätigt. Projekte und Portfolios können ohne einen Editor für abgegrenzte Komponenten nicht erstellt werden. Beim Wechsel von Kategorie oder Transaktion bleiben ausgeblendete Werte lokal erhalten; prüfen Sie Bedingungen und Wiederholungsintervalle vor der Veröffentlichung. Öffentliche Dokumente können personenbezogene Daten offenlegen.",
+  "Step 1 of 4: Choose sale or rent, a category, and a property type.":
+    "Schritt 1 von 4: Wählen Sie Verkauf oder Vermietung, eine Kategorie und einen Immobilientyp.",
+  "Step 2 of 4: Add the details relevant to your property.":
+    "Schritt 2 von 4: Ergänzen Sie die für Ihre Immobilie relevanten Angaben.",
+  "Step 3 of 4: Choose your signer and publish the listing.":
+    "Schritt 3 von 4: Wählen Sie Ihren Signierer und veröffentlichen Sie das Inserat.",
+  "Step 4 of 4: Your listing is public. Photographs are optional.":
+    "Schritt 4 von 4: Ihr Inserat ist öffentlich. Fotos sind optional.",
+  "Continue to property details": "Weiter zu den Immobilienangaben",
+  "Back to property type": "Zurück zum Immobilientyp",
+  "Change property type": "Immobilientyp ändern",
+  "Tell us about the property": "Erzählen Sie uns von Ihrer Immobilie",
+  "Only the details that fit your property are shown. Optional information can be added below.":
+    "Es werden nur Angaben angezeigt, die zu Ihrer Immobilie passen. Optionale Informationen können Sie unten ergänzen.",
+  "Choose your property type. We will take it from there.":
+    "Wählen Sie Ihren Immobilientyp. Wir führen Sie durch die nächsten Schritte.",
+  "Make room for your next chapter.":
+    "Schaffen Sie Raum für Ihr nächstes Kapitel.",
+  "What are you listing?": "Was möchten Sie inserieren?",
+  "Start with the essentials. We will show the details that fit your property.":
+    "Beginnen Sie mit dem Wesentlichen. Wir zeigen die Angaben, die zu Ihrer Immobilie passen.",
+  "Plots, farmland and parking": "Grundstücke, Agrarflächen und Parkplätze",
+  "Homes and places to live": "Häuser und andere Wohnräume",
+  "Offices, shops and hospitality": "Büros, Geschäfte und Gastgewerbe",
+  "Warehouses, workshops and logistics":
+    "Lagerhallen, Werkstätten und Logistik",
+  "Find a buyer": "Finden Sie einen Käufer",
+  "Find a tenant": "Finden Sie einen Mieter",
+  "Property category": "Immobilienkategorie",
+  "Choose the closest type, or describe your own.":
+    "Wählen Sie den passendsten Typ oder beschreiben Sie einen eigenen.",
+  "Custom property type": "Eigener Immobilientyp",
+  "Describe the property type": "Beschreiben Sie den Immobilientyp",
+  "Choose a category first": "Wählen Sie zuerst eine Kategorie",
+  "Choose a property type": "Wählen Sie einen Immobilientyp",
+  "Custom property type...": "Eigener Immobilientyp...",
+  "Choose whether this property is for sale or for rent.":
+    "Wählen Sie, ob diese Immobilie zum Verkauf oder zur Vermietung steht.",
+  "Choose a property category.": "Wählen Sie eine Immobilienkategorie.",
+  "Review the property type: choose a type for the new category. Your previous value is preserved.":
+    "Prüfen Sie den Immobilientyp: Wählen Sie einen Typ für die neue Kategorie. Ihr bisheriger Wert bleibt erhalten.",
+  "Choose a property type, or enter a custom type.":
+    "Wählen Sie einen Immobilientyp oder geben Sie einen eigenen Typ ein.",
+  "{type} is not a type in this category. Choose a new type to continue; the previous value is preserved until you do.":
+    "{type} gehört nicht zu dieser Kategorie. Wählen Sie einen neuen Typ, um fortzufahren; der bisherige Wert bleibt bis dahin erhalten.",
+  "Add relevant {group} details when available. Unanswered details are not published.":
+    "Ergänzen Sie nach Möglichkeit relevante Angaben zum Thema {group}. Unbeantwortete Angaben werden nicht veröffentlicht.",
+  "Availability and reference": "Verfügbarkeit und Referenz",
+  "Address and map location": "Adresse und Kartenstandort",
+  "Additional pricing details": "Zusätzliche Preisangaben",
+  "Rental terms": "Mietbedingungen",
+  "Sizes and areas": "Maße und Flächen",
+  "Rooms and living spaces": "Zimmer und Wohnräume",
+  "Building and construction": "Gebäude und Bauweise",
+  "Features and amenities": "Merkmale und Ausstattung",
+  "Energy and sustainability": "Energie und Nachhaltigkeit",
+  "Business facilities": "Gewerbliche Einrichtungen",
+  "Industrial facilities": "Industrielle Einrichtungen",
+  "Local disclosures": "Örtliche Pflichtangaben",
+  "Planning and permitted use": "Planungsrecht und zulässige Nutzung",
+  "Building land": "Bauland",
+  "Agricultural land": "Landwirtschaftliche Fläche",
+  "Industrial land": "Industriegrundstück",
+  Woodland: "Waldgrundstück",
+  Recreational: "Freizeitgrundstück",
+  Allotment: "Kleingarten",
+  "Equestrian land": "Pferdeweide",
+  "Enclosed garage": "Geschlossene Garage",
+  "Indoor parking space": "Innenstellplatz",
+  "Outdoor parking space": "Außenstellplatz",
+  "Parking building": "Parkhaus",
+  Penthouse: "Penthouse",
+  Duplex: "Maisonette",
+  Bungalow: "Bungalow",
+  Farmhouse: "Bauernhaus",
+  Castle: "Schloss",
+  Chalet: "Chalet",
+  "Static caravan": "Mobilheim",
+  "Student room": "Studentenzimmer",
+  "Service flat": "Servicewohnung",
+  "Holiday home": "Ferienhaus",
+  Houseboat: "Hausboot",
+  "Apartment block": "Mehrfamilienhaus",
+  Office: "Büro",
+  Retail: "Ladenfläche",
+  Hospitality: "Gastgewerbeimmobilie",
+  "Professional practice": "Praxisräume",
+  Hotel: "Hotel",
+  Leisure: "Freizeiteinrichtung",
+  "Care facility": "Pflegeeinrichtung",
+  Education: "Bildungseinrichtung",
+  Restaurant: "Restaurant",
+  Cafe: "Café",
+  Showroom: "Ausstellungsraum",
+  Warehouse: "Lagerhalle",
+  Production: "Produktionsstätte",
+  Logistics: "Logistikimmobilie",
+  Workshop: "Werkstatt",
+  "Business unit": "Gewerbeeinheit",
+  "Outdoor storage": "Außenlager",
+  "Refrigerated storage": "Kühllager",
+  "Data centre": "Rechenzentrum",
+  "Price display": "Preisanzeige",
+  "Show price": "Preis anzeigen",
+  "Price on request": "Preis auf Anfrage",
+  "Choose how to show the price": "Preisanzeige auswählen",
+  "Use a one-time price": "Einmaligen Preis verwenden",
+  "Review the rental period before selling.":
+    "Mietzeitraum vor dem Verkauf prüfen.",
+  "Choosing price on request clears the amount, rental period and area rates. Switching back restores them during this session.":
+    "Preis auf Anfrage entfernt Betrag, Mietzeitraum und Flächenpreise. Beim Zurückwechseln werden sie in dieser Sitzung wiederhergestellt.",
+  "Clear amounts and use price on request":
+    "Beträge entfernen und Preis auf Anfrage verwenden",
+  "Review the retained amounts before using price on request.":
+    "Gespeicherte Beträge vor der Verwendung von Preis auf Anfrage prüfen.",
+  "Project and portfolio editing requires a dedicated editor. Existing imported values are preserved.":
+    "Projekte und Portfolios benötigen einen eigenen Editor. Importierte Werte bleiben erhalten.",
+  "Choose a valid ISO currency or Bitcoin (BTC).":
+    "Gültige ISO-Währung oder Bitcoin (BTC) auswählen.",
+  "Choose currency": "Währung auswählen",
+  Price: "Preis",
+  From: "Ab",
+  "Offers from": "Gebote ab",
+  Auction: "Auktion",
+  "Choose or enter {field}.": "{field} auswählen oder eingeben.",
+  "Review {field}: enter a valid value.":
+    "{field} prüfen: gültigen Wert eingeben.",
+  "Enter a price, including zero, or choose Price on request.":
+    "Preis eingeben, auch null, oder Preis auf Anfrage wählen.",
+  "Choose a valid currency for the price.":
+    "Gültige Währung für den Preis auswählen.",
+  "Choose a rental period.": "Mietzeitraum auswählen.",
+  "Review the rental period and use a one-time price for a sale.":
+    "Mietzeitraum prüfen und für den Verkauf einen einmaligen Preis verwenden.",
+  "Review and clear the retained amounts to use Price on request.":
+    "Gespeicherte Beträge für Preis auf Anfrage prüfen und entfernen.",
+  "Review the area rates and total price; they must agree exactly after currency rounding.":
+    "Flächenpreise und Gesamtpreis prüfen: Nach Währungsrundung müssen sie genau übereinstimmen.",
+  "This listing needs review before publishing. Check the original data and resolve conflicting or unsupported information.":
+    "Dieses Inserat muss vor der Veröffentlichung geprüft werden. Prüfen Sie die Originaldaten und klären Sie widersprüchliche oder nicht unterstützte Angaben.",
+  "Review the listing": "Inserat prüfen",
+  Summary: "Zusammenfassung",
+  Description: "Beschreibung",
+  Status: "Status",
+  "Listing language": "Sprache des Inserats",
+  Images: "Bilder",
+  "Charges frequency": "Abrechnungsintervall der Kosten",
+  "Public location": "Öffentlicher Standort",
+  "Everything entered here is public, including the exact address and confirmed map coordinates. Only enter information you are entitled to publish.":
+    "Alle hier eingegebenen Angaben sind öffentlich, einschließlich der genauen Adresse und der bestätigten Kartenkoordinaten. Geben Sie nur Informationen ein, die Sie veröffentlichen dürfen.",
+  Country: "Land",
+  Region: "Region",
+  "Public address or location": "Öffentliche Adresse oder Standort",
+  Street: "Straße",
+  "House number": "Hausnummer",
+  "Apartment or unit": "Wohnung oder Einheit",
+  "Postal code": "Postleitzahl",
+  "Town or city": "Ort oder Stadt",
+  "Latitude (public)": "Breitengrad (öffentlich)",
+  "Longitude (public)": "Längengrad (öffentlich)",
+  "Map accuracy": "Kartengenauigkeit",
+  "Complete address in public location":
+    "Vollständige Adresse im öffentlichen Standort",
+  "Choose a country": "Land auswählen",
+  "Choose a region": "Region auswählen",
+  Available: "Verfügbar",
+  "Under offer": "Angebot liegt vor",
+  Reserved: "Reserviert",
+  Let: "Vermietet",
+  "Choose availability": "Verfügbarkeit auswählen",
+  "Review conflicting availability values before changing them.":
+    "Prüfen Sie widersprüchliche Verfügbarkeitsangaben, bevor Sie diese ändern.",
+  "Publication language": "Veröffentlichungssprache",
+  "Choose a language": "Sprache auswählen",
+  "Other language or regional variant":
+    "Andere Sprache oder regionale Variante",
+  "Custom publication language": "Eigene Veröffentlichungssprache",
+  "The language used in your listing, not the language of this page.":
+    "Die Sprache Ihres Inserats, nicht die Sprache dieser Seite.",
+  "Enter your language or regional variant, for example es-AR.":
+    "Geben Sie Ihre Sprache oder regionale Variante ein, zum Beispiel es-AR.",
+  "Review public listing": "Öffentliches Inserat prüfen",
+  "Review public update": "Öffentliche Aktualisierung prüfen",
+  "Edit details": "Angaben bearbeiten",
+  "Retry the exact signed version. This summary shows the pending signed listing, not unsaved form changes.":
+    "Senden Sie genau dieselbe signierte Version erneut. Diese Zusammenfassung zeigt das ausstehende signierte Inserat, nicht ungespeicherte Formularänderungen.",
+  "Not selected yet": "Noch nicht ausgewählt",
+  "Images included in this version": "In dieser Version enthaltene Bilder",
+  "Selected local photos (not yet included)":
+    "Ausgewählte lokale Fotos (noch nicht enthalten)",
+  "Your address and confirmed map location will be public.":
+    "Ihre Adresse und Ihr bestätigter Kartenstandort werden öffentlich sein.",
+  "Publishing makes the listing public immediately. Selected photos are added after publication is acknowledged.":
+    "Durch die Veröffentlichung wird das Inserat sofort öffentlich. Ausgewählte Fotos werden nach Bestätigung der Veröffentlichung hinzugefügt.",
+  "Public description and additional facts":
+    "Öffentliche Beschreibung und zusätzliche Angaben",
+  "Additional public facts": "Zusätzliche öffentliche Angaben",
+  "Listing photos": "Inseratsfotos",
+  "Removing a photo only removes it from this listing. The hosted file is not deleted.":
+    "Ein Foto wird nur aus diesem Inserat entfernt. Die gehostete Datei wird nicht gelöscht.",
+  "Photo {number}": "Foto {number}",
+  Remove: "Entfernen",
+  "Remove photo {number}": "Foto {number} entfernen",
+  "Remove photo {name}": "Foto {name} entfernen",
+  "Publish listing publicly": "Inserat öffentlich veröffentlichen",
+  "Prepare photos (optional)": "Fotos vorbereiten (optional)",
+  "You publish the listing first. Selected files stay local until the listing is acknowledged and you choose to upload them.":
+    "Sie veröffentlichen zuerst das Inserat. Ausgewählte Dateien bleiben lokal, bis das Inserat bestätigt wurde und Sie sich für das Hochladen entscheiden.",
+  "Discard unsaved listing changes? Your saved local draft and published listings will not be deleted.":
+    "Ungespeicherte Änderungen am Inserat verwerfen? Ihr gespeicherter lokaler Entwurf und veröffentlichte Inserate werden nicht gelöscht.",
+  "Unsaved changes. Save a local draft before leaving.":
+    "Ungespeicherte Änderungen. Speichern Sie vor dem Verlassen einen lokalen Entwurf.",
+  "Saved locally at {time}. One draft per identity in this browser.":
+    "Lokal gespeichert um {time}. Ein Entwurf pro Identität in diesem Browser.",
+  "No local draft saved yet. Drafts are stored only in this browser.":
+    "Noch kein lokaler Entwurf gespeichert. Entwürfe werden nur in diesem Browser gespeichert.",
+  "Place or region": "Ort oder Region",
+  Keywords: "Suchbegriffe",
+  "Search listing text": "Inseratstext durchsuchen",
+  "All countries": "Alle Länder",
 } satisfies Record<keyof typeof nl, string>;
 
 export default de;

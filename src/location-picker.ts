@@ -8,7 +8,8 @@ let dispose: (() => void) | undefined;
 export function mountLocationPicker(form: HTMLFormElement) {
   dispose?.();
   const location = form.elements.namedItem("location") as HTMLInputElement;
-  const country = form.elements.namedItem("country") as HTMLInputElement;
+  const country = form.elements.namedItem("country") as
+    HTMLInputElement | HTMLSelectElement;
   const latitude = form.elements.namedItem("latitude") as HTMLInputElement;
   const longitude = form.elements.namedItem("longitude") as HTMLInputElement;
   const panel = document.createElement("section");
@@ -16,7 +17,10 @@ export function mountLocationPicker(form: HTMLFormElement) {
   panel.setAttribute("aria-label", "Property map location");
   panel.innerHTML =
     '<h3>Locate your property</h3><p class="muted">Find the property address on the map, then confirm or adjust the pin. Lookup sends the location above to OpenStreetMap. Confirmed coordinates are public. You can also enter coordinates manually.</p><button type="button" class="button-secondary" id="find-property-location">Find on map</button><p class="location-status" role="status" aria-live="polite"></p><div class="location-matches"></div><div class="location-review" hidden><p class="location-candidate" data-user-content></p><div class="location-map" aria-label="Adjust property location on map"></div><p class="muted">Drag the pin or click the map to adjust. Only confirm a location you want to make public.</p><button type="button" class="button-secondary" id="confirm-property-location">Confirm property location</button></div><p class="muted">Address search: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a> &middot; <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener noreferrer">Nominatim usage policy</a></p>';
-  form.querySelector('[name="description"]')!.closest("label")!.before(panel);
+  const host = form.querySelector("[data-publication-location-map]");
+  if (host) host.append(panel);
+  else
+    form.querySelector('[name="description"]')!.closest("label")!.before(panel);
   const button = panel.querySelector<HTMLButtonElement>(
     "#find-property-location",
   )!;
@@ -61,6 +65,11 @@ export function mountLocationPicker(form: HTMLFormElement) {
   };
   location.addEventListener("input", clearCoordinates);
   country.addEventListener("input", clearCoordinates);
+  country.addEventListener("change", (event) => {
+    if (event instanceof CustomEvent && event.detail?.confirmedLocation) return;
+    reset();
+    clearCoordinates();
+  });
   for (const input of [latitude, longitude])
     input.addEventListener("input", reset);
   button.addEventListener("click", async () => {
@@ -115,6 +124,8 @@ export function mountLocationPicker(form: HTMLFormElement) {
                 candidate.latitude = Math.max(-90, Math.min(90, point.lat));
                 candidate.longitude =
                   ((((point.lng + 180) % 360) + 360) % 360) - 180;
+                // A moved pin has no reverse-geocoded country or region.
+                candidate.country = "";
                 marker!.setLngLat([candidate.longitude, candidate.latitude]);
                 showCoordinates();
               };
@@ -151,7 +162,28 @@ export function mountLocationPicker(form: HTMLFormElement) {
       if (!candidate) return;
       latitude.value = candidate.latitude.toFixed(6);
       longitude.value = candidate.longitude.toFixed(6);
-      if (candidate.country) country.value = candidate.country;
+      const precision = form.elements.namedItem("location_precision") as
+        HTMLInputElement | HTMLSelectElement | null;
+      if (precision) precision.value = "exact";
+      if (candidate.country) {
+        if (
+          country instanceof HTMLSelectElement &&
+          ![...country.options].some(
+            (option) => option.value === candidate!.country,
+          )
+        ) {
+          const option = new Option(candidate.country, candidate.country);
+          option.dataset.userContent = "";
+          country.add(option);
+        }
+        country.value = candidate.country;
+        country.dispatchEvent(
+          new CustomEvent("change", {
+            bubbles: true,
+            detail: { confirmedLocation: true },
+          }),
+        );
+      }
       location.setCustomValidity("");
       status.textContent = t(
         "Property location confirmed: {latitude}, {longitude}. These coordinates will be public.",
@@ -162,4 +194,5 @@ export function mountLocationPicker(form: HTMLFormElement) {
       candidate = undefined;
       latitude.dispatchEvent(new Event("change", { bubbles: true }));
     });
+  return { panel };
 }

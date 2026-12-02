@@ -160,11 +160,18 @@ async function network(
 
 async function selectLanguage(page: Page, language: Language) {
   await revealLanguage(page);
-  await page.locator(`[data-language-button="${language}"]:visible`).click();
+  const select = page.locator(".site-footer select[data-language-select]");
+  if (await select.isVisible()) {
+    await select.selectOption(language);
+    await expect(select).toHaveValue(language);
+  } else {
+    await page.locator(`[data-language-button="${language}"]:visible`).click();
+    await expect(
+      page.locator(`[data-language-button="${language}"]`).first(),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
   await expect(page.locator("html")).toHaveAttribute("lang", language);
-  await expect(
-    page.locator(`[data-language-button="${language}"]`).first(),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await closePublicMenu(page);
 }
 
@@ -180,6 +187,12 @@ async function closePublicMenu(page: Page) {
 }
 
 async function revealLanguage(page: Page) {
+  const select = page.locator(".site-footer select[data-language-select]");
+  await page
+    .locator("[data-language-select], [data-language-button]")
+    .first()
+    .waitFor({ state: "attached" });
+  if (await select.isVisible()) return;
   await page
     .locator("[data-language-button]")
     .first()
@@ -207,6 +220,29 @@ async function controls(page: Page, dashboard = false) {
   const root = page.locator(
     dashboard ? ".client-sidebar" : ".site-footer [data-language-slot]",
   );
+  if (!dashboard) {
+    const select = root.getByRole("combobox");
+    const active = (await page
+      .locator("html")
+      .getAttribute("lang")) as Language;
+    await expect(select).toBeVisible();
+    await expect(select).toHaveAccessibleName(text(active, "Language"));
+    await expect(select).toHaveValue(active);
+    await expect(select.locator("option")).toHaveCount(4);
+    await expect(select.locator("option")).toHaveText(
+      Object.values(languageNames),
+    );
+    expect(
+      await select
+        .locator("option")
+        .evaluateAll((options) =>
+          options.map((option) => (option as HTMLOptionElement).value),
+        ),
+    ).toEqual(["en", "nl", "fr", "de"]);
+    await expect(root.locator("[data-language-button], svg")).toHaveCount(0);
+    await closePublicMenu(page);
+    return;
+  }
   await expect(root.locator("[data-language-button]:visible")).toHaveCount(4);
   await expect(
     root.locator('[data-language-button][aria-pressed="true"]'),
@@ -324,7 +360,7 @@ async function publicNavigation(page: Page, language: Language) {
 
 for (const width of [390, 1280]) {
   for (const language of ["nl", "fr", "de"] as const) {
-    test(`${width}px ${language} flags persist through How it works, Search and Place listing navigation`, async ({
+    test(`${width}px ${language} language preference persists through How it works, Search and Place listing navigation`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -372,6 +408,12 @@ for (const width of [390, 1280]) {
           url.hash === "#editor",
       );
       await expect(page.locator("#listing-form")).toBeVisible();
+      await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+      await expect(page.locator('#listing-form [name="title"]')).toBeHidden();
+      await expect(page.locator("#publication-context-next")).toBeVisible();
+      await expect(
+        page.locator('#listing-form [name="publicationLanguage"]'),
+      ).toHaveValue(language);
       await expect(page.locator("#npub-login")).toBeHidden();
       await controls(page, true);
       await noGhostBranding(page);
@@ -414,6 +456,8 @@ for (const width of [390, 1280]) {
           url.hash === "#editor",
       );
       await expect(page.locator("#listing-form")).toBeVisible();
+      await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+      await expect(page.locator("#composer-next")).toBeHidden();
       await expect(page.locator("#npub-login")).toBeHidden();
       await controls(page, true);
       await noGhostBranding(page);
@@ -422,7 +466,7 @@ for (const width of [390, 1280]) {
     });
   }
 
-  test(`${width}px flag buttons have native accessible names and support keyboard activation`, async ({
+  test(`${width}px native footer select supports keyboard language selection`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -431,19 +475,19 @@ for (const width of [390, 1280]) {
     await loaded(page);
     await controls(page);
     for (const [language, key] of [
-      ["nl", "Enter"],
-      ["fr", "Space"],
-      ["de", "Enter"],
-      ["en", "Space"],
+      ["nl", "n"],
+      ["fr", "f"],
+      ["de", "d"],
+      ["en", "e"],
     ] as const) {
       await revealLanguage(page);
-      const button = page.locator(
-        `.site-footer [data-language-slot] [data-language-button="${language}"]`,
-      );
-      await button.focus();
-      await expect(button).toBeFocused();
+      const select = page.locator(".site-footer select[data-language-select]");
+      await select.focus();
+      await expect(select).toBeFocused();
       await page.keyboard.press(key);
+      await page.keyboard.press("Enter");
       await expect(page.locator("html")).toHaveAttribute("lang", language);
+      await page.keyboard.press("Tab");
       await controls(page);
       await publicNavigation(page, language);
     }
@@ -487,7 +531,7 @@ for (const width of [390, 1280]) {
     await expect(currency).toBeVisible();
     await expect(currency).toHaveValue("");
     await expect(
-      footer.locator("[data-language-slot] [data-language-button]:visible"),
+      footer.locator("[data-language-slot] select option"),
     ).toHaveCount(4);
     await expect(
       page.locator(
@@ -508,6 +552,30 @@ for (const width of [390, 1280]) {
     await expect(price).toHaveText(
       `${estimate} (estimate; original asking price: €425,000.50)`,
     );
+    const smallNote = price.locator(".price-conversion-note");
+    await expect(smallNote).toBeVisible();
+    expect(
+      await smallNote.evaluate((node) =>
+        parseFloat(getComputedStyle(node).fontSize),
+      ),
+    ).toBeLessThanOrEqual(11);
+    expect(
+      await price
+        .locator(".price-value")
+        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeLessThanOrEqual(16);
+    const heroPrice = page.locator(".home-spotlight-price").first();
+    expect(
+      await heroPrice
+        .locator(".price-value")
+        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeLessThanOrEqual(12);
+    expect(
+      await heroPrice
+        .locator(".price-conversion-note")
+        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeLessThanOrEqual(10);
+    await noOverflow(page);
     await expect(
       footer.locator("[data-currency-slot]").getByRole("status"),
     ).toContainText("Coinbase");
@@ -519,6 +587,17 @@ for (const width of [390, 1280]) {
     await expect(page.locator(".listing-price > p")).toHaveText(
       `${estimate} (estimate; original asking price: €425,000.50)`,
     );
+    expect(
+      await page
+        .locator(".listing-price .price-value")
+        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeLessThanOrEqual(20);
+    expect(
+      await page
+        .locator(".listing-price .price-conversion-note")
+        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeLessThanOrEqual(11);
+    await noOverflow(page);
     await page.reload();
     await expect(currency).toHaveValue("BTC");
     await expect(page.locator(".listing-price > p")).toHaveText(
@@ -526,6 +605,9 @@ for (const width of [390, 1280]) {
     );
     await currency.selectOption("EUR");
     await expect(page.locator(".listing-price > p")).toHaveText("€425,000.50");
+    await expect(
+      page.locator(".listing-price .price-conversion-note"),
+    ).toHaveCount(0);
     await currency.selectOption("");
     expect(
       await page.evaluate(() => localStorage.getItem("vastgoed:currency")),
@@ -654,12 +736,10 @@ test.describe("browser language fallback", () => {
         .locator(".primary-nav")
         .getByRole("link", { name: "Zoeken", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        name: "Een plek voor wat hierna komt.",
-        exact: true,
-      }),
-    ).toBeVisible();
+    await expect(page.locator("#home-title")).toBeVisible();
+    await expect(page.locator("[data-home-listing-label]")).toHaveText(
+      /advertenties? geladen/,
+    );
     await controls(page);
     noDelivery(mock);
   });
@@ -705,6 +785,36 @@ test("query overrides storage and navigator; German persists through internal na
   noDelivery(mock);
 });
 
+test("country names and search labels localize dynamically without changing country codes", async ({
+  page,
+}) => {
+  await network(page);
+  await page.goto("/search/?lang=en&country=BG");
+  const country = page.locator('#search-form select[name="country"]');
+  for (const language of ["en", "nl", "fr", "de"] as const) {
+    await selectLanguage(page, language);
+    await expect(country).toHaveAccessibleName(text(language, "Country"));
+    await expect(country).toHaveValue("BG");
+    await expect(country.locator("option")).toHaveCount(250);
+    await expect(country.locator('option[value=""]')).toHaveText(
+      text(language, "All countries"),
+    );
+    for (const code of ["BG", "FR", "NL", "BE"])
+      await expect(country.locator(`option[value="${code}"]`)).toHaveText(
+        new Intl.DisplayNames([language], { type: "region" }).of(code)!,
+      );
+    await expect(
+      page.locator('#search-form [name="location"]'),
+    ).toHaveAccessibleName(text(language, "Place or region"));
+    await expect(
+      page.locator('#search-form [name="query"]'),
+    ).toHaveAccessibleName(text(language, "Keywords"));
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get("country") === "BG",
+    );
+  }
+});
+
 test("stored Dutch preference overrides a German navigator without a query", async ({
   page,
 }) => {
@@ -718,8 +828,8 @@ test("stored Dutch preference overrides a German navigator without a query", asy
   await expect(page.locator("html")).toHaveAttribute("lang", "nl");
   await revealLanguage(page);
   await expect(
-    page.locator('[data-language-button="nl"]:visible'),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.locator(".site-footer select[data-language-select]"),
+  ).toHaveValue("nl");
   noDelivery(mock);
 });
 
@@ -798,6 +908,8 @@ test("read-only npub editor preserves English input and a local draft across lan
     .locator("[data-edit]")
     .click();
   const form = page.locator("#listing-form");
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await expect(page.locator("#publication-context-next")).toBeHidden();
   const values = {
     title: "House",
     location: "English location",
@@ -815,6 +927,7 @@ test("read-only npub editor preserves English input and a local draft across lan
     for (const [name, value] of Object.entries(values))
       await expect(form.locator(`[name="${name}"]`)).toHaveValue(value);
     await form.locator('[name="title"]').fill("Temporary change");
+    page.once("dialog", (dialog) => dialog.accept());
     await page.locator("#restore-draft").click();
     await expect(page.locator("#app-message")).toHaveText(
       text(language, "Local draft restored. Review before publishing."),
@@ -847,6 +960,60 @@ test("read-only npub editor preserves English input and a local draft across lan
   await page.locator("#restore-draft").click();
   for (const [name, value] of Object.entries(values))
     await expect(form.locator(`[name="${name}"]`)).toHaveValue(value);
+  noDelivery(mock);
+});
+
+test("new guest draft keeps explicit context and literal subtype across languages", async ({
+  page,
+}) => {
+  const mock = await network(page);
+  await page.goto("/dashboard/?lang=en#editor");
+  await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+  await page.locator('[data-context-transaction="rent"]').click();
+  await page.locator('[data-context-category="commercial"]').click();
+  await page.locator("[data-subtype-picker]").selectOption("__custom__");
+  await page.locator("[data-custom-subtype]").fill("English bespoke atelier");
+  await page.locator("#save-draft").click();
+  await expect(page.locator("#app-message")).toHaveText(
+    "Draft saved on this browser only.",
+  );
+  for (const language of ["nl", "fr", "de"] as const) {
+    await selectLanguage(page, language);
+    await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+    await expect(
+      page.locator('[data-context-transaction="rent"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.locator('[data-context-category="commercial"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-custom-subtype]")).toHaveValue(
+      "English bespoke atelier",
+    );
+    await expect(page.locator('#listing-form [name="title"]')).toBeHidden();
+  }
+  await page.reload();
+  await page.locator("#restore-draft").click();
+  await expect(page.locator("#app-message")).toHaveText(
+    text("de", "Local draft restored. Review before publishing."),
+  );
+  if (await page.locator("#change-publication-context").isVisible())
+    await page.locator("#change-publication-context").click();
+  await expect(page.locator("[data-subtype-picker]")).toHaveValue("__custom__");
+  await expect(page.locator("[data-custom-subtype]")).toHaveValue(
+    "English bespoke atelier",
+  );
+  await page.locator("#publication-context-next").click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+  await page
+    .locator('#listing-form [name="title"]')
+    .fill("English draft title");
+  await selectLanguage(page, "en");
+  await expect(page.locator('#listing-form [name="title"]')).toHaveValue(
+    "English draft title",
+  );
+  await expect(page.locator('#listing-form [name="propertyType"]')).toHaveValue(
+    "English bespoke atelier",
+  );
   noDelivery(mock);
 });
 
@@ -919,6 +1086,7 @@ for (const mobile of [false, true]) {
   test(`${mobile ? "390px mobile" : "desktop"} detail gallery, map and publisher remain usable in Dutch, French and German`, async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize(
       mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
     );
@@ -1014,6 +1182,8 @@ for (const mobile of [false, true]) {
     await page.locator('.primary-nav a[href*="dashboard"]').click();
     await expect(page).toHaveURL(/\/dashboard\/(?:\?[^#]*)?#editor$/);
     await expect(page.locator("#listing-form")).toBeVisible();
+    await expect(page.locator('[data-composer-step="0"]')).toBeVisible();
+    await expect(page.locator("#composer-next")).toBeHidden();
     if (mobile) await page.locator("#client-menu").click();
     for (const language of ["nl", "fr", "de"] as const) {
       await selectLanguage(page, language);

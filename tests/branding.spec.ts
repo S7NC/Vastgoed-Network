@@ -94,9 +94,10 @@ for (const width of [390, 1280]) {
     await page.goto("/search/");
     await page.locator(".site-header .wordmark").click();
     await expect(page).toHaveURL("http://127.0.0.1:5173/");
-    await expect(page.locator("#home-title")).toHaveText(
-      "A place for what comes next.",
-    );
+    await expect(page.locator("#home-title [data-loaded-count]")).toBeVisible();
+    await expect(
+      page.locator("#home-title [data-home-listing-label]"),
+    ).toHaveText("listings loaded");
 
     await page.goto("/dashboard/#editor");
     await expect(page.locator("#listing-form")).toBeVisible();

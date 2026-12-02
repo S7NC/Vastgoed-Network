@@ -1,6 +1,7 @@
 import { nip19 } from "nostr-tools";
 import { t, getLocale } from "./i18n";
-import { formatPrice, safeUrl, type Listing } from "./model";
+import { safeUrl, type Listing } from "./model";
+import { renderPrice } from "./price-view";
 
 const escape = (value: unknown): string =>
   String(value ?? "").replace(
@@ -103,10 +104,7 @@ export function renderListingDetail(
         timeZone: "UTC",
       }).format(updated)
     : t("Not supplied");
-  const price =
-    listing.price === null
-      ? t("On request")
-      : formatPrice({ ...listing, frequency: "" }, getLocale());
+  const price = renderPrice(listing, false);
   const transaction =
     listing.transaction === "sale"
       ? "For sale"
@@ -122,6 +120,30 @@ export function renderListingDetail(
   const status = Object.hasOwn(statuses, listing.status)
     ? statuses[listing.status]
     : undefined;
+  const addressFact = (key: string) => {
+    const tags = listing.rawEvent.tags;
+    const canonical = tags.filter(
+      (tag) => tag[0] === "vastgoed" && tag[1] === key,
+    );
+    const values = [
+      ...new Set(
+        canonical.length
+          ? canonical.map((tag) => tag[2])
+          : tags.filter((tag) => tag[0] === key).map((tag) => tag[1]),
+      ),
+    ];
+    return values.length === 1 ? (values[0] ?? "") : "";
+  };
+  const publicAddress = [
+    [addressFact("street"), addressFact("house_number"), addressFact("unit")]
+      .filter(Boolean)
+      .join(" "),
+    [addressFact("postal_code"), addressFact("municipality")]
+      .filter(Boolean)
+      .join(" "),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return `<article class="listing-detail">
     <nav class="listing-breadcrumb" aria-label="${text("Property navigation")}">
@@ -133,9 +155,10 @@ export function renderListingDetail(
       <div class="listing-heading-copy"><div class="listing-labels"><span class="listing-transaction">${text(transaction)}</span>${propertyType ? `<span>${text(propertyType)}</span>` : ""}</div>
         <h1 data-user-content>${escape(listing.title)}</h1>
         <p class="listing-address"${listing.location ? " data-user-content" : ""}>${listing.location ? escape(listing.location) : text("Location not supplied")}</p>
+        ${publicAddress && publicAddress !== listing.location ? `<p class="listing-public-address" data-user-content>${escape(publicAddress)}</p>` : ""}
         ${listing.summary ? `<p class="listing-summary" data-user-content>${escape(listing.summary)}</p>` : ""}
       </div>
-      <div class="listing-price"><p>${escape(price)}</p>${listing.frequency && listing.price !== null ? `<span data-user-content>/ ${text(listing.frequency)}</span>` : ""}</div>
+      <div class="listing-price"><p>${price}</p>${listing.frequency && listing.price !== null ? `<span data-user-content>/ ${text(listing.frequency)}</span>` : ""}</div>
     </header>
     ${listing.status !== "active" ? `<div class="listing-inactive" role="status"><strong${status ? "" : " data-user-content"}>${status ? text(status) : escape(listing.status)}</strong><p>${text("This listing is not active and is not shown in active search results.")}</p></div>` : ""}
     <section class="property-gallery${images.length === 1 ? " property-gallery-single" : ""}" aria-label="${text("Property photos")}">

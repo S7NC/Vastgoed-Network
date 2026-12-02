@@ -5,23 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#163e32">
     <title>Vastgoed.net | Find and publish property for free</title>
-    <meta name="description" content="Explore homes and real estate across Europe. Search the map, connect directly with publishers, and publish your property for free on Nostr.">
+    <meta name="description" content="Explore homes and real estate. Search the map, connect directly with publishers, and publish your property for free on Nostr.">
     <link rel="canonical" href="https://vastgoed.net/">
     <meta property="og:site_name" content="Vastgoed.net">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Vastgoed.net | Find and publish property for free">
-    <meta property="og:description" content="Explore homes and real estate across Europe. Search the map, connect directly with publishers, and publish your property for free on Nostr.">
+    <meta property="og:description" content="Explore homes and real estate. Search the map, connect directly with publishers, and publish your property for free on Nostr.">
     <meta property="og:url" content="https://vastgoed.net/">
     <meta property="og:image" content="https://vastgoed.net/assets/images/social-preview.png">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="Vastgoed.net | Property, without borders. Explore Europe. Publish your property for free.">
+    <meta property="og:image:alt" content="Vastgoed.net | Property, without borders. Explore properties. Publish your property for free.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Vastgoed.net | Find and publish property for free">
-    <meta name="twitter:description" content="Explore homes and real estate across Europe. Search the map, connect directly with publishers, and publish your property for free on Nostr.">
+    <meta name="twitter:description" content="Explore homes and real estate. Search the map, connect directly with publishers, and publish your property for free on Nostr.">
     <meta name="twitter:image" content="https://vastgoed.net/assets/images/social-preview.png">
-    <meta name="twitter:image:alt" content="Vastgoed.net | Property, without borders. Explore Europe. Publish your property for free.">
+    <meta name="twitter:image:alt" content="Vastgoed.net | Property, without borders. Explore properties. Publish your property for free.">
     <link rel="icon" type="image/svg+xml" href="/assets/images/favicon.svg">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png">
     <link rel="stylesheet" href="/assets/css/screen.css">
@@ -102,19 +102,33 @@
     </div>
     <footer class="site-footer" data-public-section>
         <div class="footer-top">
-            <a class="wordmark" href="/" aria-label="Vastgoed.net home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-name">vastgoed<span class="brand-suffix">.net</span></span></a>
-            <p>Property without borders.<br>Connections without gatekeepers.</p>
-            <nav aria-label="Footer navigation">
-                <a href="/guides/">How it works <span aria-hidden="true">↗</span></a>
-                <a href="/dashboard/#listings">My listings <span aria-hidden="true">↗</span></a>
-                <a href="/guides/#newsletter">The Vastgoed edit <span aria-hidden="true">↗</span></a>
-                <a href="/contact/">Contact <span aria-hidden="true">↗</span></a>
-                <a href="/about/">About Vastgoed <span aria-hidden="true">&#8599;</span></a>
-                <a href="/guides/#how-faq-title">FAQ <span aria-hidden="true">&#8599;</span></a>
+            <div class="footer-brand">
+                <a class="wordmark" href="/" aria-label="Vastgoed.net home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-name">vastgoed<span class="brand-suffix">.net</span></span></a>
+                <p>Property without borders.<br>Connections without gatekeepers.</p>
+            </div>
+            <nav class="footer-links" aria-label="Footer navigation">
+                <div class="footer-link-group">
+                    <h2>Explore</h2>
+                    <a href="/search/">Property search <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/guides/">How it works <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/guides/#how-faq-title">FAQ <span aria-hidden="true">&#8599;</span></a>
+                </div>
+                <div class="footer-link-group">
+                    <h2>Publishers</h2>
+                    <a href="/dashboard/#editor">Place listing <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/dashboard/#listings">My listings <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/dashboard/">Your dashboard <span aria-hidden="true">&#8599;</span></a>
+                </div>
+                <div class="footer-link-group">
+                    <h2>Network</h2>
+                    <a href="/about/">About Vastgoed <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/contact/">Contact <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/guides/#newsletter">The Vastgoed edit <span aria-hidden="true">&#8599;</span></a>
+                </div>
             </nav>
         </div>
         <section class="footer-preferences" aria-label="Preferences">
-            <div class="footer-language"><span class="footer-label">Language</span><div data-language-slot></div></div>
+            <div class="footer-language" data-language-slot data-language-presentation="select"></div>
             <div data-currency-slot></div>
         </section>
         <div class="footer-bottom">

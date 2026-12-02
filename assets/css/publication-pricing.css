@@ -1,0 +1,48 @@
+.publication-pricing {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--client-line, #d9dfdc);
+  border-radius: 12px;
+}
+.publication-pricing h3 {
+  margin: 0 0 1rem;
+}
+.publication-pricing-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.publication-pricing .field,
+.publication-pricing input,
+.publication-pricing select {
+  min-width: 0;
+  width: 100%;
+}
+.publication-pricing-hint {
+  font-size: 0.875rem;
+  color: var(--client-muted, #56645e);
+}
+.publication-pricing-review,
+.publication-error-summary {
+  padding: 1rem;
+  border: 1px solid #a56a22;
+  border-radius: 8px;
+}
+.publication-field-error {
+  color: #a12828;
+  margin: 0.4rem 0 0;
+  font-size: 0.875rem;
+}
+.publication-error-summary {
+  margin-bottom: 1rem;
+}
+.publication-pricing [hidden] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  .publication-pricing-amount {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

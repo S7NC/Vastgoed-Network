@@ -104,7 +104,6 @@ async function setup(
       { key, reject: extension === "reject" },
     );
   }
-  page.on("dialog", (dialog) => void dialog.accept());
   return {
     key,
     secret,
@@ -151,6 +150,36 @@ async function browserState(page: Page): Promise<string> {
     }
     return JSON.stringify(values);
   });
+}
+
+async function continuePublicationContext(page: Page) {
+  await page.locator('[data-context-transaction="sale"]').click();
+  await page.locator('[data-context-category="residential"]').click();
+  await page.locator("[data-subtype-picker]").selectOption("house");
+  await page.locator("#publication-context-next").click();
+  await expect(page.locator('[data-composer-step="1"]')).toBeVisible();
+}
+
+async function openFieldGroup(page: Page, name: string) {
+  const control = page.locator(`#listing-form [name="${name}"]`);
+  const master = control.locator(
+    "xpath=ancestor::details[contains(@class, 'publication-optional-sections')]",
+  );
+  if (
+    (await master.count()) &&
+    !(await master.evaluate((element: HTMLDetailsElement) => element.open))
+  )
+    await master.locator(":scope > summary").click();
+  if (
+    await control.evaluate((element) => {
+      const details = element.closest("details");
+      return details && !details.open;
+    })
+  )
+    await control
+      .locator("xpath=ancestor::details[1]")
+      .locator(":scope > summary")
+      .click();
 }
 
 // Render the owned production partial; index.html is maintained independently.
@@ -278,11 +307,21 @@ test("public mode cannot silently use installed extension; explicit choice upgra
   expect(network.extensionSigns()).toBe(0);
   expect(network.published.size).toBe(0);
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
-  await page.locator("#composer-next").click();
-  // The identity choices may live on step 2; direct activation avoids unrelated field validation.
+  await continuePublicationContext(page);
+  await page.locator('#listing-form [name="country"]').selectOption("NL");
   await page
-    .locator("#choose-extension")
-    .evaluate((button: HTMLButtonElement) => button.click());
+    .locator('#listing-form [name="has_building"]')
+    .selectOption("true");
+  await page
+    .locator('#listing-form [name="price_mode"]')
+    .selectOption("on-request");
+  await page.locator('#listing-form [name="title"]').fill("Read-only home");
+  await page.locator('#listing-form [name="location"]').fill("Utrecht");
+  await page
+    .locator('#listing-form [name="description"]')
+    .fill("Public listing.");
+  await page.locator("#composer-next").click();
+  await page.locator("#choose-extension").click();
   await page.getByRole("link", { name: "Profile", exact: true }).click();
   await page.getByRole("button", { name: "Sign profile update" }).click();
   await expect.poll(() => network.published.size).toBe(1);
@@ -324,6 +363,7 @@ test("nsec session survives rerenders and signs repeatedly without storage leaks
       .toBe(true);
   }
   await page.getByRole("link", { name: "Relays", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
   await page
     .getByRole("button", { name: "Publish these as my NIP-65 relay list" })
     .click();
@@ -362,10 +402,13 @@ for (const action of ["logout", "pagehide"] as const) {
       "Session Owner",
     );
     if (action === "logout") {
-      await page.locator("#switch-account").click();
+      await expect(page.getByRole("button", { name: "Log out", exact: true })).toBeVisible();
+      await page.locator('[data-language-button="nl"]').click();
+      await page.getByRole("button", { name: "Uitloggen", exact: true }).click();
       expect(
         await page.evaluate(() => sessionStorage.getItem("vastgoed-pubkey")),
       ).toBeNull();
+      await page.locator('[data-language-button="en"]').click();
       await page
         .locator('#npub-login [name="npub"]')
         .fill(nip19.npubEncode(network.key));
@@ -515,25 +558,26 @@ test("imported session signs NIP-99 creation, media registration, upload authori
   });
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
+  await continuePublicationContext(page);
+  expect(network.published.size).toBe(0);
+  expect(network.uploads).toHaveLength(0);
   for (const [name, value] of Object.entries({
-    category: "residential",
-    transaction: "sale",
-    jurisdiction: "NL",
     has_building: "true",
     price_mode: "fixed",
-    price_basis: "total",
   }))
     await form.locator(`[name="${name}"]`).selectOption(value);
   for (const [name, value] of Object.entries({
     title: "Imported session home",
     location: "Utrecht",
-    country: "NL",
-    publicationLanguage: "en",
     price: "250000",
     currency: "EUR",
     description: "Public session-signed listing.",
-  }))
+  })) {
+    await openFieldGroup(page, name);
     await form.locator(`[name="${name}"]`).fill(value);
+  }
+  await form.locator('[name="country"]').selectOption("NL");
+  await form.locator("[data-publication-language]").selectOption("en");
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 24;
@@ -572,6 +616,7 @@ test("imported session signs NIP-99 creation, media registration, upload authori
   ).toBe(true);
   expect(versions[2].tags.some(([name]) => name === "image")).toBe(true);
   await page.getByRole("link", { name: "My Listings", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await form
     .locator('[name="title"]')

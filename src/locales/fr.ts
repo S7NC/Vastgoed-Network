@@ -1,6 +1,38 @@
 import type nl from "./nl";
 
 const fr = {
+  "(estimate; original asking price: {price})": "(estimation ; prix demandé initial : {price})",
+  "City or region": "Ville ou région",
+  Required: "Obligatoire",
+  "Does the property include a building?": "Le bien comprend-il un bâtiment ?",
+  "What is included?": "Que comprend l’offre ?",
+  "Latest listings": "Dernières annonces",
+  "Loading your Nostr profile…": "Chargement de votre profil Nostr…",
+  "Your Nostr profile is loaded.": "Votre profil Nostr est chargé.",
+  "The latest profile contains invalid metadata. Editing is disabled to avoid replacing it.":
+    "Le profil le plus récent contient des métadonnées invalides. La modification est désactivée pour éviter de les remplacer.",
+  "Some profile relays could not be reached. Loaded metadata may be incomplete.":
+    "Certains relais de profil sont inaccessibles. Les métadonnées chargées peuvent être incomplètes.",
+  "No profile was found on the queried relays. You can create one, but an existing profile may be stored elsewhere.":
+    "Aucun profil trouvé sur les relais interrogés. Vous pouvez en créer un, mais un profil existant peut être stocké ailleurs.",
+  "Log out": "Se déconnecter",
+  "listing loaded": "annonce chargée",
+  "listings loaded": "annonces chargées",
+  "Property essentials": "Caractéristiques principales",
+  "Useful details for this property type. Add what you know.":
+    "Les informations utiles pour ce type de bien. Renseignez ce que vous savez.",
+  "Add optional property details": "Ajouter des informations facultatives",
+  "Choose only the sections you need. Unanswered details are not published.":
+    "Choisissez uniquement les sections utiles. Les informations non renseignées ne sont pas publiées.",
+  Yes: "Oui",
+  No: "Non",
+  Netherlands: "Pays-Bas",
+  Belgium: "Belgique",
+  Flanders: "Flandre",
+  Brussels: "Bruxelles",
+  Wallonia: "Wallonie",
+  Publishers: "Annonceurs",
+  Network: "Réseau",
   "A place for": "Un lieu pour",
   "what comes next.": "la suite de votre histoire.",
   "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
@@ -676,14 +708,14 @@ const fr = {
   "Generated key has been destroyed.": "La clé générée a été effacée.",
   "An open property network": "Un réseau immobilier ouvert",
   "How Vastgoed works": "Comment fonctionne Vastgoed",
-  "Find a place in Europe. Share your property for free. Keep control of your publishing identity.":
-    "Trouvez un lieu en Europe. Partagez votre bien gratuitement. Gardez le contrôle de votre identité de publication.",
+  "Find your next place. Share your property for free. Keep control of your publishing identity.":
+    "Trouvez votre prochain lieu de vie. Partagez votre bien gratuitement. Gardez le contrôle de votre identité de publication.",
   "Getting started": "Premiers pas",
   "01 / Explore": "01 / Explorer",
   "02 / Create": "02 / Créer",
   "03 / Publish": "03 / Publier",
-  "Browse properties across Europe, refine your search and explore the map. You do not need an account to browse. Contact publishers using the details they choose to share.":
-    "Parcourez les biens en Europe, affinez votre recherche et explorez la carte. Aucun compte n’est nécessaire pour consulter les annonces. Contactez les annonceurs grâce aux coordonnées qu’ils partagent.",
+  "Browse properties, refine your search and explore the map. You do not need an account to browse. Contact publishers using the details they choose to share.":
+    "Parcourez les biens, affinez votre recherche et explorez la carte. Aucun compte n’est nécessaire pour consulter les annonces. Contactez les annonceurs grâce aux coordonnées qu’ils partagent.",
   "Start with your property": "Commencez par votre bien",
   "Open the composer and add your property details without an email signup. Stage photographs locally while you prepare your listing. Local previews are not published or backed up to the network.":
     "Ouvrez l’éditeur et ajoutez les détails de votre bien sans inscription par e-mail. Sélectionnez vos photos localement pendant la préparation de l’annonce. Les aperçus locaux ne sont ni publiés ni sauvegardés sur le réseau.",
@@ -985,6 +1017,224 @@ const fr = {
   "Price presentation": "Présentation du prix",
   "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.":
     "Profil de publication 0.2.0-draft (catalogue 2026-12-01). Les contrôles des recommandations juridiques régionales nécessitent une vérification manuelle ; la conformité légale n'est pas certifiée. La création de projets ou de portefeuilles est indisponible sans éditeur de composants délimités. Les changements de catégorie ou de transaction conservent les valeurs masquées localement ; vérifiez les conditions et la périodicité avant publication. Les documents publics peuvent révéler des données personnelles.",
+  "Step 1 of 4: Choose sale or rent, a category, and a property type.":
+    "Étape 1 sur 4 : choisissez la vente ou la location, une catégorie et un type de bien.",
+  "Step 2 of 4: Add the details relevant to your property.":
+    "Étape 2 sur 4 : ajoutez les informations pertinentes pour votre bien.",
+  "Step 3 of 4: Choose your signer and publish the listing.":
+    "Étape 3 sur 4 : choisissez votre signataire et publiez l'annonce.",
+  "Step 4 of 4: Your listing is public. Photographs are optional.":
+    "Étape 4 sur 4 : votre annonce est publique. Les photos sont facultatives.",
+  "Continue to property details": "Continuer vers les détails du bien",
+  "Back to property type": "Revenir au type de bien",
+  "Change property type": "Modifier le type de bien",
+  "Tell us about the property": "Parlez-nous de votre bien",
+  "Only the details that fit your property are shown. Optional information can be added below.":
+    "Seules les informations adaptées à votre bien sont affichées. Vous pouvez ajouter des informations facultatives ci-dessous.",
+  "Choose your property type. We will take it from there.":
+    "Choisissez votre type de bien. Nous vous guiderons pour la suite.",
+  "Make room for your next chapter.": "Faites place à votre prochain chapitre.",
+  "What are you listing?": "Quel bien proposez-vous ?",
+  "Start with the essentials. We will show the details that fit your property.":
+    "Commencez par l'essentiel. Nous afficherons les informations adaptées à votre bien.",
+  "Plots, farmland and parking": "Parcelles, terres agricoles et stationnement",
+  "Homes and places to live": "Maisons et lieux de vie",
+  "Offices, shops and hospitality":
+    "Bureaux, commerces et établissements horeca",
+  "Warehouses, workshops and logistics": "Entrepôts, ateliers et logistique",
+  "Find a buyer": "Trouvez un acheteur",
+  "Find a tenant": "Trouvez un locataire",
+  "Property category": "Catégorie du bien",
+  "Choose the closest type, or describe your own.":
+    "Choisissez le type le plus proche ou décrivez le vôtre.",
+  "Custom property type": "Type de bien personnalisé",
+  "Describe the property type": "Décrivez le type de bien",
+  "Choose a category first": "Choisissez d'abord une catégorie",
+  "Choose a property type": "Choisissez un type de bien",
+  "Custom property type...": "Type de bien personnalisé...",
+  "Choose whether this property is for sale or for rent.":
+    "Indiquez si ce bien est à vendre ou à louer.",
+  "Choose a property category.": "Choisissez une catégorie de bien.",
+  "Review the property type: choose a type for the new category. Your previous value is preserved.":
+    "Vérifiez le type de bien : choisissez un type pour la nouvelle catégorie. Votre valeur précédente est conservée.",
+  "Choose a property type, or enter a custom type.":
+    "Choisissez un type de bien ou saisissez un type personnalisé.",
+  "{type} is not a type in this category. Choose a new type to continue; the previous value is preserved until you do.":
+    "{type} ne fait pas partie des types de cette catégorie. Choisissez un nouveau type pour continuer ; la valeur précédente est conservée jusque-là.",
+  "Add relevant {group} details when available. Unanswered details are not published.":
+    "Ajoutez les informations pertinentes concernant {group} lorsqu'elles sont disponibles. Les informations sans réponse ne sont pas publiées.",
+  "Availability and reference": "Disponibilité et référence",
+  "Address and map location": "Adresse et localisation sur la carte",
+  "Additional pricing details": "Informations tarifaires complémentaires",
+  "Rental terms": "Conditions de location",
+  "Sizes and areas": "Dimensions et superficies",
+  "Rooms and living spaces": "Pièces et espaces de vie",
+  "Building and construction": "Bâtiment et construction",
+  "Features and amenities": "Caractéristiques et équipements",
+  "Energy and sustainability": "Énergie et durabilité",
+  "Business facilities": "Installations professionnelles",
+  "Industrial facilities": "Installations industrielles",
+  "Local disclosures": "Informations réglementaires locales",
+  "Planning and permitted use": "Urbanisme et usage autorisé",
+  "Building land": "Terrain à bâtir",
+  "Agricultural land": "Terre agricole",
+  "Industrial land": "Terrain industriel",
+  Woodland: "Terrain boisé",
+  Recreational: "Terrain de loisirs",
+  Allotment: "Jardin familial",
+  "Equestrian land": "Terrain équestre",
+  "Enclosed garage": "Garage fermé",
+  "Indoor parking space": "Emplacement de parking intérieur",
+  "Outdoor parking space": "Emplacement de parking extérieur",
+  "Parking building": "Immeuble de parking",
+  Penthouse: "Penthouse",
+  Duplex: "Duplex",
+  Bungalow: "Bungalow",
+  Farmhouse: "Ferme",
+  Castle: "Château",
+  Chalet: "Chalet",
+  "Static caravan": "Mobil-home",
+  "Student room": "Chambre étudiante",
+  "Service flat": "Résidence-services",
+  "Holiday home": "Maison de vacances",
+  Houseboat: "Péniche habitable",
+  "Apartment block": "Immeuble d'appartements",
+  Office: "Bureau",
+  Retail: "Local commercial",
+  Hospitality: "Établissement horeca",
+  "Professional practice": "Cabinet professionnel",
+  Hotel: "Hôtel",
+  Leisure: "Établissement de loisirs",
+  "Care facility": "Établissement de soins",
+  Education: "Établissement d'enseignement",
+  Restaurant: "Restaurant",
+  Cafe: "Café",
+  Showroom: "Salle d'exposition",
+  Warehouse: "Entrepôt",
+  Production: "Local de production",
+  Logistics: "Site logistique",
+  Workshop: "Atelier",
+  "Business unit": "Unité d'activité",
+  "Outdoor storage": "Stockage extérieur",
+  "Refrigerated storage": "Entrepôt frigorifique",
+  "Data centre": "Centre de données",
+  "Price display": "Affichage du prix",
+  "Show price": "Afficher le prix",
+  "Price on request": "Prix sur demande",
+  "Choose how to show the price": "Choisissez comment afficher le prix",
+  "Use a one-time price": "Utiliser un prix unique",
+  "Review the rental period before selling.":
+    "Vérifiez la période de location avant la vente.",
+  "Choosing price on request clears the amount, rental period and area rates. Switching back restores them during this session.":
+    "Le prix sur demande efface le montant, la période de location et les tarifs de surface. Ils sont rétablis si vous revenez au prix pendant cette session.",
+  "Clear amounts and use price on request":
+    "Effacer les montants et utiliser le prix sur demande",
+  "Review the retained amounts before using price on request.":
+    "Vérifiez les montants conservés avant d’utiliser le prix sur demande.",
+  "Project and portfolio editing requires a dedicated editor. Existing imported values are preserved.":
+    "Les projets et portefeuilles nécessitent un éditeur dédié. Les valeurs importées sont conservées.",
+  "Choose a valid ISO currency or Bitcoin (BTC).":
+    "Choisissez une devise ISO valide ou Bitcoin (BTC).",
+  "Choose currency": "Choisissez une devise",
+  Price: "Prix",
+  From: "À partir de",
+  "Offers from": "Offres à partir de",
+  Auction: "Vente aux enchères",
+  "Choose or enter {field}.": "Choisissez ou renseignez {field}.",
+  "Review {field}: enter a valid value.":
+    "Vérifiez {field} : saisissez une valeur valide.",
+  "Enter a price, including zero, or choose Price on request.":
+    "Saisissez un prix, même zéro, ou choisissez Prix sur demande.",
+  "Choose a valid currency for the price.":
+    "Choisissez une devise valide pour le prix.",
+  "Choose a rental period.": "Choisissez une période de location.",
+  "Review the rental period and use a one-time price for a sale.":
+    "Vérifiez la période de location et utilisez un prix unique pour une vente.",
+  "Review and clear the retained amounts to use Price on request.":
+    "Vérifiez et effacez les montants conservés pour utiliser le prix sur demande.",
+  "Review the area rates and total price; they must agree exactly after currency rounding.":
+    "Vérifiez les tarifs de surface et le prix total : ils doivent correspondre exactement après arrondi monétaire.",
+  "This listing needs review before publishing. Check the original data and resolve conflicting or unsupported information.":
+    "Cette annonce doit être vérifiée avant publication. Vérifiez les données d’origine et corrigez les informations contradictoires ou non prises en charge.",
+  "Review the listing": "Vérifiez l’annonce",
+  Summary: "Résumé",
+  Description: "Description",
+  Status: "Statut",
+  "Listing language": "Langue de l’annonce",
+  Images: "Images",
+  "Charges frequency": "Périodicité des charges",
+  "Public location": "Emplacement public",
+  "Everything entered here is public, including the exact address and confirmed map coordinates. Only enter information you are entitled to publish.":
+    "Tout ce qui est saisi ici est public, y compris l’adresse exacte et les coordonnées confirmées sur la carte. Ne saisissez que des informations que vous avez le droit de publier.",
+  Country: "Pays",
+  Region: "Région",
+  "Public address or location": "Adresse ou emplacement public",
+  Street: "Rue",
+  "House number": "Numéro de rue",
+  "Apartment or unit": "Appartement ou lot",
+  "Postal code": "Code postal",
+  "Town or city": "Ville ou commune",
+  "Latitude (public)": "Latitude (publique)",
+  "Longitude (public)": "Longitude (publique)",
+  "Map accuracy": "Précision de la carte",
+  "Complete address in public location":
+    "Adresse complète dans l’emplacement public",
+  "Choose a country": "Choisissez un pays",
+  "Choose a region": "Choisissez une région",
+  Available: "Disponible",
+  "Under offer": "Sous offre",
+  Reserved: "Réservé",
+  Let: "Loué",
+  "Choose availability": "Choisissez la disponibilité",
+  "Review conflicting availability values before changing them.":
+    "Vérifiez les valeurs de disponibilité contradictoires avant de les modifier.",
+  "Publication language": "Langue de publication",
+  "Choose a language": "Choisissez une langue",
+  "Other language or regional variant": "Autre langue ou variante régionale",
+  "Custom publication language": "Langue de publication personnalisée",
+  "The language used in your listing, not the language of this page.":
+    "La langue utilisée dans votre annonce, et non celle de cette page.",
+  "Enter your language or regional variant, for example es-AR.":
+    "Saisissez votre langue ou variante régionale, par exemple es-AR.",
+  "Review public listing": "Vérifier l’annonce publique",
+  "Review public update": "Vérifier la mise à jour publique",
+  "Edit details": "Modifier les informations",
+  "Retry the exact signed version. This summary shows the pending signed listing, not unsaved form changes.":
+    "Renvoyez exactement la même version signée. Ce résumé présente l’annonce signée en attente, et non les modifications non enregistrées du formulaire.",
+  "Not selected yet": "Pas encore sélectionné",
+  "Images included in this version": "Images incluses dans cette version",
+  "Selected local photos (not yet included)":
+    "Photos locales sélectionnées (pas encore incluses)",
+  "Your address and confirmed map location will be public.":
+    "Votre adresse et votre emplacement confirmé sur la carte seront publics.",
+  "Publishing makes the listing public immediately. Selected photos are added after publication is acknowledged.":
+    "La publication rend l’annonce publique immédiatement. Les photos sélectionnées sont ajoutées après confirmation de la publication.",
+  "Public description and additional facts":
+    "Description publique et informations complémentaires",
+  "Additional public facts": "Informations publiques complémentaires",
+  "Listing photos": "Photos de l’annonce",
+  "Removing a photo only removes it from this listing. The hosted file is not deleted.":
+    "Retirer une photo la supprime uniquement de cette annonce. Le fichier hébergé n’est pas supprimé.",
+  "Photo {number}": "Photo {number}",
+  Remove: "Retirer",
+  "Remove photo {number}": "Retirer la photo {number}",
+  "Remove photo {name}": "Retirer la photo {name}",
+  "Publish listing publicly": "Publier l’annonce publiquement",
+  "Prepare photos (optional)": "Préparer les photos (facultatif)",
+  "You publish the listing first. Selected files stay local until the listing is acknowledged and you choose to upload them.":
+    "Vous publiez d’abord l’annonce. Les fichiers sélectionnés restent locaux jusqu’à la confirmation de l’annonce et votre décision de les envoyer.",
+  "Discard unsaved listing changes? Your saved local draft and published listings will not be deleted.":
+    "Abandonner les modifications non enregistrées de l’annonce ? Votre brouillon local enregistré et vos annonces publiées ne seront pas supprimés.",
+  "Unsaved changes. Save a local draft before leaving.":
+    "Modifications non enregistrées. Enregistrez un brouillon local avant de quitter.",
+  "Saved locally at {time}. One draft per identity in this browser.":
+    "Enregistré localement à {time}. Un brouillon par identité dans ce navigateur.",
+  "No local draft saved yet. Drafts are stored only in this browser.":
+    "Aucun brouillon local enregistré pour le moment. Les brouillons sont conservés uniquement dans ce navigateur.",
+  "Place or region": "Lieu ou région",
+  Keywords: "Mots-clés",
+  "Search listing text": "Rechercher dans le texte des annonces",
+  "All countries": "Tous les pays",
 } satisfies Record<keyof typeof nl, string>;
 
 export default fr;

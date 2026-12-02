@@ -1,4 +1,36 @@
 const nl = {
+  "(estimate; original asking price: {price})": "(schatting; oorspronkelijke vraagprijs: {price})",
+  "City or region": "Stad of regio",
+  Required: "Verplicht",
+  "Does the property include a building?": "Staat er een gebouw op het object?",
+  "What is included?": "Wat wordt aangeboden?",
+  "Latest listings": "Nieuwste advertenties",
+  "Loading your Nostr profile…": "Je Nostr-profiel wordt geladen…",
+  "Your Nostr profile is loaded.": "Je Nostr-profiel is geladen.",
+  "The latest profile contains invalid metadata. Editing is disabled to avoid replacing it.":
+    "Het nieuwste profiel bevat ongeldige metadata. Bewerken is uitgeschakeld om overschrijven te voorkomen.",
+  "Some profile relays could not be reached. Loaded metadata may be incomplete.":
+    "Sommige profielrelays konden niet worden bereikt. De geladen metadata kan onvolledig zijn.",
+  "No profile was found on the queried relays. You can create one, but an existing profile may be stored elsewhere.":
+    "Er is geen profiel gevonden op de geraadpleegde relays. Je kunt er een aanmaken, maar een bestaand profiel kan elders zijn opgeslagen.",
+  "Log out": "Uitloggen",
+  "listing loaded": "advertentie geladen",
+  "listings loaded": "advertenties geladen",
+  "Property essentials": "Belangrijkste vastgoedgegevens",
+  "Useful details for this property type. Add what you know.":
+    "Nuttige gegevens voor dit type vastgoed. Vul in wat je weet.",
+  "Add optional property details": "Optionele vastgoedgegevens toevoegen",
+  "Choose only the sections you need. Unanswered details are not published.":
+    "Kies alleen de onderdelen die je nodig hebt. Niet-ingevulde gegevens worden niet gepubliceerd.",
+  Yes: "Ja",
+  No: "Nee",
+  Netherlands: "Nederland",
+  Belgium: "België",
+  Flanders: "Vlaanderen",
+  Brussels: "Brussel",
+  Wallonia: "Wallonië",
+  Publishers: "Aanbieders",
+  Network: "Netwerk",
   "A place for": "Een plek voor",
   "what comes next.": "wat hierna komt.",
   "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
@@ -670,14 +702,14 @@ const nl = {
   "Generated key has been destroyed.": "De gegenereerde sleutel is gewist.",
   "An open property network": "Een open vastgoednetwerk",
   "How Vastgoed works": "Hoe Vastgoed werkt",
-  "Find a place in Europe. Share your property for free. Keep control of your publishing identity.":
-    "Vind een plek in Europa. Deel je pand gratis. Behoud de controle over je publicatie-identiteit.",
+  "Find your next place. Share your property for free. Keep control of your publishing identity.":
+    "Vind je volgende plek. Deel je pand gratis. Behoud de controle over je publicatie-identiteit.",
   "Getting started": "Aan de slag",
   "01 / Explore": "01 / Ontdek",
   "02 / Create": "02 / Maak",
   "03 / Publish": "03 / Publiceer",
-  "Browse properties across Europe, refine your search and explore the map. You do not need an account to browse. Contact publishers using the details they choose to share.":
-    "Bekijk panden in heel Europa, verfijn je zoekopdracht en verken de kaart. Je hebt geen account nodig om rond te kijken. Neem contact op met aanbieders via de gegevens die zij delen.",
+  "Browse properties, refine your search and explore the map. You do not need an account to browse. Contact publishers using the details they choose to share.":
+    "Bekijk panden, verfijn je zoekopdracht en verken de kaart. Je hebt geen account nodig om rond te kijken. Neem contact op met aanbieders via de gegevens die zij delen.",
   "Start with your property": "Begin met je pand",
   "Open the composer and add your property details without an email signup. Stage photographs locally while you prepare your listing. Local previews are not published or backed up to the network.":
     "Open de editor en voeg vastgoedgegevens toe zonder inschrijving met e-mail. Selecteer foto's lokaal terwijl je je advertentie voorbereidt. Lokale voorbeelden worden niet gepubliceerd of op het netwerk geback-upt.",
@@ -977,6 +1009,224 @@ const nl = {
   "Price presentation": "Prijsweergave",
   "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.":
     "Publicatieprofiel 0.2.0-draft (catalogus 2026-12-01). Controles op regionale juridische richtlijnen vereisen handmatige beoordeling; wettelijke naleving wordt niet gecertificeerd. Projecten en portefeuilles kunnen niet worden opgesteld zonder een editor voor afzonderlijke onderdelen. Bij het wisselen van categorie of transactie blijven verborgen waarden lokaal bewaard; controleer voorwaarden en herhaling vóór publicatie. Openbare documenten kunnen persoonsgegevens blootleggen.",
+  "Step 1 of 4: Choose sale or rent, a category, and a property type.":
+    "Stap 1 van 4: Kies verkoop of verhuur, een categorie en een vastgoedtype.",
+  "Step 2 of 4: Add the details relevant to your property.":
+    "Stap 2 van 4: Voeg de gegevens toe die relevant zijn voor je pand.",
+  "Step 3 of 4: Choose your signer and publish the listing.":
+    "Stap 3 van 4: Kies je ondertekenaar en publiceer de advertentie.",
+  "Step 4 of 4: Your listing is public. Photographs are optional.":
+    "Stap 4 van 4: Je advertentie is openbaar. Foto's zijn optioneel.",
+  "Continue to property details": "Verder naar de vastgoedgegevens",
+  "Back to property type": "Terug naar het vastgoedtype",
+  "Change property type": "Vastgoedtype wijzigen",
+  "Tell us about the property": "Vertel ons over je pand",
+  "Only the details that fit your property are shown. Optional information can be added below.":
+    "Alleen de gegevens die bij je pand passen worden getoond. Hieronder kun je optionele informatie toevoegen.",
+  "Choose your property type. We will take it from there.":
+    "Kies je vastgoedtype. Wij helpen je verder.",
+  "Make room for your next chapter.": "Maak ruimte voor je volgende hoofdstuk.",
+  "What are you listing?": "Wat wil je aanbieden?",
+  "Start with the essentials. We will show the details that fit your property.":
+    "Begin met de basis. We tonen de gegevens die bij je pand passen.",
+  "Plots, farmland and parking": "Percelen, landbouwgrond en parkeerplaatsen",
+  "Homes and places to live": "Huizen en andere woonplekken",
+  "Offices, shops and hospitality": "Kantoren, winkels en horeca",
+  "Warehouses, workshops and logistics":
+    "Magazijnen, werkplaatsen en logistiek",
+  "Find a buyer": "Vind een koper",
+  "Find a tenant": "Vind een huurder",
+  "Property category": "Vastgoedcategorie",
+  "Choose the closest type, or describe your own.":
+    "Kies het best passende type of beschrijf je eigen type.",
+  "Custom property type": "Eigen vastgoedtype",
+  "Describe the property type": "Beschrijf het vastgoedtype",
+  "Choose a category first": "Kies eerst een categorie",
+  "Choose a property type": "Kies een vastgoedtype",
+  "Custom property type...": "Eigen vastgoedtype...",
+  "Choose whether this property is for sale or for rent.":
+    "Kies of dit pand te koop of te huur is.",
+  "Choose a property category.": "Kies een vastgoedcategorie.",
+  "Review the property type: choose a type for the new category. Your previous value is preserved.":
+    "Controleer het vastgoedtype: kies een type voor de nieuwe categorie. Je vorige waarde blijft bewaard.",
+  "Choose a property type, or enter a custom type.":
+    "Kies een vastgoedtype of voer een eigen type in.",
+  "{type} is not a type in this category. Choose a new type to continue; the previous value is preserved until you do.":
+    "{type} is geen type in deze categorie. Kies een nieuw type om verder te gaan; de vorige waarde blijft tot dan bewaard.",
+  "Add relevant {group} details when available. Unanswered details are not published.":
+    "Voeg waar mogelijk relevante gegevens over {group} toe. Onbeantwoorde gegevens worden niet gepubliceerd.",
+  "Availability and reference": "Beschikbaarheid en referentie",
+  "Address and map location": "Adres en kaartlocatie",
+  "Additional pricing details": "Aanvullende prijsgegevens",
+  "Rental terms": "Huurvoorwaarden",
+  "Sizes and areas": "Afmetingen en oppervlakten",
+  "Rooms and living spaces": "Kamers en woonruimtes",
+  "Building and construction": "Gebouw en constructie",
+  "Features and amenities": "Kenmerken en voorzieningen",
+  "Energy and sustainability": "Energie en duurzaamheid",
+  "Business facilities": "Bedrijfsvoorzieningen",
+  "Industrial facilities": "Industriële voorzieningen",
+  "Local disclosures": "Lokale informatieplichten",
+  "Planning and permitted use": "Ruimtelijke ordening en toegestaan gebruik",
+  "Building land": "Bouwgrond",
+  "Agricultural land": "Landbouwgrond",
+  "Industrial land": "Industriegrond",
+  Woodland: "Bosgrond",
+  Recreational: "Recreatiegrond",
+  Allotment: "Volkstuin",
+  "Equestrian land": "Paardengrond",
+  "Enclosed garage": "Garagebox",
+  "Indoor parking space": "Overdekte parkeerplaats",
+  "Outdoor parking space": "Buitenparkeerplaats",
+  "Parking building": "Parkeergarage",
+  Penthouse: "Penthouse",
+  Duplex: "Duplex",
+  Bungalow: "Bungalow",
+  Farmhouse: "Boerderij",
+  Castle: "Kasteel",
+  Chalet: "Chalet",
+  "Static caravan": "Stacaravan",
+  "Student room": "Studentenkamer",
+  "Service flat": "Serviceflat",
+  "Holiday home": "Vakantiewoning",
+  Houseboat: "Woonboot",
+  "Apartment block": "Appartementsgebouw",
+  Office: "Kantoor",
+  Retail: "Winkelruimte",
+  Hospitality: "Horeca",
+  "Professional practice": "Praktijkruimte",
+  Hotel: "Hotel",
+  Leisure: "Vrijetijdsvoorziening",
+  "Care facility": "Zorgvoorziening",
+  Education: "Onderwijsgebouw",
+  Restaurant: "Restaurant",
+  Cafe: "Café",
+  Showroom: "Showroom",
+  Warehouse: "Magazijn",
+  Production: "Productieruimte",
+  Logistics: "Logistiek vastgoed",
+  Workshop: "Werkplaats",
+  "Business unit": "Bedrijfsunit",
+  "Outdoor storage": "Buitenopslag",
+  "Refrigerated storage": "Koelopslag",
+  "Data centre": "Datacenter",
+  "Price display": "Prijsweergave",
+  "Show price": "Prijs tonen",
+  "Price on request": "Prijs op aanvraag",
+  "Choose how to show the price": "Kies hoe je de prijs toont",
+  "Use a one-time price": "Een eenmalige prijs gebruiken",
+  "Review the rental period before selling.":
+    "Controleer de huurperiode voor verkoop.",
+  "Choosing price on request clears the amount, rental period and area rates. Switching back restores them during this session.":
+    "Prijs op aanvraag wist het bedrag, de huurperiode en de oppervlakteprijzen. Terugschakelen herstelt ze tijdens deze sessie.",
+  "Clear amounts and use price on request":
+    "Bedragen wissen en prijs op aanvraag gebruiken",
+  "Review the retained amounts before using price on request.":
+    "Controleer de bewaarde bedragen voor prijs op aanvraag.",
+  "Project and portfolio editing requires a dedicated editor. Existing imported values are preserved.":
+    "Projecten en portefeuilles vereisen een aparte editor. Geïmporteerde waarden blijven bewaard.",
+  "Choose a valid ISO currency or Bitcoin (BTC).":
+    "Kies een geldige ISO-valuta of Bitcoin (BTC).",
+  "Choose currency": "Kies een valuta",
+  Price: "Prijs",
+  From: "Vanaf",
+  "Offers from": "Bieden vanaf",
+  Auction: "Veiling",
+  "Choose or enter {field}.": "Kies of vul {field} in.",
+  "Review {field}: enter a valid value.":
+    "Controleer {field}: voer een geldige waarde in.",
+  "Enter a price, including zero, or choose Price on request.":
+    "Vul een prijs in, ook nul, of kies Prijs op aanvraag.",
+  "Choose a valid currency for the price.":
+    "Kies een geldige valuta voor de prijs.",
+  "Choose a rental period.": "Kies een huurperiode.",
+  "Review the rental period and use a one-time price for a sale.":
+    "Controleer de huurperiode en gebruik een eenmalige prijs voor verkoop.",
+  "Review and clear the retained amounts to use Price on request.":
+    "Controleer en wis de bewaarde bedragen voor Prijs op aanvraag.",
+  "Review the area rates and total price; they must agree exactly after currency rounding.":
+    "Controleer oppervlakteprijzen en totaal; ze moeten na valuta-afronding exact overeenkomen.",
+  "This listing needs review before publishing. Check the original data and resolve conflicting or unsupported information.":
+    "Controleer deze advertentie voor publicatie. Controleer de oorspronkelijke gegevens en los conflicterende of niet-ondersteunde informatie op.",
+  "Review the listing": "Controleer de advertentie",
+  Summary: "Samenvatting",
+  Description: "Beschrijving",
+  Status: "Status",
+  "Listing language": "Taal van de advertentie",
+  Images: "Afbeeldingen",
+  "Charges frequency": "Frequentie van de kosten",
+  "Public location": "Openbare locatie",
+  "Everything entered here is public, including the exact address and confirmed map coordinates. Only enter information you are entitled to publish.":
+    "Alles wat je hier invult is openbaar, inclusief het exacte adres en de bevestigde kaartcoördinaten. Vul alleen informatie in die je mag publiceren.",
+  Country: "Land",
+  Region: "Regio",
+  "Public address or location": "Openbaar adres of locatie",
+  Street: "Straat",
+  "House number": "Huisnummer",
+  "Apartment or unit": "Appartement of eenheid",
+  "Postal code": "Postcode",
+  "Town or city": "Dorp of stad",
+  "Latitude (public)": "Breedtegraad (openbaar)",
+  "Longitude (public)": "Lengtegraad (openbaar)",
+  "Map accuracy": "Nauwkeurigheid van de kaart",
+  "Complete address in public location":
+    "Volledig adres in de openbare locatie",
+  "Choose a country": "Kies een land",
+  "Choose a region": "Kies een regio",
+  Available: "Beschikbaar",
+  "Under offer": "Onder bod",
+  Reserved: "Gereserveerd",
+  Let: "Verhuurd",
+  "Choose availability": "Kies de beschikbaarheid",
+  "Review conflicting availability values before changing them.":
+    "Controleer tegenstrijdige beschikbaarheidsgegevens voordat je ze wijzigt.",
+  "Publication language": "Publicatietaal",
+  "Choose a language": "Kies een taal",
+  "Other language or regional variant": "Andere taal of regionale variant",
+  "Custom publication language": "Eigen publicatietaal",
+  "The language used in your listing, not the language of this page.":
+    "De taal van je advertentie, niet de taal van deze pagina.",
+  "Enter your language or regional variant, for example es-AR.":
+    "Voer je taal of regionale variant in, bijvoorbeeld es-AR.",
+  "Review public listing": "Openbare advertentie controleren",
+  "Review public update": "Openbare update controleren",
+  "Edit details": "Gegevens bewerken",
+  "Retry the exact signed version. This summary shows the pending signed listing, not unsaved form changes.":
+    "Probeer exact dezelfde ondertekende versie opnieuw. Deze samenvatting toont de nog niet bevestigde ondertekende advertentie, niet de niet-opgeslagen formulierwijzigingen.",
+  "Not selected yet": "Nog niet geselecteerd",
+  "Images included in this version": "Afbeeldingen in deze versie",
+  "Selected local photos (not yet included)":
+    "Geselecteerde lokale foto's (nog niet toegevoegd)",
+  "Your address and confirmed map location will be public.":
+    "Je adres en bevestigde kaartlocatie worden openbaar.",
+  "Publishing makes the listing public immediately. Selected photos are added after publication is acknowledged.":
+    "Publiceren maakt de advertentie meteen openbaar. Geselecteerde foto's worden toegevoegd nadat de publicatie is bevestigd.",
+  "Public description and additional facts":
+    "Openbare beschrijving en aanvullende gegevens",
+  "Additional public facts": "Aanvullende openbare gegevens",
+  "Listing photos": "Advertentiefoto's",
+  "Removing a photo only removes it from this listing. The hosted file is not deleted.":
+    "Een foto verwijderen verwijdert deze alleen uit deze advertentie. Het gehoste bestand wordt niet verwijderd.",
+  "Photo {number}": "Foto {number}",
+  Remove: "Verwijderen",
+  "Remove photo {number}": "Foto {number} verwijderen",
+  "Remove photo {name}": "Foto {name} verwijderen",
+  "Publish listing publicly": "Advertentie openbaar publiceren",
+  "Prepare photos (optional)": "Foto's voorbereiden (optioneel)",
+  "You publish the listing first. Selected files stay local until the listing is acknowledged and you choose to upload them.":
+    "Je publiceert eerst de advertentie. Geselecteerde bestanden blijven lokaal totdat de advertentie is bevestigd en je ervoor kiest ze te uploaden.",
+  "Discard unsaved listing changes? Your saved local draft and published listings will not be deleted.":
+    "Niet-opgeslagen advertentiewijzigingen weggooien? Je opgeslagen lokale concept en gepubliceerde advertenties worden niet verwijderd.",
+  "Unsaved changes. Save a local draft before leaving.":
+    "Niet-opgeslagen wijzigingen. Sla een lokaal concept op voordat je vertrekt.",
+  "Saved locally at {time}. One draft per identity in this browser.":
+    "Lokaal opgeslagen om {time}. Eén concept per identiteit in deze browser.",
+  "No local draft saved yet. Drafts are stored only in this browser.":
+    "Nog geen lokaal concept opgeslagen. Concepten worden alleen in deze browser bewaard.",
+  "Place or region": "Plaats of regio",
+  Keywords: "Trefwoorden",
+  "Search listing text": "Advertentietekst doorzoeken",
+  "All countries": "Alle landen",
 } as const;
 
 export default nl;

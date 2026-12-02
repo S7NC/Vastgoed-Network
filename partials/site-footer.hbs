@@ -1,18 +1,32 @@
 <footer class="site-footer" data-public-section>
     <div class="footer-top">
-        <a class="wordmark" href="{{@site.url}}" aria-label="Vastgoed.net home">{{> "brand"}}</a>
-        <p>Property without borders.<br>Connections without gatekeepers.</p>
-        <nav aria-label="Footer navigation">
-            <a href="/guides/">Read the guides <span aria-hidden="true">↗</span></a>
-            <a href="/dashboard/">Your dashboard <span aria-hidden="true">↗</span></a>
-            <a href="/guides/#newsletter">The Vastgoed edit <span aria-hidden="true">↗</span></a>
-            <a href="/contact/">Contact <span aria-hidden="true">↗</span></a>
-            <a href="/about/">About Vastgoed <span aria-hidden="true">&#8599;</span></a>
-            <a href="/guides/#how-faq-title">FAQ <span aria-hidden="true">&#8599;</span></a>
+        <div class="footer-brand">
+            <a class="wordmark" href="{{@site.url}}" aria-label="Vastgoed.net home">{{> "brand"}}</a>
+            <p>Property without borders.<br>Connections without gatekeepers.</p>
+        </div>
+        <nav class="footer-links" aria-label="Footer navigation">
+            <div class="footer-link-group">
+                <h2>Explore</h2>
+                <a href="/search/">Property search <span aria-hidden="true">&#8599;</span></a>
+                <a href="/guides/">How it works <span aria-hidden="true">&#8599;</span></a>
+                <a href="/guides/#how-faq-title">FAQ <span aria-hidden="true">&#8599;</span></a>
+            </div>
+            <div class="footer-link-group">
+                <h2>Publishers</h2>
+                <a href="/dashboard/#editor">Place listing <span aria-hidden="true">&#8599;</span></a>
+                <a href="/dashboard/#listings">My listings <span aria-hidden="true">&#8599;</span></a>
+                <a href="/dashboard/">Your dashboard <span aria-hidden="true">&#8599;</span></a>
+            </div>
+            <div class="footer-link-group">
+                <h2>Network</h2>
+                <a href="/about/">About Vastgoed <span aria-hidden="true">&#8599;</span></a>
+                <a href="/contact/">Contact <span aria-hidden="true">&#8599;</span></a>
+                <a href="/guides/#newsletter">The Vastgoed edit <span aria-hidden="true">&#8599;</span></a>
+            </div>
         </nav>
     </div>
     <section class="footer-preferences" aria-label="Preferences">
-        <div class="footer-language"><span class="footer-label">Language</span><div data-language-slot></div></div>
+        <div class="footer-language" data-language-slot data-language-presentation="select"></div>
         <div data-currency-slot></div>
     </section>
     <div class="footer-bottom">

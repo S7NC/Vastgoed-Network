@@ -1,71 +1,303 @@
+.dashboard-client #listing-form .publication-recommended-fields {
+  min-width: 0;
+  margin: 24px 0;
+}
+
+.dashboard-client #listing-form .publication-recommended-fields[hidden] {
+  display: none;
+}
+
+.dashboard-client #listing-form .publication-recommended-fields h3 {
+  margin: 0 0 8px;
+  color: var(--client-forest);
+  font-size: 20px;
+}
+
+.dashboard-client #listing-form .publication-recommended-fields > p {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
+.dashboard-client #listing-form .publication-optional-sections {
+  min-width: 0;
+  margin: 20px 0 28px;
+  border-top: 1px solid var(--client-line);
+}
+
+.dashboard-client #listing-form .publication-optional-sections > summary {
+  min-height: 48px;
+  padding: 14px 0;
+  box-sizing: border-box;
+  color: var(--client-forest);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dashboard-client
+  #listing-form
+  .publication-optional-sections
+  > summary:focus-visible {
+  outline: 2px solid var(--client-forest);
+  outline-offset: 3px;
+}
+
+.dashboard-client #listing-form .publication-optional-sections > p {
+  margin: 8px 0 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-client
+  #listing-form
+  .publication-optional-sections:not([open])
+  > :not(summary) {
+  display: none;
+}
+
 .dashboard-client #listing-form .publication-fact-groups {
-    display: grid;
-    gap: 8px;
-    margin: 20px 0 28px;
-    min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+  margin: 20px 0 28px;
+  min-width: 0;
+}
+
+.dashboard-client #listing-form .publication-fact-group[open] {
+  grid-column: 1 / -1;
+}
+
+.dashboard-client #listing-form .publication-fact-group[hidden] {
+  display: none;
 }
 
 .dashboard-client #listing-form .publication-fact-group {
-    min-width: 0;
-    border: 1px solid var(--client-line);
-    border-radius: 8px;
-    background: var(--client-surface);
+  min-width: 0;
+  border: 1px solid var(--client-line);
+  border-radius: 8px;
+  background: var(--client-surface);
 }
 
 .dashboard-client #listing-form .publication-fact-group > summary {
-    padding: 12px 16px;
-    border-radius: 7px;
-    color: var(--client-forest);
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
+  padding: 12px 16px;
+  border-radius: 7px;
+  color: var(--client-forest);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-client #listing-form .publication-fact-group > summary::marker {
-    color: var(--client-forest);
+  color: var(--client-forest);
 }
 
 .dashboard-client #listing-form .publication-fact-group > summary:hover,
 .dashboard-client #listing-form .publication-fact-group[open] > summary {
-    background: var(--client-sage);
+  background: var(--client-sage);
 }
 
-.dashboard-client #listing-form .publication-fact-group > summary:focus-visible {
-    outline: 2px solid var(--client-forest);
-    outline-offset: 3px;
+.dashboard-client
+  #listing-form
+  .publication-fact-group
+  > summary:focus-visible {
+  outline: 2px solid var(--client-forest);
+  outline-offset: 3px;
 }
 
 .dashboard-client #listing-form .publication-fact-group[open] > summary {
-    border-bottom: 1px solid var(--client-line);
-    border-radius: 7px 7px 0 0;
+  border-bottom: 1px solid var(--client-line);
+  border-radius: 7px 7px 0 0;
 }
 
 .dashboard-client #listing-form .publication-fact-group > .form-grid {
-    gap: 16px;
-    margin: 0;
-    padding: 16px;
+  gap: 16px;
+  margin: 0;
+  padding: 16px;
 }
 
-.dashboard-client #listing-form .publication-fact-group:not([open]) > .form-grid {
-    display: none;
+.dashboard-client
+  #listing-form
+  .publication-fact-group:not([open])
+  > .form-grid {
+  display: none;
 }
 
-.dashboard-client #listing-form .publication-fact-group :is(.field, input, select, textarea) {
-    box-sizing: border-box;
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: anywhere;
+.dashboard-client
+  #listing-form
+  .publication-fact-group:not([open])
+  > .publication-group-description {
+  display: none;
 }
 
-.dashboard-client #listing-form .publication-fact-group :is(input, select, textarea) {
-    width: 100%;
+.dashboard-client #listing-form .publication-group-description {
+  margin: 16px 16px 0;
+  font-size: 13px;
+}
+
+.dashboard-client #listing-form .publication-context {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  margin: 0 0 28px;
+}
+
+.dashboard-client #listing-form .publication-context[hidden],
+.dashboard-client #listing-form .publication-context [hidden] {
+  display: none;
+}
+
+.dashboard-client #listing-form .publication-context header h3 {
+  margin: 0 0 8px;
+  color: var(--client-forest);
+  font-size: clamp(24px, 4vw, 36px);
+  line-height: 1.15;
+}
+
+.dashboard-client #listing-form .publication-context header p {
+  margin: 0;
+  max-width: 60ch;
+}
+
+.dashboard-client
+  #listing-form
+  :is(.publication-context-choices, .publication-context-categories) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.dashboard-client #listing-form .publication-context-categories {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.dashboard-client #listing-form .publication-context-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 112px;
+  padding: 20px;
+  border: 2px solid var(--client-line);
+  border-radius: 12px;
+  background: var(--client-surface);
+  color: var(--client-forest);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: none;
+}
+
+.dashboard-client #listing-form .publication-context-card strong {
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.dashboard-client #listing-form .publication-context-card span {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.dashboard-client #listing-form .publication-context-card svg {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.dashboard-client #listing-form .publication-context-card:hover {
+  border-color: var(--client-sage);
+}
+
+.dashboard-client #listing-form .publication-context-card[aria-pressed="true"] {
+  background: var(--client-forest);
+  border-color: var(--client-sage);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--client-sage);
+}
+
+.dashboard-client
+  #listing-form
+  .publication-context
+  :is(button, input, select):focus-visible {
+  outline: 3px solid var(--client-forest);
+  outline-offset: 3px;
+}
+
+.dashboard-client #listing-form .publication-context :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+
+.dashboard-client #listing-form .publication-context :is(label, p) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-client #listing-form .publication-context > p {
+  margin: 0;
+}
+
+.dashboard-client
+  #listing-form
+  .publication-context
+  :is([data-context-review], [data-context-error]) {
+  padding: 12px 16px;
+  border-left: 3px solid #9a5a29;
+  background: #faf2e8;
+  color: #663b1c;
+}
+
+.dashboard-client #listing-form .publication-context [aria-invalid="true"] {
+  border-color: #9a5a29;
+}
+
+.dashboard-client #listing-form #publication-context-next {
+  justify-self: start;
+  max-width: 100%;
+  min-height: 48px;
+  white-space: normal;
+}
+
+.dashboard-client
+  #listing-form
+  :is(.publication-fact-group, .publication-recommended-fields)
+  :is(.field, input, select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-client
+  #listing-form
+  :is(.publication-fact-group, .publication-recommended-fields)
+  :is(input, select, textarea) {
+  width: 100%;
 }
 
 @media (max-width: 600px) {
-    .dashboard-client #listing-form .publication-fact-group > .form-grid {
-        grid-template-columns: minmax(0, 1fr);
-        padding: 14px;
-    }
+  .dashboard-client #listing-form .publication-fact-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-client #listing-form .publication-context-categories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-client #listing-form .publication-context-card {
+    padding: 16px;
+  }
+
+  .dashboard-client #listing-form .publication-recommended-fields > .form-grid,
+  .dashboard-client #listing-form .publication-fact-group > .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
 }

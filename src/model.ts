@@ -456,8 +456,11 @@ export function filterListings(
   });
 }
 
-export function formatPrice(listing: Listing, locale = "en"): string {
-  if (listing.price === null) return "On request";
+export function formatPriceParts(
+  listing: Listing,
+  locale = "en",
+): { amount: string; original: string | null } {
+  if (listing.price === null) return { amount: "On request", original: null };
   let price: string;
   try {
     const fractionalFiat =
@@ -483,14 +486,24 @@ export function formatPrice(listing: Listing, locale = "en"): string {
     ? `${price} / ${listing.frequency}`
     : price;
   const converted = convertPrice(listing.price, listing.currency);
-  if (!converted) return original;
+  if (!converted) return { amount: original, original: null };
   const estimate = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: converted.currency,
     minimumFractionDigits: converted.currency === "BTC" ? 8 : 0,
     maximumFractionDigits: converted.currency === "BTC" ? 8 : 2,
   }).format(converted.value);
-  return `${estimate}${listing.frequency ? ` / ${listing.frequency}` : ""} (estimate; original asking price: ${original})`;
+  return {
+    amount: `${estimate}${listing.frequency ? ` / ${listing.frequency}` : ""}`,
+    original,
+  };
+}
+
+export function formatPrice(listing: Listing, locale = "en"): string {
+  const { amount, original } = formatPriceParts(listing, locale);
+  return original
+    ? `${amount} (estimate; original asking price: ${original})`
+    : amount;
 }
 
 export function buildListingTags(

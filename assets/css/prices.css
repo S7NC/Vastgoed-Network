@@ -1,0 +1,5 @@
+.price-display[data-price-converted] { display: block; max-width: 100%; font-size: 16px; line-height: 1.4; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.price-conversion-note { display: block; margin-top: 4px; color: var(--muted, #68756e); font: 400 11px/1.5 var(--sans, sans-serif); letter-spacing: 0; overflow-wrap: anywhere; }
+.listing-price .price-display[data-price-converted] { font-size: 20px; }
+.home-spotlight-price .price-display[data-price-converted] { font-size: 12px; }
+.home-spotlight-price .price-conversion-note { font-size: 10px; }

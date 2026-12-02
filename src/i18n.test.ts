@@ -13,6 +13,7 @@ import type { ViteDevServer } from "vite";
 import nl from "./locales/nl";
 import fr from "./locales/fr";
 import de from "./locales/de";
+import { languageCatalog } from "./languages";
 import {
   getLanguage,
   getLocale,
@@ -27,6 +28,25 @@ import {
 afterEach(() => setLanguage("en"));
 
 describe("language resolution", () => {
+  it("keeps metadata separate from translation support, including RTL languages", () => {
+    expect(languageCatalog.yi.dir).toBe("rtl");
+    for (const [code, metadata] of Object.entries(languageCatalog)) {
+      expect(metadata.nativeName.trim()).not.toBe("");
+      expect(Intl.getCanonicalLocales(metadata.locale)).toHaveLength(1);
+      expect(["ltr", "rtl"]).toContain(metadata.dir);
+      if (["en", "nl", "fr", "de"].includes(code)) continue;
+      expect(resolveLanguage(`?lang=${code}`, code, [metadata.locale])).toBe(
+        "en",
+      );
+      setLanguage(code as Language);
+      expect(getLanguage()).toBe("en");
+    }
+    for (const code of "bg hr cs da nl en et fi fr de el hu ga it lv lt mt pl pt ro sk sl es sv".split(
+      " ",
+    ))
+      expect(Object.hasOwn(languageCatalog, code)).toBe(true);
+    expect(resolveLanguage("?lang=yi", "uk", ["ru-RU", "fr-CA"])).toBe("fr");
+  });
   it("uses query, storage, browser preferences, then English in that order", () => {
     expect(resolveLanguage("?page=listing&lang=de", "fr", ["nl-BE"])).toBe(
       "de",
@@ -196,6 +216,128 @@ describe.runIf(process.env.I18N_BROWSER_TESTS === "1")(
     afterAll(async () => {
       await browser?.close();
       await server?.close();
+    });
+
+    it("mounts native selects only for translated locales and synchronizes them with sidebar flags", async () => {
+      await page.setContent(
+        '<form><div class="footer-preferences"><div data-language-slot data-language-presentation="select"></div></div><input value="Keep my text"></form><aside class="client-sidebar-footer"><div data-language-slot></div></aside>',
+      );
+      await page.evaluate(async () => {
+        const m = await new Function("return import('/src/i18n.ts')")();
+        document.documentElement.dir = "rtl";
+        m.initI18n();
+        m.setLanguage("en");
+        const slot = document.querySelector(
+          '[data-language-presentation="select"]',
+        )!;
+        m.mountLanguageSelector(slot);
+        m.mountLanguageSelector(slot);
+        document.querySelector("form")!.addEventListener("submit", (event) => {
+          event.preventDefault();
+          document.body.dataset.submitted = "true";
+        });
+      });
+      const select = page.getByRole("combobox", {
+        name: "Language",
+        exact: true,
+      });
+      expect(await select.count()).toBe(1);
+      expect(await select.locator("option").allTextContents()).toEqual([
+        "English",
+        "Nederlands",
+        "Français",
+        "Deutsch",
+      ]);
+      expect(
+        await select
+          .locator("option")
+          .evaluateAll((options) =>
+            options.map((option) => (option as HTMLOptionElement).value),
+          ),
+      ).toEqual(["en", "nl", "fr", "de"]);
+      expect(
+        await page
+          .locator(".footer-preferences [data-language-button]")
+          .count(),
+      ).toBe(0);
+      expect(await page.locator("aside [data-language-button]").count()).toBe(
+        4,
+      );
+      expect(await page.locator("html").getAttribute("dir")).toBe("ltr");
+      await select.selectOption("nl");
+      expect(await page.locator("html").getAttribute("lang")).toBe("nl");
+      expect(
+        await page.evaluate(() => localStorage.getItem("vastgoed-language")),
+      ).toBe("nl");
+      expect(
+        await page
+          .locator('[data-language-button="nl"]')
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      await page.evaluate(async () => {
+        const slot = document.createElement("div");
+        slot.dataset.languageSlot = "";
+        slot.dataset.languagePresentation = "select";
+        document.body.append(slot);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const m = await new Function("return import('/src/i18n.ts')")();
+        const selects = document.querySelectorAll("select");
+        selects[0].value = "de";
+        m.translate();
+      });
+      expect(
+        await page
+          .locator("select")
+          .evaluateAll((selects) =>
+            selects.map((select) => (select as HTMLSelectElement).value),
+          ),
+      ).toEqual(["nl", "nl"]);
+      await page.getByRole("button", { name: "Français", exact: true }).click();
+      expect(
+        await page
+          .locator("select")
+          .evaluateAll((selects) =>
+            selects.map((select) => (select as HTMLSelectElement).value),
+          ),
+      ).toEqual(["fr", "fr"]);
+      await page.evaluate(async () => {
+        const m = await new Function("return import('/src/i18n.ts')")();
+        for (const code of ["de", "nl", "en", "fr"]) {
+          m.setLanguage(code);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        m.setLanguage("yi");
+      });
+      expect(
+        await page
+          .getByRole("combobox", { name: "Langue", exact: true })
+          .count(),
+      ).toBe(2);
+      for (const selector of await page.locator("select").all()) {
+        expect(await selector.locator("option").allTextContents()).toEqual([
+          "English",
+          "Nederlands",
+          "Français",
+          "Deutsch",
+        ]);
+        expect(await selector.inputValue()).toBe("fr");
+      }
+      expect(await page.locator("html").getAttribute("dir")).toBe("ltr");
+      expect(await page.locator("input").inputValue()).toBe("Keep my text");
+      expect(
+        await page.locator("body").getAttribute("data-submitted"),
+      ).toBeNull();
+      await page.goto(`${origin}/i18n-test`);
+      expect(
+        await page.evaluate(async () => {
+          const m = await new Function("return import('/src/i18n.ts')")();
+          m.initI18n();
+          return {
+            language: m.getLanguage(),
+            dir: document.documentElement.dir,
+          };
+        }),
+      ).toEqual({ language: "fr", dir: "ltr" });
     });
 
     it("mounts accessible flag buttons once and synchronizes new controls without changing forms", async () => {

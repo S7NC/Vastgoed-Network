@@ -37,6 +37,10 @@
     background: var(--client-forest);
     color: var(--client-surface);
 }
+.dashboard-client .composer-progress:has([data-composer-go="0"]) ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dashboard-client .publication-details-intro { margin-bottom: 24px; }
+.dashboard-client .publication-details-intro > p { max-width: 640px; color: var(--client-muted); font-size: 13px; }
+.dashboard-client .publication-selection-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--client-line); border-radius: 8px; background: var(--client-sage); font-size: 13px; }
 .dashboard-client #composer-status {
     padding: 12px 0 20px;
     color: var(--client-muted);
@@ -46,7 +50,12 @@
 .dashboard-client #listing-form [hidden] { display: none !important; }
 .dashboard-client #listing-form > .actions { flex-wrap: wrap; }
 .dashboard-client .composer-publication-note { color: var(--client-muted); }
+.dashboard-client .composer-draft-status { margin-top: 16px; color: var(--client-muted); font-size: 12px; }
+.dashboard-client .composer-photo-preparation { margin-block: 24px; padding: 18px; border: 1px solid var(--client-line); border-radius: 8px; }
+.dashboard-client .composer-photo-preparation > summary { cursor: pointer; font-weight: 600; }
+.dashboard-client .composer-photo-preparation > p { margin-block: 16px; color: var(--client-muted); font-size: 13px; }
 @media (max-width: 600px) {
+    .dashboard-client .composer-progress:has([data-composer-go="0"]) ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dashboard-client .composer-progress button { flex-direction: column; align-items: flex-start; padding: 10px; font-size: 12px; }
     .dashboard-client #listing-form > .actions > button { flex: 1 1 100%; }
 }

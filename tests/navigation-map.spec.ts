@@ -118,10 +118,11 @@ test("Home shows all active transactions and submits search parameters to Search
   await network(page);
   await page.goto("/");
   await expect(page.locator(".property-card")).toHaveCount(3);
-  await expect(page.locator("#home-title")).toHaveText(
-    "A place for what comes next.",
-  );
+  await expect(page.locator("#home-title")).toHaveText("3 listings loaded");
   const form = page.locator("#search-form");
+  await expect(form.locator('[name="location"]')).toHaveAccessibleName(
+    "Place or region",
+  );
   await form.locator('[name="transaction"][value="rent"]').check();
   await form.locator('[name="location"]').fill("Delft");
   await expect(page.locator(".property-card")).toHaveCount(3);
@@ -153,9 +154,10 @@ for (const width of [390, 768, 1100, 1280]) {
       ),
     ).toHaveCount(0);
     await expect(
-      page.locator(
-        ".site-footer [data-language-slot] [data-language-button]:visible",
-      ),
+      page.locator(".site-footer [data-language-select]"),
+    ).toBeVisible();
+    await expect(
+      page.locator(".site-footer [data-language-select] option"),
     ).toHaveCount(4);
     await expect(
       page.locator(
@@ -223,9 +225,7 @@ for (const width of [390, 768, 1100, 1280]) {
     await expect(page).toHaveURL("http://127.0.0.1:5173/");
     await expect(page.locator(".home-search #search-form")).toBeVisible();
     await expect(page.locator("#property-map")).toHaveCount(0);
-    await expect(page.locator("#home-title")).toHaveText(
-      "A place for what comes next.",
-    );
+    await expect(page.locator("#home-title")).toHaveText("3 listings loaded");
     await openMenu(page);
     await panel
       .getByRole("link", { name: "How it works", exact: true })

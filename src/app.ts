@@ -11,6 +11,7 @@ import "../assets/css/publication-profile.css";
 import {
   filterListings,
   formatPrice as rawFormatPrice,
+  formatPriceParts,
   latestListings,
   parseListing,
   safeUrl,
@@ -56,13 +57,34 @@ import { renderListingDetail, bindListingGallery } from "./listing-view";
 import { createEmailView } from "./email-view";
 import { createPublishingIdentity } from "./publishing-identity";
 import { showSignIn, type SignerSession } from "./signer-session";
+import { discoverProfile, parseProfileMetadata } from "./profile-discovery";
 import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
 import { renderAbout } from "./about";
 import { homeHeroMarkup, renderHomeSpotlight } from "./home";
+import { renderPrice } from "./price-view";
+import {
+  validatePublicationContext,
+  humanizePublicationValue,
+} from "./publication-presentation";
 import { initCurrency } from "./currency";
 import { mountLocationPicker } from "./location-picker";
+import { mountPublicationLocation } from "./publication-location";
+import { mountPublicationPricing } from "./publication-pricing";
+import { mountPublicationDetails } from "./publication-details";
+import {
+  clearPublicationErrors,
+  mountPublicationValidation,
+  revealPublicationError,
+} from "./publication-validation";
+import { renderPublicationReview } from "./publication-review";
+import { mountExistingPhotos } from "./listing-photo-gallery";
+import { normalizeCountry, populateCountrySelect } from "./countries";
+import "../assets/css/publication-pricing.css";
+import "../assets/css/publication-review.css";
+import "../assets/css/publication-details.css";
+import "../assets/css/listing-photo-gallery.css";
 import { brandMarkup } from "./brand";
 
 const app = document.querySelector<HTMLElement>("#app");
@@ -105,19 +127,23 @@ let publishing = false;
 let identityGeneration = 0;
 let restoreAttempt = 0;
 let profileReady = false;
-let reports: string[] = [];
+let profileDiscoveryStatus = "";
+let profileDiscoveryIncomplete = false;
 let dashboardLoading = false;
 let dashboardReports: string[] = [];
 let dashboardLoad = 0;
 let accountWriteRelays: string[] = [];
 let composerIdentityAdopted = false;
 let uploadingPhotos = false;
-let composerStep = 1;
+let composerStep = 0;
+let composerContextConfirmed = false;
 let composerAcknowledged = false;
 let composerComplete = false;
 let composerPendingId = "";
 let composerPublication: "initial" | "media" | "photos" | null = null;
 let composerValues: Record<string, FormDataEntryValue> | null = null;
+let composerDraftBaseline: string | null = null;
+let composerDraftSavedAt: number | null = null;
 let resetComposer = false;
 let retryingPublication = false;
 const queuedPhotos: {
@@ -132,14 +158,19 @@ let detailContext:
 let previewDialog: HTMLDialogElement | undefined;
 let previewListing: Listing | undefined;
 const priceListings = new Map<string, Listing>();
-const formatPrice = (listing: Listing) => {
+const formatPrice = (listing: Listing, compact = false) => {
   if (listing.price === null) return t("On request");
-  const amount = rawFormatPrice({ ...listing, frequency: "" }, getLocale());
+  const parts = compact
+    ? formatPriceParts({ ...listing, frequency: "" }, getLocale())
+    : null;
+  const amount = parts
+    ? `${parts.original ? "~ " : ""}${parts.amount}`
+    : rawFormatPrice({ ...listing, frequency: "" }, getLocale());
   return listing.frequency ? `${amount} / ${t(listing.frequency)}` : amount;
 };
 const priceMarkup = (listing: Listing) => {
   priceListings.set(listing.address, listing);
-  return `<span data-price-address="${escape(listing.address)}">${escape(formatPrice(listing))}</span>`;
+  return `<span data-price-address="${escape(listing.address)}">${renderPrice(listing)}</span>`;
 };
 
 const escape = (value: unknown) =>
@@ -325,8 +356,8 @@ function initSearch() {
       <div class="property-searchbar ${home ? "home-searchbar" : ""}">
         ${home ? `<fieldset class="transaction-toggle"><legend>Looking to</legend><label><input type="radio" name="transaction" value="sale" ${get("transaction") !== "rent" ? "checked" : ""}><span>For sale</span></label><label><input type="radio" name="transaction" value="rent" ${get("transaction") === "rent" ? "checked" : ""}><span>For rent</span></label></fieldset>` : ""}
         <div class="search-primary">
-          ${field("location", "Location", get("location"), "search", 'placeholder="City, region or country"')}
-          ${home ? "" : field("query", "City, region or keywords", get("query"), "search", 'placeholder="Where would you like to live?"')}
+          ${field("location", "Place or region", get("location"), "search", 'placeholder="City or region"')}
+          ${home ? "" : field("query", "Keywords", get("query"), "search", 'placeholder="Search listing text"')}
           ${
             home
               ? ""
@@ -358,7 +389,7 @@ function initSearch() {
           home
             ? ""
             : `<div class="advanced-filters" id="advanced-filters">
-          ${field("country", "Country code", get("country"), "text", 'placeholder="NL, BE, US" maxlength="2"')}
+          ${select("country", "Country", [["", "All countries"]], "")}
           ${field("currency", "Currency", get("currency"), "text", 'placeholder="EUR, USD" maxlength="3"')}
           ${field("minPrice", "Minimum price", get("minPrice"), "number", 'min="0" step="any"')}
           ${field("maxPrice", "Maximum price", get("maxPrice"), "number", 'min="0" step="any"')}
@@ -381,7 +412,7 @@ function initSearch() {
       </div>
       <p class="search-validation" id="search-validation" role="status" hidden></p>
     </form>
-    ${home ? `<section class="home-collection-heading" id="home-listings" aria-labelledby="home-collection-title"><div><p class="eyebrow">Explore the collection</p><h2 id="home-collection-title">A little closer to your next place.</h2><p>Recent listings from the network. Sale, rent, and listings awaiting classification.</p></div><a class="home-browse-link" href="${escape(route("search"))}">Browse all properties <span aria-hidden="true">&#8599;</span></a></section><div class="home-network-line"><span class="network-live" aria-hidden="true"></span><strong data-loaded-count>0</strong><span>active listings loaded</span></div>` : ""}
+    ${home ? `<section class="home-collection-heading" id="home-listings" aria-labelledby="home-collection-title"><div><p class="eyebrow">Explore the collection</p><h2 id="home-collection-title">A little closer to your next place.</h2><p>Recent listings from the network. Sale, rent, and listings awaiting classification.</p></div><a class="home-browse-link" href="${escape(route("search"))}">Browse all properties <span aria-hidden="true">&#8599;</span></a></section>` : ""}
     <div class="search-overview">
       <div class="search-result-heading"><h2><span data-match-count>0</span> properties to explore</h2><p id="result-count" role="status" aria-live="polite"></p></div>
       <div class="search-tools">
@@ -416,9 +447,27 @@ function initSearch() {
       </aside>`
       }
     </div>
-    <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>
-    <p class="search-disclaimer">Listings are retrieved only from relay.vastgoed.net, not a complete market index. A signature does not verify property ownership. Verify properties and publishers independently.</p>
-    <details class="coverage-details"><summary>Listing relay coverage</summary><p>Listings and deletion requests are read only from wss://relay.vastgoed.net. Custom relays and shared-link hints cannot change this source.</p><p id="relay-reports" class="muted"></p></details>`;
+    <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>`;
+  const searchCountry = document.querySelector<HTMLSelectElement>(
+    '#search-form [name="country"]',
+  );
+  if (searchCountry) {
+    const localizeCountry = () =>
+      populateCountrySelect(searchCountry, getLanguage(), t("All countries"));
+    populateCountrySelect(
+      searchCountry,
+      getLanguage(),
+      t("All countries"),
+      get("country"),
+    );
+    window.addEventListener("vastgoed:languagechange", localizeCountry);
+    const code = get("country");
+    if (code && code !== normalizeCountry(code)) {
+      const url = new URL(location.href);
+      url.searchParams.set("country", normalizeCountry(code));
+      history.replaceState(null, "", url);
+    }
+  }
   if (home)
     document
       .querySelector("#home-search-slot")!
@@ -678,7 +727,6 @@ function renderResults() {
   if (spotlight)
     renderHomeSpotlight(spotlight, filtered, {
       href: addressLink,
-      price: formatPrice,
     });
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULTS_PER_PAGE));
   const currentPage = Math.min(resultsPage, pageCount);
@@ -699,6 +747,14 @@ function renderResults() {
   }
   document.querySelector("[data-loaded-count]")!.textContent =
     all.length.toLocaleString(getLocale());
+  const homeCountLabel = document.querySelector<HTMLElement>(
+    "[data-home-listing-label]",
+  );
+  if (homeCountLabel) {
+    const key = all.length === 1 ? "listing loaded" : "listings loaded";
+    homeCountLabel.dataset.i18n = key;
+    homeCountLabel.textContent = t(key);
+  }
   document.querySelector("[data-match-count]")!.textContent =
     filtered.length.toLocaleString(getLocale());
   document
@@ -801,7 +857,7 @@ function renderResults() {
       const pin = existing?.getElement() ?? document.createElement("button");
       pin.setAttribute("type", "button");
       pin.classList.add("property-price-pin");
-      pin.textContent = formatPrice(listing);
+      pin.textContent = formatPrice(listing, true);
       pin.setAttribute(
         "aria-label",
         `${listing.title}, ${formatPrice(listing)}`,
@@ -833,7 +889,6 @@ async function loadSearch() {
   try {
     const result = await discover(relays, until);
     merge(result.events);
-    reports = result.reports;
     const batchTimes = result.events
       .filter((event) => event.kind === 30402)
       .map((event) => event.created_at);
@@ -844,8 +899,6 @@ async function loadSearch() {
         .map((event) => event.pubkey),
     );
     await writeLocal("events", events);
-    document.querySelector("#relay-reports")!.textContent =
-      `${reports.join(" · ")}. Empty responses can indicate no matches, access restrictions, or timeouts; they do not establish complete coverage.`;
   } finally {
     searchBusy = false;
     if (button) button.disabled = false;
@@ -1071,6 +1124,13 @@ async function signedPublish(
   } finally {
     publishing = false;
     updateComposerControls();
+    if (
+      !pendingUnresolved &&
+      composerAcknowledged &&
+      composerStep === 3 &&
+      !uploadingPhotos
+    )
+      focusComposerStep();
   }
 }
 
@@ -1140,6 +1200,14 @@ async function sendPending() {
   } finally {
     retryingPublication = false;
     updateComposerControls();
+    if (
+      !pendingUnresolved &&
+      composerAcknowledged &&
+      composerStep === 3 &&
+      !publishing &&
+      !uploadingPhotos
+    )
+      focusComposerStep();
   }
 }
 
@@ -1179,21 +1247,13 @@ async function loadDashboard() {
   const key = pubkey;
   dashboardLoading = true;
   profileReady = false;
+  profileDiscoveryStatus = "Loading your Nostr profile…";
+  profileDiscoveryIncomplete = false;
   dashboardReports = ["Discovering your profile and advertised relays…"];
-  renderDashboard();
   const current = () =>
     key === pubkey &&
     generation === identityGeneration &&
     load === dashboardLoad;
-  const bootstrap = [...new Set([...DEFAULT_RELAYS, ...relays])];
-  const metadata = await Promise.allSettled([
-    query(bootstrap, { authors: [key], kinds: [10002], limit: 10 }),
-    query(bootstrap, { authors: [key], kinds: [0], limit: 10 }),
-  ]);
-  if (!current()) return;
-  metadata.forEach((result) => {
-    if (result.status === "fulfilled") merge(result.value);
-  });
   const newest = (kind: number) =>
     events
       .filter((e) => e.pubkey === key && e.kind === kind)
@@ -1202,57 +1262,71 @@ async function loadDashboard() {
       )[0];
   profileEvent = newest(0);
   relayEvent = newest(10002);
-  const advertised = (relayEvent?.tags ?? [])
-    .filter((tag) => tag[0] === "r" && tag[2] !== "read")
-    .flatMap((tag) => {
-      try {
-        return relayUrls(tag[1]);
-      } catch {
-        return [];
-      }
-    });
-  const sources = [OWN_RELAY];
-  accountWriteRelays = [...new Set(advertised)].slice(0, 8);
-  dashboardReports = sources.map((url) => `${new URL(url).host}: searching`);
   renderDashboard();
-  // Query all of this author's listings, but only on the Vastgoed relay.
-  const results = await Promise.allSettled(
-    sources.map(async (url) => {
-      const [listings, deletions, profiles] = await Promise.all([
-        query([url], { authors: [key], kinds: [30402], limit: 300 }),
-        query([url], { authors: [key], kinds: [5], limit: 300 }),
-        query([url], { authors: [key], kinds: [0], limit: 5 }),
+  const metadata = discoverProfile(key, relays, events, (incoming) => {
+    if (!current()) return;
+    const previousProfile = profileEvent?.id;
+    const previousRelays = relayEvent?.id;
+    merge(incoming);
+    profileEvent = newest(0);
+    relayEvent = newest(10002);
+    if (
+      profileEvent?.id !== previousProfile ||
+      relayEvent?.id !== previousRelays
+    )
+      renderDashboard();
+  })
+    .then((result) => {
+      if (!current()) return;
+      merge(
+        [result.profile, result.relayList].filter(
+          (event): event is Event => !!event,
+        ),
+      );
+      accountWriteRelays = result.writeRelays;
+      profileDiscoveryIncomplete = result.failedRelays.length > 0;
+    })
+    .catch(() => {
+      if (current()) profileDiscoveryIncomplete = true;
+    });
+  // Profile metadata may use external relays; properties and deletions never do.
+  const properties = (async () => {
+    try {
+      const [listings, deletions] = await Promise.all([
+        query([OWN_RELAY], { authors: [key], kinds: [30402], limit: 300 }),
+        query([OWN_RELAY], { authors: [key], kinds: [5], limit: 300 }),
       ]);
       if (current()) {
-        merge([...listings, ...deletions, ...profiles]);
-        const index = sources.indexOf(url);
-        dashboardReports[index] =
-          `${new URL(url).host}: ${listings.length} listing events returned`;
+        merge([...listings, ...deletions]);
+        dashboardReports = [
+          `${new URL(OWN_RELAY).host}: ${listings.length} listing events returned`,
+        ];
         updateDashboardCoverage();
       }
-      return listings;
-    }),
-  );
+    } catch {
+      if (current())
+        dashboardReports = [`${new URL(OWN_RELAY).host}: request failed`];
+    }
+  })();
+  await Promise.all([metadata, properties]);
   if (!current()) return;
-  results.forEach((result, index) => {
-    if (result.status === "rejected")
-      dashboardReports[index] =
-        `${new URL(sources[index]).host}: request failed`;
-  });
   profileEvent = newest(0);
-  profileReady = true;
+  relayEvent = newest(10002);
+  profileReady = parseProfileMetadata(profileEvent) !== null;
+  profileDiscoveryStatus = !profileReady
+    ? "The latest profile contains invalid metadata. Editing is disabled to avoid replacing it."
+    : profileDiscoveryIncomplete
+      ? "Some profile relays could not be reached. Loaded metadata may be incomplete."
+      : profileEvent
+        ? "Your Nostr profile is loaded."
+        : "No profile was found on the queried relays. You can create one, but an existing profile may be stored elsewhere.";
   dashboardLoading = false;
   renderDashboard();
   await writeLocal("events", events);
 }
 
 function profileData(event?: Event): Record<string, unknown> {
-  try {
-    const data = JSON.parse(event?.content ?? "{}");
-    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
-  } catch {
-    return {};
-  }
+  return parseProfileMetadata(event) ?? {};
 }
 
 const clientViews = [
@@ -1371,11 +1445,10 @@ function mountClientShell(views: Record<string, HTMLElement>) {
       : "No listings found on relay.vastgoed.net. Listings stored only on other relays are not shown.";
   const profile = profileData(profileEvent);
   const avatar = safeUrl(String(profile.picture ?? ""));
-  const name = String(
-    profile.display_name ||
-      profile.name ||
-      (pubkey ? "Nostr account" : "Not connected"),
-  );
+  const name =
+    [profile.display_name, profile.displayName, profile.name].find(
+      (value): value is string => typeof value === "string" && !!value.trim(),
+    ) ?? (pubkey ? "Nostr account" : "Not connected");
   const icon = (path: string) =>
     `<svg class="client-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
   const retry = app.querySelector<HTMLElement>("#retry-publish");
@@ -1411,6 +1484,7 @@ function mountClientShell(views: Record<string, HTMLElement>) {
       if (link.dataset.clientNav === "editor" && editing) {
         event.preventDefault();
         if (composerLocked()) return;
+        if (!confirmDiscardComposer()) return;
         resetComposer = true;
         editing = null;
         clearQueuedPhotos();
@@ -1419,6 +1493,11 @@ function mountClientShell(views: Record<string, HTMLElement>) {
       }
     }),
   );
+  const accountAction = app.querySelector<HTMLButtonElement>("#switch-account");
+  if (accountAction) {
+    accountAction.dataset.i18n = pubkey ? "Log out" : "Connect an account";
+    accountAction.textContent = t(accountAction.dataset.i18n);
+  }
   app.querySelector("#switch-account")?.addEventListener("click", () => {
     if (pubkey) run(connect);
     else app?.querySelector<HTMLInputElement>('[name="npub"]')?.focus();
@@ -1479,7 +1558,10 @@ function renderDashboard() {
   const previousForm = app.querySelector<HTMLFormElement>("#listing-form");
   if (resetComposer) {
     composerValues = null;
-    composerStep = 1;
+    composerStep = editing ? 1 : 0;
+    composerContextConfirmed = !!editing;
+    composerDraftBaseline = null;
+    composerDraftSavedAt = null;
     composerAcknowledged = false;
     composerComplete = false;
     composerPendingId = "";
@@ -1491,7 +1573,7 @@ function renderDashboard() {
   if (!pubkey || (!editing && composerAcknowledged)) {
     composerAcknowledged = false;
     composerComplete = false;
-    composerStep = 1;
+    if (composerStep > 1) composerStep = 1;
   }
   if (!pending) composerPendingId = "";
   let anonymousLogin: HTMLElement | undefined;
@@ -1667,7 +1749,7 @@ function renderDashboard() {
   if (!pubkey)
     editorPanel.insertAdjacentHTML(
       "afterbegin",
-      '<div class="guest-composer-intro"><p class="eyebrow">Publish for free</p><h2>Start with your property, not an account.</h2><p>Add your property details, choose a publishing identity, then add photographs. No email signup is needed.</p></div>',
+      '<div class="guest-composer-intro"><p class="eyebrow">Publish for free</p><p>Choose your property type. We will take it from there.</p></div>',
     );
   editorPanel
     .querySelector("#listing-form .actions")
@@ -1683,8 +1765,12 @@ function renderDashboard() {
     );
   const composerForm =
     editorPanel.querySelector<HTMLFormElement>("#listing-form")!;
-  mountPublicationControls(composerForm, editing);
+  const publicationControls = mountPublicationControls(composerForm, editing);
+  const locationControls = mountPublicationLocation(composerForm, editing);
+  const pricingControls = mountPublicationPricing(composerForm, editing);
+  const detailControls = mountPublicationDetails(composerForm, editing);
   mountLocationPicker(composerForm);
+  mountExistingPhotos(composerForm);
   composerForm.noValidate = true;
   if (composerValues)
     for (const [name, value] of Object.entries(composerValues)) {
@@ -1697,6 +1783,22 @@ function renderDashboard() {
         (control as HTMLInputElement).value = value;
     }
   composerForm.dispatchEvent(new Event("change"));
+  const contextStep = publicationControls.context;
+  if (!contextStep && composerStep === 0) composerStep = 1;
+  if (contextStep) {
+    editorPanel.querySelector(":scope > h2")?.setAttribute("hidden", "");
+    const optional = composerForm.querySelector(
+      ".publication-optional-sections",
+    );
+    const description = composerForm
+      .querySelector('[name="description"]')
+      ?.closest("label");
+    if (optional && description) optional.before(description);
+  }
+  locationControls.refresh();
+  pricingControls.refresh();
+  detailControls.refresh();
+  contextStep?.remove();
   const infoStep = document.createElement("div");
   infoStep.dataset.composerStep = "1";
   const photoStep = document.createElement("div");
@@ -1713,7 +1815,34 @@ function renderDashboard() {
     photoStep.append(composerForm.firstElementChild);
   publishingIdentity.element.dataset.composerStep = "2";
   composerForm.prepend(infoStep);
+  if (contextStep) {
+    contextStep.dataset.composerStep = "0";
+    infoStep.before(contextStep);
+    infoStep.insertAdjacentHTML(
+      "afterbegin",
+      '<div class="publication-details-intro"><h3>Tell us about the property</h3><p>Only the details that fit your property are shown. Optional information can be added below.</p><div class="publication-selection-summary"><span data-context-summary data-user-content></span><button type="button" class="button-secondary button-small" id="change-publication-context">Change property type</button></div></div>',
+    );
+  }
   publishingIdentity.element.after(photoStep);
+  const review = document.createElement("div");
+  review.dataset.composerStep = "2";
+  review.dataset.publicationReview = "";
+  publishingIdentity.element.before(review);
+  composerForm.dataset.reviewTime = String(now());
+  const localPhotos = document.createElement("details");
+  localPhotos.className = "composer-photo-preparation";
+  localPhotos.innerHTML =
+    "<summary>Prepare photos (optional)</summary><p>You publish the listing first. Selected files stay local until the listing is acknowledged and you choose to upload them.</p><div data-photo-preparation-host></div>";
+  infoStep.append(localPhotos);
+  const photoSelection = document.createElement("div");
+  photoSelection.dataset.photoSelection = "";
+  const photoInputLabel = photoStep
+    .querySelector("#image-upload")
+    ?.closest("label");
+  const photoQueue = photoStep.querySelector("#composer-photo-queue");
+  if (photoInputLabel) photoSelection.append(photoInputLabel);
+  if (photoQueue) photoSelection.append(photoQueue);
+  photoStep.append(photoSelection);
   photoStep.insertAdjacentHTML(
     "afterbegin",
     '<h3>Add photographs</h3><p>Your listing has been acknowledged. Register public pending photo hashes, upload photographs, then publish the image update at the same listing address. Pending hashes expire within one hour and do not appear in the gallery.</p><p id="pending-media-rollout" class="client-notice" hidden>Photo uploads are paused until the relay and Blossom pending-media checks are confirmed. You can still publish listing information or finish without photos.</p>',
@@ -1725,7 +1854,7 @@ function renderDashboard() {
     );
   composerForm.insertAdjacentHTML(
     "afterbegin",
-    '<nav class="composer-progress" aria-label="Publishing progress"><ol><li><button type="button" data-composer-go="1"><span>1</span>Listing info</button></li><li><button type="button" data-composer-go="2"><span>2</span>Sign &amp; publish</button></li><li><button type="button" data-composer-go="3"><span>3</span>Photos</button></li></ol></nav><p id="composer-status" role="status" aria-live="polite"></p>',
+    `<nav class="composer-progress" aria-label="Publishing progress"><ol>${contextStep ? '<li><button type="button" data-composer-go="0"><span>1</span>Property type</button></li>' : ""}<li><button type="button" data-composer-go="1"><span>${contextStep ? 2 : 1}</span>Property details</button></li><li><button type="button" data-composer-go="2"><span>${contextStep ? 3 : 2}</span>Sign &amp; publish</button></li><li><button type="button" data-composer-go="3"><span>${contextStep ? 4 : 3}</span>Photos</button></li></ol></nav><p id="composer-status" role="status" aria-live="polite"></p>`,
   );
   composerForm
     .querySelector(".actions")!
@@ -1733,6 +1862,48 @@ function renderDashboard() {
       "afterbegin",
       '<button type="button" id="composer-back" class="button-secondary">Back to info</button><button type="button" id="composer-next" class="button">Next: choose signer</button><button type="button" id="finish-listing" class="button-secondary">Finish without adding photos</button><button type="button" id="reconcile-pending-media" class="button-secondary" hidden>Reconcile expired photo registration</button>',
     );
+  const draftStatus = document.createElement("p");
+  draftStatus.id = "composer-draft-status";
+  draftStatus.className = "composer-draft-status";
+  draftStatus.setAttribute("role", "status");
+  draftStatus.setAttribute("aria-live", "polite");
+  composerForm.querySelector(".actions")!.after(draftStatus);
+  mountPublicationValidation(composerForm, {
+    revealContext(field) {
+      if (
+        contextStep &&
+        ["category", "transaction", "subtype", "propertyType"].includes(field)
+      ) {
+        composerStep = 0;
+        updateComposerControls();
+        return contextStep.querySelector<HTMLElement>(
+          field === "subtype" || field === "propertyType"
+            ? "[data-subtype-picker]"
+            : `[data-context-${field}]`,
+        );
+      }
+      if (field === "publicationLanguage")
+        return composerForm.querySelector<HTMLElement>(
+          "[data-publication-language]",
+        );
+      if (field === "status" || field === "availability")
+        return composerForm.querySelector<HTMLElement>(
+          "[data-publication-availability]",
+        );
+      if (field === "location_precision")
+        return composerForm.querySelector<HTMLElement>('[name="latitude"]');
+    },
+  });
+  composerForm.addEventListener("input", updateComposerControls);
+  composerForm.addEventListener("change", updateComposerControls);
+  composerForm.addEventListener("click", (event) => {
+    if ((event.target as Element).closest("[data-review-edit]")) {
+      if (publishing || retryingPublication || uploadingPhotos) return;
+      composerStep = 1;
+      updateComposerControls();
+      focusComposerStep();
+    }
+  });
   composerForm
     .querySelector("#reconcile-pending-media")!
     .addEventListener("click", () =>
@@ -1783,7 +1954,61 @@ function renderDashboard() {
         }
       }),
     );
+  const goToDetails = () => {
+    if (publishing || retryingPublication || uploadingPhotos) return false;
+    if (contextStep) {
+      composerStep = 0;
+      updateComposerControls();
+    }
+    if (contextStep && !publicationControls.validateContext()) {
+      composerStep = 0;
+      updateComposerControls();
+      return false;
+    }
+    composerContextConfirmed = true;
+    composerStep = 1;
+    updateComposerControls();
+    infoStep
+      .querySelector<HTMLElement>(
+        'input:not([type="hidden"]), select, textarea',
+      )
+      ?.focus();
+    return true;
+  };
+  contextStep
+    ?.querySelector("#publication-context-next")
+    ?.addEventListener("click", goToDetails);
+  composerForm.addEventListener("change", (event) => {
+    const target = event.target;
+    if (
+      contextStep &&
+      target instanceof HTMLElement &&
+      contextStep.contains(target)
+    ) {
+      composerContextConfirmed = false;
+      updateComposerControls();
+    }
+  });
+  composerForm
+    .querySelector("#change-publication-context")
+    ?.addEventListener("click", () => {
+      composerStep = 0;
+      updateComposerControls();
+      contextStep
+        ?.querySelector<HTMLElement>("[data-context-transaction]")
+        ?.focus();
+    });
   const validateInfo = () => {
+    clearPublicationErrors(composerForm);
+    const previousStep = composerStep;
+    if (contextStep && !composerContextConfirmed) {
+      composerStep = 0;
+      updateComposerControls();
+      if (!publicationControls.validateContext()) return false;
+      composerContextConfirmed = true;
+    }
+    composerStep = 1;
+    updateComposerControls();
     infoStep.hidden = false;
     const controls = infoStep.querySelectorAll<
       HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -1799,14 +2024,13 @@ function renderDashboard() {
         "validation",
         now(),
       );
+      composerStep = previousStep;
+      updateComposerControls();
       return true;
     } catch (error) {
       composerStep = 1;
       updateComposerControls();
-      message(
-        error instanceof Error ? error.message : "Review the listing fields.",
-        true,
-      );
+      revealPublicationError(composerForm, error);
       return false;
     }
   };
@@ -1814,6 +2038,7 @@ function renderDashboard() {
     if (!composerPendingId && !validateInfo()) return;
     composerStep = 2;
     updateComposerControls();
+    focusComposerStep();
   };
   composerForm
     .querySelector("#composer-next")!
@@ -1822,19 +2047,32 @@ function renderDashboard() {
     .querySelectorAll<HTMLButtonElement>("[data-composer-go]")
     .forEach((button) =>
       button.addEventListener("click", () => {
+        if (publishing || retryingPublication || uploadingPhotos) return;
         const step = Number(button.dataset.composerGo);
-        if (step === 2) goToSigner();
-        else if (step === 1 || composerAcknowledged) {
+        if (step === 0) {
+          composerStep = 0;
+          updateComposerControls();
+          focusComposerStep();
+        } else if (step === 2) goToSigner();
+        else if (step === 1) {
+          if (contextStep && !composerContextConfirmed) goToDetails();
+          else {
+            composerStep = 1;
+            updateComposerControls();
+          }
+        } else if (composerAcknowledged) {
           composerStep = step;
           updateComposerControls();
+          focusComposerStep();
         }
       }),
     );
   composerForm
     .querySelector("#composer-back")!
     .addEventListener("click", () => {
-      composerStep = 1;
+      composerStep = composerStep === 1 && contextStep ? 0 : 1;
       updateComposerControls();
+      focusComposerStep();
     });
   composerForm
     .querySelector("#finish-listing")!
@@ -1852,15 +2090,29 @@ function renderDashboard() {
       "beforebegin",
       '<button type="button" id="preview-listing" class="button-secondary">Preview listing</button>',
     );
-  editorPanel
-    .querySelector("h2")!
-    .insertAdjacentHTML(
-      "afterend",
-      '<p class="client-notice">Published descriptions, contact details, images and coordinates are public. Choose an extension or a new key pair to sign and publish. Keep your backup safe.</p>',
-    );
+  publishingIdentity.element.insertAdjacentHTML(
+    "beforeend",
+    '<p class="client-notice">Published descriptions, contact details, images and coordinates are public. Choose an extension or a new key pair to sign and publish. Keep your backup safe.</p>',
+  );
   const profilePanel = app
     .querySelector("#profile-form")!
     .closest<HTMLElement>("section")!;
+  const profileStatus = document.createElement("p");
+  profileStatus.id = "profile-discovery-status";
+  profileStatus.className = "muted";
+  profileStatus.setAttribute("role", "status");
+  profileStatus.setAttribute("aria-live", "polite");
+  profileStatus.dataset.i18n = profileDiscoveryStatus;
+  profileStatus.textContent = t(profileDiscoveryStatus);
+  profileStatus.hidden = !pubkey || !profileDiscoveryStatus;
+  profilePanel.querySelector("#profile-form")!.before(profileStatus);
+  if (
+    typeof profile.display_name !== "string" &&
+    typeof profile.displayName === "string"
+  )
+    profilePanel.querySelector<HTMLInputElement>(
+      '[name="display_name"]',
+    )!.value = profile.displayName;
   const relayPanel = app
     .querySelector("#settings-form")!
     .closest<HTMLElement>("section")!;
@@ -1900,6 +2152,7 @@ function renderDashboard() {
     email: emailPanel,
   });
   renderQueuedPhotos();
+  composerDraftBaseline ??= composerDraftSignature();
   updateComposerControls();
   document
     .querySelector("#upload-queued-photos")
@@ -1967,6 +2220,7 @@ function renderDashboard() {
     .forEach((control) => (control.disabled = !profileReady));
   document.querySelector("#new-listing")?.addEventListener("click", () => {
     if (composerLocked()) return;
+    if (!confirmDiscardComposer()) return;
     resetComposer = true;
     editing = null;
     clearQueuedPhotos();
@@ -1976,6 +2230,7 @@ function renderDashboard() {
   document.querySelector("#preview-listing")?.addEventListener("click", () =>
     run(async () => {
       const form = document.querySelector<HTMLFormElement>("#listing-form")!;
+      if (!validateInfo()) return;
       if (!form.reportValidity()) return;
       const input = listingInput(form);
       const tags = buildListingTags(input, "local-preview", now());
@@ -2024,6 +2279,7 @@ function renderDashboard() {
     .forEach((button) =>
       button.addEventListener("click", () => {
         if (composerLocked()) return;
+        if (!confirmDiscardComposer()) return;
         resetComposer = true;
         clearQueuedPhotos();
         editing =
@@ -2082,6 +2338,10 @@ function renderDashboard() {
       event.preventDefault();
       const form = event.currentTarget as HTMLFormElement;
       run(async () => {
+        if (composerStep === 0) {
+          goToDetails();
+          return;
+        }
         if (composerStep === 1) {
           goToSigner();
           return;
@@ -2182,8 +2442,15 @@ function renderDashboard() {
     });
   document.querySelector("#save-draft")?.addEventListener("click", () =>
     run(async () => {
+      if (publishing || retryingPublication || uploadingPhotos) return;
+      const savedForm =
+        document.querySelector<HTMLFormElement>("#listing-form")!;
+      const savedOwner = pubkey;
+      const savedSignature = composerDraftSignature();
+      const savedAt = Date.now();
       await writeLocal(`draft:${pubkey || "guest"}`, {
-        input: listingInput(document.querySelector("#listing-form")!),
+        input: listingInput(savedForm),
+        savedAt,
         editing,
         pending: composerPendingId ? pending : null,
         publication: composerPendingId ? composerPublication : null,
@@ -2193,6 +2460,11 @@ function renderDashboard() {
           prepared: photo.prepared,
         })),
       });
+      if (pubkey === savedOwner && savedForm.isConnected) {
+        composerDraftBaseline = savedSignature;
+        composerDraftSavedAt = savedAt;
+        updateComposerControls();
+      }
       message("Draft saved on this browser only.");
     }),
   );
@@ -2214,6 +2486,7 @@ function renderDashboard() {
         !composerLocked() &&
         editing === expectedEditing;
       const draft = await readLocal<{
+        savedAt?: number;
         input: ListingInput;
         editing: Event | null;
         pending?: Event | null;
@@ -2300,6 +2573,7 @@ function renderDashboard() {
         }
       }
       if (!current()) return;
+      if (!confirmDiscardComposer()) return;
       editing = draft.editing;
       resetComposer = true;
       clearQueuedPhotos();
@@ -2329,7 +2603,21 @@ function renderDashboard() {
           control.value = Array.isArray(value) ? value.join("\n") : value;
       }
       form.dispatchEvent(new Event("change"));
+      composerDraftBaseline = composerDraftSignature();
+      composerDraftSavedAt = Number.isFinite(draft.savedAt)
+        ? draft.savedAt!
+        : null;
+      if (!draft.pending) {
+        composerContextConfirmed =
+          !!draft.editing ||
+          validatePublicationContext(
+            Object.fromEntries(new FormData(form)) as Record<string, string>,
+          ).valid;
+        composerStep = composerContextConfirmed ? 1 : 0;
+        updateComposerControls();
+      }
       message("Local draft restored. Review before publishing.");
+      updateComposerControls();
     }),
   );
   document
@@ -2372,10 +2660,14 @@ function renderDashboard() {
         new FormData(event.currentTarget as HTMLFormElement),
       );
       run(async () => {
+        if (parseProfileMetadata(profileEvent) === null)
+          throw new Error(
+            "The latest profile contains invalid metadata. Editing is disabled to avoid replacing it.",
+          );
         if (!profileReady)
           throw new Error("Wait for the existing profile to finish loading.");
         if (
-          !profileEvent &&
+          (!profileEvent || profileDiscoveryIncomplete) &&
           !confirm(
             t(
               "No existing profile was found on these relays. Publishing could replace a profile stored elsewhere and remove fields not shown here. Continue?",
@@ -2521,7 +2813,10 @@ function adoptPublishingIdentity(key: string) {
     identity.title = npub(key);
   }
   const accountButton = app?.querySelector("#switch-account");
-  if (accountButton) accountButton.textContent = "Switch account / Disconnect";
+  if (accountButton) {
+    accountButton.setAttribute("data-i18n", "Log out");
+    accountButton.textContent = t("Log out");
+  }
   showDashboardView();
 }
 
@@ -2530,14 +2825,147 @@ function clearQueuedPhotos() {
   queuedPhotos.length = 0;
 }
 
+function composerDraftSignature(): string {
+  const form = document.querySelector<HTMLFormElement>("#listing-form");
+  if (!form) return "";
+  return JSON.stringify({
+    input: [...new FormData(form)]
+      .map(([key, value]) => [key, String(value)])
+      .sort(([a], [b]) => a.localeCompare(b)),
+    photos: queuedPhotos.map((photo) => [
+      photo.file.name,
+      photo.file.size,
+      photo.file.lastModified,
+      photo.uploaded ?? "",
+      photo.prepared?.hash ?? "",
+    ]),
+  });
+}
+
+function confirmDiscardComposer(): boolean {
+  return (
+    composerDraftBaseline === null ||
+    composerDraftSignature() === composerDraftBaseline ||
+    window.confirm(
+      t(
+        "Discard unsaved listing changes? Your saved local draft and published listings will not be deleted.",
+      ),
+    )
+  );
+}
+
+function focusComposerStep() {
+  const section = document.querySelector<HTMLElement>(
+    `[data-composer-step="${composerStep}"]`,
+  );
+  const target = section?.querySelector<HTMLElement>(
+    'h3, h2, input:not([type="hidden"]), select, button',
+  );
+  if (!target) return;
+  if (target.matches("h2, h3")) target.tabIndex = -1;
+  target.focus();
+}
+
 function updateComposerControls() {
   const busy = uploadingPhotos || publishing || retryingPublication;
   const awaitingAck = !!composerPendingId;
   publishingIdentity.element.inert = busy || awaitingAck;
+  const context = document.querySelector<HTMLElement>(
+    "[data-publication-context]",
+  );
+  if (context) {
+    context.inert = busy;
+    context.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
+      button.disabled = busy;
+    });
+  }
+  const changeContext = document.querySelector<HTMLButtonElement>(
+    "#change-publication-context",
+  );
+  if (changeContext) changeContext.disabled = busy;
+  const summary = document.querySelector<HTMLElement>("[data-context-summary]");
+  const form = document.querySelector<HTMLFormElement>("#listing-form");
+  if (form) {
+    const selection = form.querySelector<HTMLElement>("[data-photo-selection]");
+    const destination =
+      composerStep === 1
+        ? form.querySelector<HTMLElement>("[data-photo-preparation-host]")
+        : form.querySelector<HTMLElement>('[data-composer-step="3"]');
+    if (selection && destination && selection.parentElement !== destination)
+      destination.append(selection);
+    const status = form.querySelector<HTMLElement>("#composer-draft-status");
+    if (status) {
+      status.textContent =
+        composerDraftBaseline !== null &&
+        composerDraftSignature() !== composerDraftBaseline
+          ? t("Unsaved changes. Save a local draft before leaving.")
+          : composerDraftSavedAt
+            ? t(
+                "Saved locally at {time}. One draft per identity in this browser.",
+                {
+                  time: new Intl.DateTimeFormat(getLocale(), {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  }).format(composerDraftSavedAt),
+                },
+              )
+            : t(
+                "No local draft saved yet. Drafts are stored only in this browser.",
+              );
+    }
+    const review = form.querySelector<HTMLElement>("[data-publication-review]");
+    if (review && composerStep === 2) {
+      try {
+        const signed =
+          pendingUnresolved && pending?.kind === 30402 ? pending : undefined;
+        const input = listingInput(form);
+        const tags =
+          signed?.tags ??
+          buildPublicationTags(
+            {
+              ...input,
+              images:
+                editing?.tags
+                  .filter((tag) => tag[0] === "image")
+                  .map((tag) => tag[1].trim()) ?? [],
+            },
+            editing?.tags.find((tag) => tag[0] === "d")?.[1] ??
+              "new-listing-preview",
+            Number(
+              editing?.tags.find((tag) => tag[0] === "published_at")?.[1] ??
+                form.dataset.reviewTime ??
+                now(),
+            ),
+            editing,
+          );
+        renderPublicationReview(review, {
+          tags,
+          content: signed?.content ?? input.description,
+          pubkey: signed?.pubkey ?? pubkey,
+          pending: !!signed,
+          photoCount: queuedPhotos.filter((photo) => !photo.uploaded).length,
+          initial: composerPublication === "initial" || !editing,
+        });
+      } catch {
+        review.replaceChildren();
+      }
+    }
+  }
+  if (summary && form) {
+    const values = Object.fromEntries(new FormData(form));
+    summary.textContent = [
+      values.transaction === "rent" ? t("For rent") : t("For sale"),
+      t(humanizePublicationValue(String(values.category ?? ""))),
+      humanizePublicationValue(String(values.propertyType ?? "")),
+    ]
+      .filter(Boolean)
+      .join(" / ");
+  }
   document
     .querySelectorAll<HTMLElement>("[data-composer-step]")
     .forEach((section) => {
       section.hidden = Number(section.dataset.composerStep) !== composerStep;
+      if (section !== publishingIdentity.element) section.inert = busy;
     });
   document
     .querySelectorAll<HTMLButtonElement>("[data-composer-go]")
@@ -2553,11 +2981,23 @@ function updateComposerControls() {
       ? "Awaiting relay acknowledgement. Retry the same signed event before continuing."
       : composerComplete
         ? "Listing published. Your changes are acknowledged."
-        : composerStep === 1
-          ? "Step 1 of 3: Add and review your listing information."
-          : composerStep === 2
-            ? "Step 2 of 3: Choose your signer and publish the listing."
-            : "Step 3 of 3: Your listing is public. Photographs are optional.";
+        : context
+          ? composerStep === 0
+            ? t(
+                "Step 1 of 4: Choose sale or rent, a category, and a property type.",
+              )
+            : composerStep === 1
+              ? t("Step 2 of 4: Add the details relevant to your property.")
+              : composerStep === 2
+                ? t("Step 3 of 4: Choose your signer and publish the listing.")
+                : t(
+                    "Step 4 of 4: Your listing is public. Photographs are optional.",
+                  )
+          : composerStep === 1
+            ? "Step 1 of 3: Add and review your listing information."
+            : composerStep === 2
+              ? "Step 2 of 3: Choose your signer and publish the listing."
+              : "Step 3 of 3: Your listing is public. Photographs are optional.";
   const next = document.querySelector<HTMLButtonElement>("#composer-next");
   if (next) {
     next.hidden = composerStep !== 1;
@@ -2565,7 +3005,11 @@ function updateComposerControls() {
   }
   const back = document.querySelector<HTMLButtonElement>("#composer-back");
   if (back) {
-    back.hidden = composerStep === 1;
+    back.hidden = composerStep === 0 || (!context && composerStep === 1);
+    back.textContent =
+      composerStep === 1 && context
+        ? t("Back to property type")
+        : t("Back to info");
     back.disabled = busy;
   }
   const finish = document.querySelector<HTMLButtonElement>("#finish-listing");
@@ -2583,15 +3027,24 @@ function updateComposerControls() {
   const publishButton =
     document.querySelector<HTMLButtonElement>("#publish-listing");
   if (publishButton) {
-    publishButton.hidden = composerStep === 1;
-    publishButton.disabled = busy;
+    publishButton.hidden = composerStep <= 1;
+    publishButton.disabled =
+      busy ||
+      (composerStep === 3 &&
+        !awaitingAck &&
+        (!composerAcknowledged ||
+          (!PENDING_MEDIA_ENABLED &&
+            queuedPhotos.some((photo) => !photo.uploaded))));
     publishButton.textContent = awaitingAck
       ? "Retry signed listing"
       : composerStep === 3
         ? "Upload photos and publish update"
-        : "Sign and publish";
+        : t("Publish listing publicly");
   }
   const retry = document.querySelector<HTMLButtonElement>("#retry-publish");
+  const previewButton =
+    document.querySelector<HTMLButtonElement>("#preview-listing");
+  if (previewButton) previewButton.hidden = composerStep === 0;
   if (retry) retry.disabled = busy;
   const uploadButton = document.querySelector<HTMLButtonElement>(
     "#upload-queued-photos",
@@ -2625,7 +3078,7 @@ function renderQueuedPhotos() {
   queue.innerHTML = queuedPhotos
     .map(
       (photo) =>
-        `<div class="composer-photo-item"><img src="${escape(photo.url)}" alt="" decoding="async"><div><span data-user-content>${escape(photo.file.name)}</span><p>${photo.uploaded ? "Uploaded" : "Local photo, not uploaded"}</p></div><button type="button" class="button-secondary button-small" data-remove-photo="${photo.id}">Remove photo</button></div>`,
+        `<div class="composer-photo-item"><img src="${escape(photo.url)}" alt="" decoding="async"><div><span data-user-content>${escape(photo.file.name)}</span><p>${photo.uploaded ? "Uploaded" : "Local photo, not uploaded"}</p></div><button type="button" class="button-secondary button-small" aria-label="${escape(t("Remove photo {name}", { name: photo.file.name }))}" data-remove-photo="${photo.id}">Remove photo</button></div>`,
     )
     .join("");
   queue
@@ -2979,6 +3432,22 @@ async function boot() {
       const image = event.target;
       if (
         image instanceof HTMLImageElement &&
+        image.matches(".client-avatar")
+      ) {
+        const fallback = document.createElement("span");
+        fallback.className = "client-avatar";
+        fallback.setAttribute("aria-hidden", "true");
+        const name =
+          image
+            .closest(".client-account")
+            ?.querySelector(".client-account-name")?.textContent ?? "N";
+        fallback.textContent =
+          Array.from(name.trim()).slice(0, 1).join("").toUpperCase() || "N";
+        image.replaceWith(fallback);
+        return;
+      }
+      if (
+        image instanceof HTMLImageElement &&
         image.matches(".home-spotlight-image")
       ) {
         if (!image.dataset.fallback) {
@@ -3080,12 +3549,18 @@ function refreshPrices() {
   )
     renderResults();
   else if (page === "listing" && detailContext) renderCurrentDetail();
-  else if (page === "dashboard") showDashboardView();
+  else if (page === "dashboard") {
+    showDashboardView();
+    document
+      .querySelector("#listing-form")
+      ?.dispatchEvent(new window.Event("change"));
+    updateComposerControls();
+  }
   document
     .querySelectorAll<HTMLElement>("[data-price-address]")
     .forEach((node) => {
       const listing = priceListings.get(node.dataset.priceAddress!);
-      if (listing) node.textContent = formatPrice(listing);
+      if (listing) node.innerHTML = renderPrice(listing);
     });
   if (previewDialog) renderLocalPreview();
 }
@@ -3105,7 +3580,21 @@ window.addEventListener("popstate", () => {
     )
       if (element instanceof HTMLInputElement && element.type === "radio")
         element.checked = element.value === (query.get(element.name) ?? "sale");
-      else element.value = query.get(element.name) ?? "";
+      else if (
+        element.name === "country" &&
+        element instanceof HTMLSelectElement
+      ) {
+        const code = normalizeCountry(query.get("country") ?? "");
+        populateCountrySelect(element, getLanguage(), t("All countries"), code);
+        if (query.has("country") && query.get("country") !== code) {
+          query.set("country", code);
+          history.replaceState(
+            null,
+            "",
+            `${location.pathname}?${query}${location.hash}`,
+          );
+        }
+      } else element.value = query.get(element.name) ?? "";
   }
   document.querySelector<HTMLSelectElement>("#sort-order")!.value =
     query.get("sort") === "oldest" ? "oldest" : "newest";
@@ -3148,7 +3637,10 @@ window.addEventListener("pagehide", () => {
       key.removeAttribute("title");
     }
     const accountButton = app?.querySelector("#switch-account");
-    if (accountButton) accountButton.textContent = "Connect an account";
+    if (accountButton) {
+      accountButton.setAttribute("data-i18n", "Connect an account");
+      accountButton.textContent = t("Connect an account");
+    }
     updateIdentity();
     showDashboardView();
   }

@@ -1,22 +1,16 @@
 import nl from "./locales/nl";
 import fr from "./locales/fr";
 import de from "./locales/de";
+import { languageCatalog } from "./languages";
 
-export type Language = "en" | "nl" | "fr" | "de";
-const dictionaries: Record<Language, Readonly<Record<string, string>>> = {
+const dictionaries = {
   en: {},
   nl,
   fr,
   de,
-};
-const locales = { en: "en-GB", nl: "nl-NL", fr: "fr-BE", de: "de-DE" };
-const names = {
-  en: "English",
-  nl: "Nederlands",
-  fr: "Français",
-  de: "Deutsch",
-};
-const languages = Object.keys(names) as Language[];
+} satisfies Record<string, Readonly<Record<string, string>>>;
+export type Language = keyof typeof dictionaries;
+const languages = Object.keys(dictionaries) as Language[];
 const valid = (value: string | null): value is Language =>
   value !== null && languages.includes(value as Language);
 let language: Language = "en";
@@ -80,14 +74,14 @@ export function getLanguage(): Language {
   return language;
 }
 export function getLocale(): string {
-  return locales[language];
+  return languageCatalog[language].locale;
 }
 
 export function t(
   source: string,
   values: Record<string, string | number> = {},
 ): string {
-  const dictionary = dictionaries[language];
+  const dictionary: Readonly<Record<string, string>> = dictionaries[language];
   const translated = Object.hasOwn(dictionary, source)
     ? dictionary[source]
     : source;
@@ -219,6 +213,17 @@ export function translate(root?: Node): void {
       )
         element.textContent = t(key);
       syncLink(element);
+      if (element.matches("select[data-language-select]")) {
+        const select = element as HTMLSelectElement;
+        if (select.value !== language) select.value = language;
+        if (!selectors.has(select)) {
+          selectors.add(select);
+          select.addEventListener("change", () => {
+            if (valid(select.value)) setLanguage(select.value);
+            else select.value = language;
+          });
+        }
+      }
       let saved = attributes.get(element);
       if (!saved) attributes.set(element, (saved = new Map()));
       for (const name of whitelist) {
@@ -273,16 +278,40 @@ export function translate(root?: Node): void {
 export function mountLanguageSelector(target: Element): void {
   if (typeof document === "undefined" || target.closest(protectedSelector))
     return;
-  if (target.querySelector("[data-language-button]")) {
+  if (target.querySelector("[data-language-button], [data-language-select]")) {
     translate(target);
     return;
   }
   const wrapper = document.createElement("div");
+  if (target.getAttribute("data-language-presentation") === "select") {
+    wrapper.className = "language-control";
+    const label = document.createElement("label");
+    const caption = document.createElement("span");
+    caption.dataset.i18n = "Language";
+    caption.textContent = "Language";
+    const select = document.createElement("select");
+    select.setAttribute("data-language-select", "");
+    for (const code of languages) {
+      const metadata = languageCatalog[code];
+      const option = document.createElement("option");
+      option.value = code;
+      option.className = "language-native-name";
+      option.lang = code;
+      option.dir = metadata.dir;
+      option.textContent = metadata.nativeName;
+      select.append(option);
+    }
+    label.append(caption, select);
+    wrapper.append(label);
+    target.append(wrapper);
+    translate(wrapper);
+    return;
+  }
   wrapper.className = "language-control language-flags";
   wrapper.setAttribute("role", "group");
   wrapper.setAttribute("aria-label", "Language");
   // Fixed local flag artwork is a visual shortcut; native names identify languages.
-  const flags: Record<Language, string> = {
+  const flags: Partial<Record<Language, string>> = {
     en: '<path fill="#012169" d="M0 0h24v16H0z"/><path stroke="#fff" stroke-width="4" d="m0 0 24 16M24 0 0 16"/><path stroke="#c8102e" stroke-width="1.5" d="m0 0 24 16M24 0 0 16"/><path stroke="#fff" stroke-width="6" d="M12 0v16M0 8h24"/><path stroke="#c8102e" stroke-width="3" d="M12 0v16M0 8h24"/>',
     nl: '<path fill="#ae1c28" d="M0 0h24v6H0z"/><path fill="#fff" d="M0 5.333h24v5.334H0z"/><path fill="#21468b" d="M0 10.667h24V16H0z"/>',
     fr: '<path fill="#002395" d="M0 0h8v16H0z"/><path fill="#fff" d="M8 0h8v16H8z"/><path fill="#ed2939" d="M16 0h8v16h-8z"/>',
@@ -293,12 +322,19 @@ export function mountLanguageSelector(target: Element): void {
     button.type = "button";
     button.className = "language-flag-button";
     button.setAttribute("data-language-button", code);
-    button.setAttribute("title", names[code]);
-    button.setAttribute("aria-label", names[code]);
-    button.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true" focusable="false">${flags[code]}</svg>`;
+    button.setAttribute("title", languageCatalog[code].nativeName);
+    button.setAttribute("aria-label", languageCatalog[code].nativeName);
+    if (flags[code]) {
+      button.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true" focusable="false">${flags[code]}</svg>`;
+    } else {
+      const abbreviation = document.createElement("span");
+      abbreviation.setAttribute("aria-hidden", "true");
+      abbreviation.textContent = code.toUpperCase();
+      button.append(abbreviation);
+    }
     const name = document.createElement("span");
     name.className = "language-native-name";
-    name.textContent = names[code];
+    name.textContent = languageCatalog[code].nativeName;
     button.append(name);
     wrapper.append(button);
   }
@@ -321,6 +357,7 @@ export function setLanguage(next: Language): void {
   language = next;
   if (typeof window === "undefined" || typeof document === "undefined") return;
   document.documentElement.lang = language;
+  document.documentElement.dir = languageCatalog[language].dir;
   try {
     window.localStorage.setItem("vastgoed-language", language);
   } catch {
@@ -362,6 +399,7 @@ export function initI18n(): void {
     window.navigator.languages,
   );
   document.documentElement.lang = language;
+  document.documentElement.dir = languageCatalog[language].dir;
   mountSlots(document);
   translate();
   const observer = new MutationObserver((records) => {

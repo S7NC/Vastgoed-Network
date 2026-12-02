@@ -236,7 +236,7 @@ test("reload and Back/Forward restore page, filters and sort; apply and reset re
     "aria-expanded",
     "true",
   );
-  await page.locator('[name="country"]').fill("BE");
+  await page.locator('[name="country"]').selectOption("BE");
   await page.locator('#search-form button[type="submit"]').click();
   await pagination(page, 1, 10);
   await expect(page.locator(".property-card h3")).toHaveText(
@@ -340,7 +340,7 @@ test("a delayed page-three deep link survives the initial empty render", async (
 });
 
 for (const width of [1280, 390]) {
-  test(`${width}px language flags localize page two without changing raw page or input values`, async ({
+  test(`${width}px language selection localizes page two without changing raw page or input values`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -351,10 +351,8 @@ for (const width of [1280, 390]) {
     const expectedTitles = titles(34, 19, true);
     for (const [language, catalog] of Object.entries({ nl, fr, de })) {
       await page
-        .locator(
-          `.site-footer [data-language-slot] [data-language-button="${language}"]`,
-        )
-        .click();
+        .locator(".site-footer [data-language-select]")
+        .selectOption(language);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       const text = (source: string) =>
         (catalog as Record<string, string>)[source] ?? source;
