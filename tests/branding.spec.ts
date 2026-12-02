@@ -91,6 +91,13 @@ for (const width of [390, 1280]) {
     expect(headerBox!.x).toBeGreaterThanOrEqual(0);
     expect(headerBox!.x + headerBox!.width).toBeLessThanOrEqual(width);
 
+    await page.goto("/search/");
+    await page.locator(".site-header .wordmark").click();
+    await expect(page).toHaveURL("http://127.0.0.1:5173/");
+    await expect(page.locator("#home-title")).toHaveText(
+      "A place for what comes next.",
+    );
+
     await page.goto("/dashboard/#editor");
     await expect(page.locator("#listing-form")).toBeVisible();
     await brand(

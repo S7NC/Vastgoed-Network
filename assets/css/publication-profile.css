@@ -1,0 +1,71 @@
+.dashboard-client #listing-form .publication-fact-groups {
+    display: grid;
+    gap: 8px;
+    margin: 20px 0 28px;
+    min-width: 0;
+}
+
+.dashboard-client #listing-form .publication-fact-group {
+    min-width: 0;
+    border: 1px solid var(--client-line);
+    border-radius: 8px;
+    background: var(--client-surface);
+}
+
+.dashboard-client #listing-form .publication-fact-group > summary {
+    padding: 12px 16px;
+    border-radius: 7px;
+    color: var(--client-forest);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-client #listing-form .publication-fact-group > summary::marker {
+    color: var(--client-forest);
+}
+
+.dashboard-client #listing-form .publication-fact-group > summary:hover,
+.dashboard-client #listing-form .publication-fact-group[open] > summary {
+    background: var(--client-sage);
+}
+
+.dashboard-client #listing-form .publication-fact-group > summary:focus-visible {
+    outline: 2px solid var(--client-forest);
+    outline-offset: 3px;
+}
+
+.dashboard-client #listing-form .publication-fact-group[open] > summary {
+    border-bottom: 1px solid var(--client-line);
+    border-radius: 7px 7px 0 0;
+}
+
+.dashboard-client #listing-form .publication-fact-group > .form-grid {
+    gap: 16px;
+    margin: 0;
+    padding: 16px;
+}
+
+.dashboard-client #listing-form .publication-fact-group:not([open]) > .form-grid {
+    display: none;
+}
+
+.dashboard-client #listing-form .publication-fact-group :is(.field, input, select, textarea) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-client #listing-form .publication-fact-group :is(input, select, textarea) {
+    width: 100%;
+}
+
+@media (max-width: 600px) {
+    .dashboard-client #listing-form .publication-fact-group > .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 14px;
+    }
+}

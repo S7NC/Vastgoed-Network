@@ -42,17 +42,23 @@ describe("server-rendered app metadata ownership", () => {
     expect(search).toMatch(/<noscript>[\s\S]*href="\/guides\/"[\s\S]*<\/noscript>/);
   });
 
-  it("shows the four primary navigation links in order", () => {
+  it("shows three primary navigation links and public sign in, with Home on the wordmark", () => {
     const html = createThemeRenderer().render("home");
     const header = html.match(/<header\b[\s\S]*?<\/header>/)![0];
-    const links = [...header.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]
-      .map(([, href, label]) => [href, label]);
+    const links = [
+      ...header.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g),
+    ].map(([, href, label]) => [href, label]);
     expect(links).toEqual([
-      ["/", "Home"],
       ["/search/", "Search"],
       ["/dashboard/#editor", "Place listing"],
       ["/guides/", "How it works"],
     ]);
+    expect(header).toMatch(
+      /<a class="wordmark" href="[^"]+" aria-label="Vastgoed.net home"/,
+    );
+    expect(header).toMatch(
+      /id="site-navigation"[\s\S]*<button[^>]*data-connect>Sign In<\/button>[\s\S]*<\/div>/,
+    );
   });
 
   it("serves About with the contact layout, network explanation and FAQ link", () => {

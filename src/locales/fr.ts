@@ -1,6 +1,23 @@
 import type nl from "./nl";
 
 const fr = {
+  "A place for": "Un lieu pour",
+  "what comes next.": "la suite de votre histoire.",
+  "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
+    "Trouvez votre prochain lieu de vie, partout dans le monde. Explorez gratuitement des annonces immobilières internationales et contactez directement leurs annonceurs.",
+  "Explore the listings": "Découvrir les annonces",
+  "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
+    "Un réseau immobilier indépendant et ouvert. Consultation gratuite. Publication gratuite. Effectuez toujours vos propres vérifications.",
+  "01 / A different perspective": "01 / Un autre regard",
+  "From the network": "Du réseau",
+  "A little closer to your next place.":
+    "Un peu plus près de votre prochain chez-vous.",
+  "Explore the collection": "Découvrir la sélection",
+  "A selection from the listings loaded on the network. Find a place that feels like you.":
+    "Une sélection parmi les annonces chargées depuis le réseau. Trouvez un lieu qui vous ressemble.",
+  "Browse all properties": "Voir tous les biens",
+  "01 / Discover": "01 / Découvrir",
+  "Search somewhere new": "Cherchez un nouveau lieu de vie",
   "City, region or country": "Ville, région ou pays",
   "About Vastgoed": "À propos de Vastgoed",
   "Property, without borders.": "L’immobilier, sans frontières.",
@@ -16,7 +33,8 @@ const fr = {
   "Display currency": "Devise d’affichage",
   "Original currency": "Devise d’origine",
   "Bitcoin (BTC)": "Bitcoin (BTC)",
-  "Showing original asking prices.": "Les prix demandés d’origine sont affichés.",
+  "Showing original asking prices.":
+    "Les prix demandés d’origine sont affichés.",
   "Loading exchange rates; showing original prices where unavailable.":
     "Chargement des taux de change ; les prix d’origine sont affichés lorsque les taux sont indisponibles.",
   "Exchange rates unavailable; showing original prices.":
@@ -726,9 +744,11 @@ const fr = {
   "Your keys, our infrastructure. Vastgoed operates the default listing relay and photo host. Your key signs your listings; the relay distributes them and Blossom stores public photographs.":
     "Vos clés, notre infrastructure. Vastgoed exploite le relais d'annonces et l'hébergement photo par défaut. Votre clé signe vos annonces ; le relais les distribue et Blossom stocke les photos publiques.",
   "Vastgoed Nostr relay": "Relais Nostr Vastgoed",
-  "Public listing discovery and signed publishing.": "Recherche d'annonces publiques et publication signée.",
+  "Public listing discovery and signed publishing.":
+    "Recherche d'annonces publiques et publication signée.",
   "Vastgoed Blossom photo host": "Hébergement photo Blossom Vastgoed",
-  "Public photo uploads with signer authorization.": "Envois de photos publiques autorisés par signature.",
+  "Public photo uploads with signer authorization.":
+    "Envois de photos publiques autorisés par signature.",
   "Listings are read and published only through the Vastgoed relay. Other relays may supply profile metadata, and you can choose another photo host. Keep the same identity to manage your listings. Provider availability, retention and fees depend on their policies; deletion cannot guarantee removal of public copies everywhere.":
     "Les annonces sont lues et publiées uniquement via le relais Vastgoed. D'autres relais peuvent fournir les métadonnées de profil, et vous pouvez choisir un autre hébergeur photo. Conservez la même identité pour gérer vos annonces. Disponibilité, conservation et frais dépendent des politiques des fournisseurs ; la suppression de toutes les copies publiques ne peut être garantie.",
   "Photo hosting settings": "Paramètres d'hébergement photo",
@@ -739,7 +759,8 @@ const fr = {
   "Back to info": "Retour aux informations",
   "Next: choose signer": "Suivant : choisir un signataire",
   "Finish without adding photos": "Terminer sans ajouter de photos",
-  "Upload photos and publish update": "Envoyer les photos et publier la mise à jour",
+  "Upload photos and publish update":
+    "Envoyer les photos et publier la mise à jour",
   "Retry signed listing": "Renvoyer l'annonce signée",
   "Add photographs": "Ajouter des photos",
   "Add your property details, choose a publishing identity, then add photographs. No email signup is needed.":
@@ -784,7 +805,8 @@ const fr = {
   "Find the property address on the map, then confirm or adjust the pin. Lookup sends the location above to OpenStreetMap. Confirmed coordinates are public. You can also enter coordinates manually.":
     "Trouvez l'adresse du bien sur la carte, puis confirmez ou déplacez le repère. La recherche transmet l'emplacement ci-dessus à OpenStreetMap. Les coordonnées confirmées sont publiques. Vous pouvez aussi saisir les coordonnées manuellement.",
   "Find on map": "Trouver sur la carte",
-  "Adjust property location on map": "Ajuster l'emplacement du bien sur la carte",
+  "Adjust property location on map":
+    "Ajuster l'emplacement du bien sur la carte",
   "Drag the pin or click the map to adjust. Only confirm a location you want to make public.":
     "Déplacez le repère ou cliquez sur la carte pour ajuster l'emplacement. Ne confirmez qu'un emplacement que vous souhaitez rendre public.",
   "Confirm property location": "Confirmer l'emplacement du bien",
@@ -878,6 +900,91 @@ const fr = {
     "Aucune annonce signée actuelle trouvée sur le relais Vastgoed.",
   "Media grant revoked: current listing was deleted.":
     "Autorisation des médias révoquée : l'annonce actuelle a été supprimée.",
+  "Sign In": "Se connecter",
+  "Enter a valid nsec private key.": "Saisissez une clé privée nsec valide.",
+  "Enter an nsec private key in the private-key field.":
+    "Saisissez une clé privée nsec dans le champ réservé à la clé privée.",
+  "The signing session has ended. Sign in again.":
+    "La session de signature est terminée. Reconnectez-vous.",
+  "A Nostr browser extension is preferred: it keeps your private key outside this page. Imported keys stay in memory only until sign out, identity change or leaving this page. Never use a shared or untrusted device.":
+    "Une extension Nostr pour navigateur est préférable : elle garde votre clé privée en dehors de cette page. Les clés importées restent uniquement en mémoire jusqu'à la déconnexion, au changement d'identité ou à la fermeture de cette page. N'utilisez jamais un appareil partagé ou non fiable.",
+  "Private key (nsec)": "Clé privée (nsec)",
+  "Sign in for this session": "Se connecter pour cette session",
+  "Public key (npub), read-only": "Clé publique (npub), lecture seule",
+  "Continue read-only": "Continuer en lecture seule",
+  Cancel: "Annuler",
+  "Could not sign in. Please try again.":
+    "Connexion impossible. Veuillez réessayer.",
+  "Could not sign in.": "Connexion impossible.",
+  "Enter a valid public npub. Never enter a private key here.":
+    "Saisissez une npub publique valide. Ne saisissez jamais de clé privée ici.",
+  "A NIP-07 browser extension is preferred. Without one, sign in with a private nsec for this memory-only session, or use a public npub for read-only access.":
+    "Une extension NIP-07 pour navigateur est préférable. Sans extension, connectez-vous avec une nsec privée pour cette session conservée uniquement en mémoire, ou utilisez une npub publique pour un accès en lecture seule.",
+  "Private key or read-only sign in":
+    "Connexion par clé privée ou en lecture seule",
+  "This public-key form is read-only. Never enter an nsec or private key in this field.":
+    "Ce formulaire de clé publique donne un accès en lecture seule. Ne saisissez jamais de nsec ou de clé privée dans ce champ.",
+  "Search by filters": "Rechercher avec des filtres",
+  "Define search area on map": "Définir la zone de recherche sur la carte",
+  "Apply this area": "Appliquer cette zone",
+  "Position the map to choose your search area, then apply it to your filters.":
+    "Déplacez la carte pour choisir votre zone de recherche, puis appliquez-la à vos filtres.",
+  "Search area applied": "Zone de recherche appliquée",
+  "Remove area": "Supprimer la zone",
+  "Show filters": "Afficher les filtres",
+  "Hide filters": "Masquer les filtres",
+  "Your place.": "Votre bien. ",
+  "Out in the world.": "À la rencontre du monde.",
+  "A new chapter starts with a little visibility. Share your property on Vastgoed, free of charge.":
+    "Un nouveau chapitre commence avec un peu de visibilité. Présentez votre bien sur Vastgoed, gratuitement.",
+  "Place your listing": "Publier votre annonce",
+  "Free to list. No signup needed.":
+    "Publication gratuite. Aucune inscription par e-mail requise. Publier nécessite une signature avec votre paire de clés Nostr, indépendamment de l'adhésion par e-mail.",
+  "One place. An open network.": "Un bien. Un réseau ouvert.",
+  "Listing steps": "Étapes de publication",
+  "Add details": "Ajouter les détails",
+  "Choose identity": "Choisir une identité",
+  Publish: "Publier",
+  "Listing on Vastgoed is free. External relay or media hosting fees may apply. Network availability and distribution depend on the services you choose.":
+    "Publier sur Vastgoed est gratuit. Des frais de relais externes ou d'hébergement des médias peuvent s'appliquer. La disponibilité du réseau et la diffusion dépendent des services choisis.",
+  "Recent listings from the network. Sale, rent, and listings awaiting classification.":
+    "Annonces récentes du réseau. Vente, location et annonces en attente de classification.",
+  "Explore the latest listings": "Découvrez les dernières annonces",
+  "Default publication language": "Langue de publication par défaut",
+  Unanswered: "Sans réponse",
+  "One distinct value per line": "Une valeur distincte par ligne",
+  "Per hour": "Par heure",
+  "Property category (profile required)":
+    "Catégorie du bien (requise par ce profil de publication)",
+  "Property subtype": "Sous-type du bien",
+  "Transaction (profile required)":
+    "Transaction (requise par ce profil de publication)",
+  "Publication jurisdiction (profile required)":
+    "Juridiction de publication (requise par ce profil de publication)",
+  "Country (ISO 3166-1 alpha-2) (profile required)":
+    "Pays (ISO 3166-1 alpha-2) (requis par ce profil de publication)",
+  "Includes an existing building (profile required)":
+    "Comprend un bâtiment existant (requis par ce profil de publication)",
+  "Publisher's internal public reference":
+    "Référence interne publique de l'annonceur",
+  "Available from": "Disponible à partir du",
+  "Acceptance / handover terms": "Conditions d'acceptation et de remise",
+  "Offered scope": "Périmètre de l'offre",
+  region: "région",
+  municipality: "commune",
+  "postal code": "code postal",
+  street: "rue",
+  "house number": "numéro",
+  unit: "unité",
+  "Published location precision": "Précision de la localisation publique",
+  "Public latitude (degrees WGS84, -90..90)":
+    "Latitude publique (degrés WGS84, -90..90)",
+  "Public longitude (degrees WGS84, -180..180)":
+    "Longitude publique (degrés WGS84, -180..180)",
+  "Basis of standard price": "Base du prix standard",
+  "Price presentation": "Présentation du prix",
+  "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.":
+    "Profil de publication 0.2.0-draft (catalogue 2026-12-01). Les contrôles des recommandations juridiques régionales nécessitent une vérification manuelle ; la conformité légale n'est pas certifiée. La création de projets ou de portefeuilles est indisponible sans éditeur de composants délimités. Les changements de catégorie ou de transaction conservent les valeurs masquées localement ; vérifiez les conditions et la périodicité avant publication. Les documents publics peuvent révéler des données personnelles.",
 } satisfies Record<keyof typeof nl, string>;
 
 export default fr;

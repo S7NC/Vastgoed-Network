@@ -1,4 +1,13 @@
 /* Load after languages.css so the public navigation owns its breakpoints. */
+.header-auth { flex-shrink: 0; min-height: 44px; white-space: nowrap; }
+.auth-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 28px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--forest); }
+.auth-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.auth-dialog h2 { margin-top: 0; }
+.auth-dialog p { line-height: 1.6; }
+.auth-dialog form { display: grid; gap: 12px; margin-block: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.auth-dialog input { width: 100%; min-width: 0; }
+.auth-dialog [data-auth-error] { color: #a52a2a; }
+.auth-dialog :focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
 body:not(.dashboard-client) .site-header { position: sticky; top: 0; z-index: 40; background: var(--surface); }
 body:not(.dashboard-client) .site-header .header-inner { position: relative; display: flex; flex-wrap: nowrap; gap: 24px; min-height: 80px; padding-block: 12px; }
 .site-navigation { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 24px; min-width: 0; }

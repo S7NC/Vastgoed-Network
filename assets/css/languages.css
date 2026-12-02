@@ -10,7 +10,7 @@
 .footer-preferences { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 64px; padding: 24px 0; border-top: 1px solid #ffffff26; }
 .footer-language, .footer-preferences [data-currency-slot] { display: grid; gap: 10px; min-width: 0; }
 .footer-label, .footer-preferences label { font-size: 12px; font-weight: 500; }
-.footer-preferences label { display: grid; gap: 10px; }
+.footer-preferences label { display: grid; gap: 10px; color: #e2e8de; }
 .footer-preferences select { width: 240px; max-width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #ffffff66; border-radius: 4px; background: var(--forest-dark); color: #e2e8de; font: inherit; color-scheme: dark; }
 .footer-preferences small { display: block; max-width: 420px; color: #b7c6ba; font-size: 11px; line-height: 1.6; }
 .footer-preferences .language-flags { gap: 8px; }

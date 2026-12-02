@@ -106,6 +106,10 @@ describe("parseListing", () => {
       price: 450000,
       frequency: "",
       transaction: "sale",
+      category: "",
+      subtype: "apartment",
+      rawEvent: event,
+      conflicts: [],
       propertyType: "apartment",
       bedrooms: 2,
       bathrooms: 1.5,
@@ -122,10 +126,11 @@ describe("parseListing", () => {
     ).not.toBeNull();
   });
 
-  it("requires kind, identifier, title and discovery tag", () => {
+  it("requires kind, identifier and title, but not a discovery tag", () => {
     const event = signed();
     expect(parseListing({ ...event, kind: 1 })).toBeNull();
-    for (const name of ["d", "title", "t"]) {
+    expect(parseListing(retag(event, "t", []))).not.toBeNull();
+    for (const name of ["d", "title"]) {
       expect(parseListing(retag(event, name, []))).toBeNull();
       expect(parseListing(retag(event, name, [[name, "  "]]))).toBeNull();
     }
@@ -197,6 +202,112 @@ describe("parseListing", () => {
         ?.status,
     ).toBe("pending");
   });
+
+  it("reads ordinary NIP-99 without extension or discovery metadata", () => {
+    const event = signed();
+    event.tags = [
+      ["d", "ordinary"],
+      ["title", "Ordinary listing"],
+      ["price", "12.5", "EUR"],
+    ];
+    expect(parseListing(event)).toMatchObject({
+      title: "Ordinary listing",
+      category: "",
+      subtype: "",
+      price: 12.5,
+    });
+  });
+
+  it("reads namespaced category separately from open subtype and retains the original event", () => {
+    const event = signed();
+    event.tags = [
+      ["d", "profile"],
+      ["title", "Profile listing"],
+      ["vastgoed-schema", "0.2.0-draft"],
+      ["vastgoed-language", "en"],
+      ["vastgoed", "category", "commercial"],
+      ["vastgoed", "subtype", "practice"],
+      ["vastgoed", "country", "BE"],
+      ["vastgoed", "transaction", "rent"],
+      ["vastgoed", "bedrooms", "2"],
+      ["vastgoed", "living_area", "25.25"],
+    ];
+    const parsed = parseListing(event)!;
+    expect(parsed).toMatchObject({
+      category: "commercial",
+      subtype: "practice",
+      propertyType: "practice",
+      country: "BE",
+      transaction: "rent",
+      bedrooms: 2,
+      area: 25.25,
+    });
+    expect(parsed.rawEvent).toBe(event);
+  });
+
+  it("does not fall back to legacy facts when namespaced scalars conflict", () => {
+    const event = signed();
+    event.tags.push(
+      ["vastgoed", "transaction", "rent"],
+      ["vastgoed", "category", "land"],
+      ["vastgoed", "category", "industrial"],
+    );
+    const parsed = parseListing(event)!;
+    expect(parsed.transaction).toBe("");
+    expect(parsed.category).toBe("");
+    expect(parsed.conflicts).toEqual(
+      expect.arrayContaining(["vastgoed:category", "vastgoed:transaction"]),
+    );
+    expect(parsed.rawEvent.tags).toEqual(event.tags);
+  });
+
+  it("keeps malformed namespaced numbers readable but unresolved, never coerced to plausible facts", () => {
+    const event = signed({ bedrooms: "" });
+    event.tags.push(["vastgoed", "bedrooms", "1e3"]);
+    const parsed = parseListing(event)!;
+    expect(parsed.bedrooms).toBeNull();
+    expect(parsed.conflicts).toContain("vastgoed:bedrooms");
+  });
+
+  it("preserves historical and future categories verbatim without a taxonomy migration", () => {
+    for (const category of [
+      "plot",
+      "parking",
+      "mixed-use",
+      "future-category",
+    ]) {
+      const event = signed();
+      event.tags.push(["vastgoed", "category", category]);
+      expect(parseListing(event)?.category).toBe(category);
+    }
+  });
+  it("diagnoses conflicts outside display fields and malformed repeatable/component facts", () => {
+    const event = signed();
+    event.tags.push(
+      ["vastgoed", "energy_label", "A"],
+      ["vastgoed", "energy_label", "B"],
+      ["vastgoed", "heating", "heat-pump", "extra"],
+      ["vastgoed-component", "a", "category", "land"],
+      ["vastgoed-component", "a", "category", "residential"],
+    );
+    expect(parseListing(event)?.conflicts).toEqual(
+      expect.arrayContaining([
+        "vastgoed:energy_label",
+        "vastgoed:heating",
+        "vastgoed-component:a:category",
+      ]),
+    );
+    expect(parseListing(event)?.rawEvent).toBe(event);
+  });
+  it("leaves conflicting currency and recurrence unresolved instead of choosing one", () => {
+    const event = signed({ frequency: "month", transaction: "rent" });
+    event.tags.push(["currency", "USD"], ["frequency", "year"]);
+    expect(parseListing(event)).toMatchObject({
+      currency: "",
+      frequency: "",
+      conflicts: expect.arrayContaining(["currency", "frequency"]),
+    });
+  });
 });
 
 describe("latestListings", () => {
@@ -226,7 +337,7 @@ describe("latestListings", () => {
   );
 
   it("does not resurrect an older listing after an invalid or unrelated update", () => {
-    for (const name of ["title", "t", "price"]) {
+    for (const name of ["title", "price"]) {
       const invalid = retag(
         signed(),
         name,
@@ -263,6 +374,29 @@ describe("latestListings", () => {
 });
 
 describe("filterListings", () => {
+  it("matches primary profile categories without losing exact subtype filtering", () => {
+    const warehouse = {
+      ...listing(),
+      category: "industrial",
+      subtype: "warehouse",
+      propertyType: "warehouse",
+    };
+    const room = {
+      ...listing(),
+      category: "residential",
+      subtype: "student-room",
+      propertyType: "student-room",
+    };
+    expect(
+      filterListings([warehouse, room], { propertyType: "industrial" }),
+    ).toEqual([warehouse]);
+    expect(
+      filterListings([warehouse, room], { propertyType: "residential" }),
+    ).toEqual([room]);
+    expect(
+      filterListings([warehouse, room], { propertyType: "warehouse" }),
+    ).toEqual([warehouse]);
+  });
   it("aggregates residential property types without including other categories", () => {
     const residential = [
       "residential",
@@ -459,6 +593,39 @@ describe("filterListings", () => {
 });
 
 describe("buildListingTags", () => {
+  it("does not require or fabricate transaction for a legacy title/content edit candidate", () => {
+    const values = {
+      ...input,
+      transaction: "",
+      location: "",
+      currency: "",
+      price: "",
+    };
+    const tags = buildListingTags(
+      values,
+      "home",
+      42,
+      new Set(["title", "description"]),
+    );
+    expect(tags).toContainEqual(["title", input.title]);
+    expect(tags.some((tag) => tag[0] === "transaction")).toBe(false);
+    expect(() => buildListingTags(values, "home", 42)).toThrow();
+  });
+  it("keeps exact authored decimal precision in legacy numeric tags", () => {
+    const exact = "12345678901234567890.1234567890123456789000";
+    const tags = buildListingTags(
+      { ...input, area: exact, latitude: "52.090700", longitude: "5.121400" },
+      "home",
+      42,
+    );
+    expect(tags).toContainEqual([
+      "area",
+      "12345678901234567890.1234567890123456789",
+      "m2",
+    ]);
+    expect(tags).toContainEqual(["latitude", "52.0907"]);
+    expect(tags).toContainEqual(["longitude", "5.1214"]);
+  });
   it("preserves small decimal crypto prices without scientific notation or rounding to zero", () => {
     const bitcoin = listing({ price: "0.00000001", currency: "BTC" });
     expect(bitcoin.price).toBe(0.00000001);

@@ -135,7 +135,7 @@ async function next(page: Page) {
     .click();
 }
 
-test("24/24/5 pages stay disjoint in Map, List and Split without relay queries", async ({
+test("24/24/5 pages stay disjoint in Map and Filters without relay queries", async ({
   page,
 }) => {
   const mock = await network(page);
@@ -147,7 +147,7 @@ test("24/24/5 pages stay disjoint in Map, List and Split without relay queries",
   );
   expect(discovery.length).toBeGreaterThan(0);
   expect(discovery.every((filter) => filter.limit === 150)).toBe(true);
-  for (const view of ["map", "list", "split"]) {
+  for (const view of ["map", "list"]) {
     await page.locator(`[data-search-view="${view}"]`).click();
     await expect(page.locator(".search-layout")).toHaveAttribute(
       "data-view",
@@ -231,7 +231,11 @@ test("reload and Back/Forward restore page, filters and sort; apply and reset re
   );
   await next(page);
   await pagination(page, 2);
-  await page.locator("#toggle-filters").click();
+  await expect(page.locator("#advanced-filters")).toBeVisible();
+  await expect(page.locator("#toggle-filters")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await page.locator('[name="country"]').fill("BE");
   await page.locator('#search-form button[type="submit"]').click();
   await pagination(page, 1, 10);
@@ -268,14 +272,22 @@ test("map-area actions reset pagination and popstate clears bounds", async ({
   await network(page);
   await page.goto("/search/?p=2");
   await loaded(page);
+  await page.locator('[data-search-view="map"]').click();
   await expect(page.locator("#property-map canvas")).toBeVisible();
   await page.locator("#search-area").click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("p"));
-  await expect(page.locator("#clear-area")).toBeVisible();
+  await expect(page.locator(".search-layout")).toHaveAttribute(
+    "data-view",
+    "list",
+  );
+  await expect(page.locator("#property-map")).toBeHidden();
+  await expect(page.locator("#area-filter-status")).toBeVisible();
+  await expect(page.locator("#remove-area")).toBeVisible();
   await expect(
     page.locator('#listing-pagination [aria-current="page"]'),
   ).toHaveText("1");
   await next(page);
+  await page.locator('[data-search-view="map"]').click();
   await page.locator("#clear-area").click();
   await pagination(page, 1);
   await expect(page).toHaveURL((url) => !url.searchParams.has("p"));
@@ -283,7 +295,8 @@ test("map-area actions reset pagination and popstate clears bounds", async ({
   await page.locator("#search-area").click();
   await page.goBack();
   await pagination(page, 1);
-  await expect(page.locator("#clear-area")).toBeHidden();
+  await expect(page.locator("#area-filter-status")).toBeHidden();
+  await expect(page.locator("#remove-area")).toBeHidden();
 });
 
 for (const [value, current] of [

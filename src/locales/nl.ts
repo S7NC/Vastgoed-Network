@@ -1,4 +1,21 @@
 const nl = {
+  "A place for": "Een plek voor",
+  "what comes next.": "wat hierna komt.",
+  "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
+    "Vind je volgende plek, waar dan ook. Ontdek gratis internationale vastgoedadvertenties en neem rechtstreeks contact op met de aanbieders.",
+  "Explore the listings": "Ontdek de advertenties",
+  "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
+    "Een onafhankelijk, open vastgoednetwerk. Gratis ontdekken. Gratis publiceren. Doe altijd zelf onderzoek.",
+  "01 / A different perspective": "01 / Een andere kijk",
+  "From the network": "Uit het netwerk",
+  "A little closer to your next place.":
+    "Een stapje dichter bij je volgende plek.",
+  "Explore the collection": "Ontdek de collectie",
+  "A selection from the listings loaded on the network. Find a place that feels like you.":
+    "Een selectie uit de advertenties die uit het netwerk zijn geladen. Vind een plek die bij je past.",
+  "Browse all properties": "Bekijk alle panden",
+  "01 / Discover": "01 / Ontdek",
+  "Search somewhere new": "Zoek een nieuwe plek",
   "City, region or country": "Stad, regio of land",
   "About Vastgoed": "Over Vastgoed",
   "Property, without borders.": "Vastgoed, zonder grenzen.",
@@ -14,7 +31,8 @@ const nl = {
   "Display currency": "Weergavevaluta",
   "Original currency": "Oorspronkelijke valuta",
   "Bitcoin (BTC)": "Bitcoin (BTC)",
-  "Showing original asking prices.": "Oorspronkelijke vraagprijzen worden getoond.",
+  "Showing original asking prices.":
+    "Oorspronkelijke vraagprijzen worden getoond.",
   "Loading exchange rates; showing original prices where unavailable.":
     "Wisselkoersen laden; waar deze ontbreken worden oorspronkelijke prijzen getoond.",
   "Exchange rates unavailable; showing original prices.":
@@ -720,9 +738,11 @@ const nl = {
   "Your keys, our infrastructure. Vastgoed operates the default listing relay and photo host. Your key signs your listings; the relay distributes them and Blossom stores public photographs.":
     "Jouw sleutels, onze infrastructuur. Vastgoed beheert de standaardrelay voor advertenties en de fotohost. Je sleutel ondertekent je advertenties; de relay verspreidt ze en Blossom bewaart openbare foto's.",
   "Vastgoed Nostr relay": "Vastgoed Nostr-relay",
-  "Public listing discovery and signed publishing.": "Openbare advertenties vinden en ondertekend publiceren.",
+  "Public listing discovery and signed publishing.":
+    "Openbare advertenties vinden en ondertekend publiceren.",
   "Vastgoed Blossom photo host": "Vastgoed Blossom-fotohost",
-  "Public photo uploads with signer authorization.": "Openbare foto-uploads met toestemming van de ondertekenaar.",
+  "Public photo uploads with signer authorization.":
+    "Openbare foto-uploads met toestemming van de ondertekenaar.",
   "Listings are read and published only through the Vastgoed relay. Other relays may supply profile metadata, and you can choose another photo host. Keep the same identity to manage your listings. Provider availability, retention and fees depend on their policies; deletion cannot guarantee removal of public copies everywhere.":
     "Advertenties worden alleen via de Vastgoed-relay gelezen en gepubliceerd. Andere relays kunnen profielmetadata leveren en je kunt een andere fotohost kiezen. Behoud dezelfde identiteit om je advertenties te beheren. Beschikbaarheid, bewaartermijnen en kosten hangen af van het beleid van de aanbieder; verwijderen garandeert niet dat alle openbare kopieën verdwijnen.",
   "Photo hosting settings": "Instellingen voor fotohosting",
@@ -778,7 +798,8 @@ const nl = {
   "Find the property address on the map, then confirm or adjust the pin. Lookup sends the location above to OpenStreetMap. Confirmed coordinates are public. You can also enter coordinates manually.":
     "Zoek het adres van het pand op de kaart en bevestig of verplaats de pin. Bij het zoeken wordt de bovenstaande locatie naar OpenStreetMap verstuurd. Bevestigde coördinaten zijn openbaar. Je kunt coördinaten ook handmatig invoeren.",
   "Find on map": "Zoeken op de kaart",
-  "Adjust property location on map": "Locatie van het pand op de kaart aanpassen",
+  "Adjust property location on map":
+    "Locatie van het pand op de kaart aanpassen",
   "Drag the pin or click the map to adjust. Only confirm a location you want to make public.":
     "Versleep de pin of klik op de kaart om de locatie aan te passen. Bevestig alleen een locatie die je openbaar wilt maken.",
   "Confirm property location": "Locatie van het pand bevestigen",
@@ -838,8 +859,7 @@ const nl = {
     "Deze advertentie is verlopen en kan geen toestemming geven voor foto-uploads.",
   "The current relay listing changed before upload. Review its latest version and signer instead of retrying blindly.":
     "De huidige advertentie op de relay is gewijzigd vóór het uploaden. Controleer de nieuwste versie en de ondertekenaar in plaats van blind opnieuw te proberen.",
-  "Reconcile expired photo registration":
-    "Verlopen fotoregistratie afstemmen",
+  "Reconcile expired photo registration": "Verlopen fotoregistratie afstemmen",
   "This photo registration is still valid. Retry the identical signed event before continuing.":
     "Deze fotoregistratie is nog geldig. Verstuur exact hetzelfde ondertekende event opnieuw voordat je verdergaat.",
   "Connect the identity that signed this registration before reconciling it.":
@@ -872,6 +892,91 @@ const nl = {
     "Geen huidige ondertekende advertentie gevonden op de eigen relay.",
   "Media grant revoked: current listing was deleted.":
     "Toestemming voor media ingetrokken: de huidige advertentie is verwijderd.",
+  "Sign In": "Inloggen",
+  "Enter a valid nsec private key.": "Voer een geldige nsec-privésleutel in.",
+  "Enter an nsec private key in the private-key field.":
+    "Voer een nsec-privésleutel in het veld voor de privésleutel in.",
+  "The signing session has ended. Sign in again.":
+    "De ondertekeningssessie is beëindigd. Log opnieuw in.",
+  "A Nostr browser extension is preferred: it keeps your private key outside this page. Imported keys stay in memory only until sign out, identity change or leaving this page. Never use a shared or untrusted device.":
+    "Een Nostr-browserextensie heeft de voorkeur: je privésleutel blijft buiten deze pagina. Geïmporteerde sleutels blijven alleen in het geheugen totdat je uitlogt, van identiteit wisselt of deze pagina verlaat. Gebruik nooit een gedeeld of onbetrouwbaar apparaat.",
+  "Private key (nsec)": "Privésleutel (nsec)",
+  "Sign in for this session": "Inloggen voor deze sessie",
+  "Public key (npub), read-only": "Publieke sleutel (npub), alleen-lezen",
+  "Continue read-only": "Doorgaan met alleen-lezen",
+  Cancel: "Annuleren",
+  "Could not sign in. Please try again.":
+    "Inloggen is mislukt. Probeer het opnieuw.",
+  "Could not sign in.": "Inloggen is mislukt.",
+  "Enter a valid public npub. Never enter a private key here.":
+    "Voer een geldige publieke npub in. Voer hier nooit een privésleutel in.",
+  "A NIP-07 browser extension is preferred. Without one, sign in with a private nsec for this memory-only session, or use a public npub for read-only access.":
+    "Een NIP-07-browserextensie heeft de voorkeur. Zonder extensie kun je met een privé-nsec inloggen voor deze sessie, die alleen in het geheugen blijft, of een publieke npub gebruiken voor alleen-lezen toegang.",
+  "Private key or read-only sign in":
+    "Inloggen met privésleutel of alleen-lezen",
+  "This public-key form is read-only. Never enter an nsec or private key in this field.":
+    "Dit formulier voor publieke sleutels geeft alleen-lezen toegang. Voer in dit veld nooit een nsec of privésleutel in.",
+  "Search by filters": "Zoeken met filters",
+  "Define search area on map": "Zoekgebied op de kaart bepalen",
+  "Apply this area": "Dit gebied toepassen",
+  "Position the map to choose your search area, then apply it to your filters.":
+    "Verplaats de kaart om je zoekgebied te kiezen en pas het daarna toe op je filters.",
+  "Search area applied": "Zoekgebied toegepast",
+  "Remove area": "Gebied verwijderen",
+  "Show filters": "Filters tonen",
+  "Hide filters": "Filters verbergen",
+  "Your place.": "Jouw plek. ",
+  "Out in the world.": "De wereld in.",
+  "A new chapter starts with a little visibility. Share your property on Vastgoed, free of charge.":
+    "Een nieuw hoofdstuk begint met wat zichtbaarheid. Deel je pand gratis op Vastgoed.",
+  "Place your listing": "Plaats je advertentie",
+  "Free to list. No signup needed.":
+    "Gratis adverteren. Geen e-mailregistratie nodig. Publiceren vereist ondertekening met je Nostr-sleutelpaar; dit staat los van e-maillidmaatschap.",
+  "One place. An open network.": "Eén plek. Een open netwerk.",
+  "Listing steps": "Stappen om te adverteren",
+  "Add details": "Gegevens toevoegen",
+  "Choose identity": "Identiteit kiezen",
+  Publish: "Publiceren",
+  "Listing on Vastgoed is free. External relay or media hosting fees may apply. Network availability and distribution depend on the services you choose.":
+    "Adverteren op Vastgoed is gratis. Externe relays of mediahosting kunnen kosten aanrekenen. Netwerkbeschikbaarheid en verspreiding hangen af van je gekozen diensten.",
+  "Recent listings from the network. Sale, rent, and listings awaiting classification.":
+    "Recente advertenties uit het netwerk. Verkoop, verhuur en advertenties die nog niet zijn ingedeeld.",
+  "Explore the latest listings": "Ontdek de nieuwste advertenties",
+  "Default publication language": "Standaardtaal voor publicatie",
+  Unanswered: "Niet beantwoord",
+  "One distinct value per line": "Eén unieke waarde per regel",
+  "Per hour": "Per uur",
+  "Property category (profile required)":
+    "Vastgoedcategorie (vereist voor dit publicatieprofiel)",
+  "Property subtype": "Vastgoedsubtype",
+  "Transaction (profile required)":
+    "Transactie (vereist voor dit publicatieprofiel)",
+  "Publication jurisdiction (profile required)":
+    "Rechtsgebied voor publicatie (vereist voor dit publicatieprofiel)",
+  "Country (ISO 3166-1 alpha-2) (profile required)":
+    "Land (ISO 3166-1 alpha-2) (vereist voor dit publicatieprofiel)",
+  "Includes an existing building (profile required)":
+    "Omvat een bestaand gebouw (vereist voor dit publicatieprofiel)",
+  "Publisher's internal public reference":
+    "Openbare interne referentie van de aanbieder",
+  "Available from": "Beschikbaar vanaf",
+  "Acceptance / handover terms": "Aanvaardings- en overdrachtsvoorwaarden",
+  "Offered scope": "Omvang van het aanbod",
+  region: "regio",
+  municipality: "gemeente",
+  "postal code": "postcode",
+  street: "straat",
+  "house number": "huisnummer",
+  unit: "eenheid",
+  "Published location precision": "Nauwkeurigheid van de openbare locatie",
+  "Public latitude (degrees WGS84, -90..90)":
+    "Openbare breedtegraad (graden WGS84, -90..90)",
+  "Public longitude (degrees WGS84, -180..180)":
+    "Openbare lengtegraad (graden WGS84, -180..180)",
+  "Basis of standard price": "Grondslag van de standaardprijs",
+  "Price presentation": "Prijsweergave",
+  "Publication profile 0.2.0-draft (catalogue 2026-12-01). Regional legal-guidance checks require manual review; legal compliance is not certified. Project/portfolio authoring is unavailable without a scoped component editor. Category/transaction switches retain hidden values locally; review terms and recurrence before publishing. Public documents may expose personal information.":
+    "Publicatieprofiel 0.2.0-draft (catalogus 2026-12-01). Controles op regionale juridische richtlijnen vereisen handmatige beoordeling; wettelijke naleving wordt niet gecertificeerd. Projecten en portefeuilles kunnen niet worden opgesteld zonder een editor voor afzonderlijke onderdelen. Bij het wisselen van categorie of transactie blijven verborgen waarden lokaal bewaard; controleer voorwaarden en herhaling vóór publicatie. Openbare documenten kunnen persoonsgegevens blootleggen.",
 } as const;
 
 export default nl;

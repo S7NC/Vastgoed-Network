@@ -36,7 +36,8 @@ async function mockNetwork(page: Page, connected = false) {
 
   // Never contact public relays, tile servers, or other external HTTP services.
   await page.route("**/*", (route) =>
-    new URL(route.request().url()).origin === "http://127.0.0.1:5173"
+    new URL(route.request().url()).origin ===
+    new URL(test.info().project.use.baseURL!).origin
       ? route.continue()
       : route.abort(),
   );
@@ -144,6 +145,19 @@ async function connectDashboard(page: Page) {
   ).toBeVisible();
 }
 
+async function fillPublicationContext(page: Page) {
+  const form = page.locator("#listing-form");
+  await form.locator('[name="category"]').selectOption("residential");
+  await form.locator('[name="transaction"]').selectOption("sale");
+  await form.locator('[name="country"]').fill("NL");
+  await form.locator('[name="jurisdiction"]').selectOption("NL");
+  await form.locator('[name="has_building"]').selectOption("true");
+  await form.locator('[name="propertyType"]').fill("house");
+  await form.locator('[name="area"]').fill("120");
+  await form.locator('[name="publicationLanguage"]').fill("en");
+  await form.locator('[name="price_mode"]').selectOption("on-request");
+}
+
 function seedOwnerListing(network: Awaited<ReturnType<typeof mockNetwork>>) {
   const { fixtures, relayFixtures, secret } = network;
   fixtures.push(
@@ -197,7 +211,7 @@ function seedOwnerListing(network: Awaited<ReturnType<typeof mockNetwork>>) {
   return listing;
 }
 
-test("anonymous dashboard explains the missing signing extension", async ({
+test("anonymous dashboard offers a separate private-key or read-only sign-in dialog", async ({
   page,
 }) => {
   await mockNetwork(page);
@@ -207,9 +221,17 @@ test("anonymous dashboard explains the missing signing extension", async ({
   ).toBeVisible();
   await expect(page.locator("#listing-form")).toBeHidden();
   await page.locator("#dashboard-connect").click();
-  await expect(page.locator("#app-message")).toContainText(
-    "Install a NIP-07 browser extension",
+  const dialog = page.locator("#auth-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveJSProperty("open", true);
+  await expect(dialog.locator('[name="nsec"]')).toHaveAttribute(
+    "type",
+    "password",
   );
+  await expect(dialog.locator("#auth-public-login")).toBeVisible();
+  await expect(page.locator('#npub-login [name="nsec"]')).toHaveCount(0);
+  await dialog.locator("[data-auth-cancel]").click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.locator("[data-identity]")).toHaveText("Not connected");
 });
 
@@ -221,6 +243,7 @@ test("signed listing is acknowledged and a second edit preserves its address", a
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
   await form.getByLabel("Title", { exact: true }).fill("Canal house");
+  await fillPublicationContext(page);
   await form
     .getByLabel("Location", { exact: true })
     .fill("Utrecht, Netherlands");
@@ -239,6 +262,19 @@ test("signed listing is acknowledged and a second edit preserves its address", a
   expect(original.pubkey).toBe(pubkey);
   expect(original.kind).toBe(30402);
   expect(original.tags).toContainEqual(["t", "real-estate"]);
+  expect(original.tags).toContainEqual(["vastgoed-schema", "0.2.0-draft"]);
+  expect(original.tags).toContainEqual(["vastgoed-language", "en"]);
+  for (const [field, value] of Object.entries({
+    category: "residential",
+    transaction: "sale",
+    country: "NL",
+    jurisdiction: "NL",
+    has_building: "true",
+    subtype: "house",
+    living_area: "120",
+    price_mode: "on-request",
+  }))
+    expect(original.tags).toContainEqual(["vastgoed", field, value]);
   const identifier = original.tags.find(([name]) => name === "d");
   expect(identifier?.[1]).toBeTruthy();
   expect(original.content).toBe("A sunny home. Contact the publisher.");
@@ -278,6 +314,7 @@ test("local draft survives a reload and restores without publishing", async ({
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
   await form.getByLabel("Title", { exact: true }).fill("Device-only draft");
+  await fillPublicationContext(page);
   await form.getByLabel("Location", { exact: true }).fill("Rotterdam");
   await form
     .getByLabel("Description / public contact details")
@@ -303,6 +340,18 @@ test("local draft survives a reload and restores without publishing", async ({
     form.getByLabel("Description / public contact details"),
   ).toHaveValue("Draft description");
   await expect(form.getByLabel("Currency code")).toHaveValue("EUR");
+  for (const [field, value] of Object.entries({
+    category: "residential",
+    transaction: "sale",
+    country: "NL",
+    jurisdiction: "NL",
+    has_building: "true",
+    propertyType: "house",
+    area: "120",
+    publicationLanguage: "en",
+    price_mode: "on-request",
+  }))
+    await expect(form.locator(`[name="${field}"]`)).toHaveValue(value);
   expect(published.size).toBe(0);
 });
 
@@ -314,7 +363,8 @@ test("a lost acknowledgement keeps the listing address stable on resubmission", 
   await page.getByRole("link", { name: "New Listing", exact: true }).click();
   const form = page.locator("#listing-form");
   await form.getByLabel("Title", { exact: true }).fill("Retry house");
-  await form.getByLabel("Location", { exact: true }).fill("Lisbon");
+  await fillPublicationContext(page);
+  await form.getByLabel("Location", { exact: true }).fill("Utrecht");
   await form
     .getByLabel("Description / public contact details")
     .fill("A public listing.");
@@ -475,6 +525,7 @@ test("Blossom upload signs the re-encoded image hash and adds its public URL", a
   });
   expect(uploaded).toBe(false);
   await page.locator('#listing-form [name="title"]').fill("Photo listing");
+  await fillPublicationContext(page);
   await page.locator('#listing-form [name="location"]').fill("Utrecht");
   await page
     .locator('#listing-form [name="description"]')
@@ -667,6 +718,7 @@ test("extension signs an own-relay edit with its original address", async ({
       ...seeded,
       tags: [
         ...seeded.tags,
+        ["vastgoed_schema", "0.1"],
         ["published_at", "0"],
         ["image", "https://blossom.vastgoed.net/existing.webp", "640x480"],
         ["t", "waterfront"],
@@ -699,6 +751,8 @@ test("extension signs an own-relay edit with its original address", async ({
     original.tags.find(([name]) => name === "d"),
   );
   expect(updated.tags).toContainEqual(["custom", "preserve me"]);
+  expect(updated.tags).toContainEqual(["vastgoed_schema", "0.1"]);
+  expect(updated.tags.some(([name]) => name === "vastgoed-schema")).toBe(false);
   expect(updated.tags).toContainEqual(["published_at", "0"]);
   expect(updated.tags).toContainEqual([
     "image",
@@ -857,9 +911,11 @@ test("an extension with a different key cannot publish edits for a supplied npub
   await expect(page.locator(".client-status")).toHaveText("1 listing loaded");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#composer-next").click();
-  await page.getByRole("button", { name: "Sign and publish" }).click();
+  await page
+    .getByRole("button", { name: "Use browser extension", exact: true })
+    .click();
   await expect(page.locator("#app-message")).toContainText(
-    "unexpected or invalid signed event",
+    "An existing listing must keep its original publishing identity.",
   );
   expect(network.published.size).toBe(0);
 });

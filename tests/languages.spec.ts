@@ -280,13 +280,11 @@ async function publicNavigation(page: Page, language: Language) {
   await openPublicMenu(page);
   const header = page.locator(".site-header");
   await expect(header.locator(".primary-nav a")).toHaveText([
-    text(language, "Home"),
     text(language, "Search"),
     text(language, "Place listing"),
     text(language, "How it works"),
   ]);
   for (const [label, path, hash] of [
-    ["Home", "/", ""],
     ["Search", "/search/", ""],
     ["Place listing", "/dashboard/", "#editor"],
     ["How it works", "/guides/", ""],
@@ -300,6 +298,13 @@ async function publicNavigation(page: Page, language: Language) {
     expect(url.hash).toBe(hash);
     expect(url.searchParams.get("lang")).toBe(language);
   }
+  await expect(header.locator("[data-connect]")).toBeVisible();
+  const home = new URL(
+    (await header.locator(".wordmark").getAttribute("href"))!,
+    origin,
+  );
+  expect(home.pathname).toBe("/");
+  expect(home.searchParams.get("lang")).toBe(language);
   await expect(
     header.locator('[data-language-slot], a[href*="contact"]'),
   ).toHaveCount(0);
@@ -636,7 +641,7 @@ for (const state of [
 
 test.describe("browser language fallback", () => {
   test.use({ locale: "nl-BE" });
-  test("Dutch browser locale translates navigation and the actual search heading", async ({
+  test("Dutch browser locale translates navigation and the Home heading", async ({
     page,
   }) => {
     const mock = await network(page);
@@ -651,7 +656,7 @@ test.describe("browser language fallback", () => {
     ).toBeVisible();
     await expect(
       page.getByRole("heading", {
-        name: "Vind je volgende plek.",
+        name: "Een plek voor wat hierna komt.",
         exact: true,
       }),
     ).toBeVisible();
@@ -675,7 +680,7 @@ test("query overrides storage and navigator; German persists through internal na
   await loaded(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.locator(".primary-nav a").first()).toHaveText(
-    text("fr", "Home"),
+    text("fr", "Search"),
   );
   const query = page.locator('#search-form input[name="query"]');
   await query.fill("House");

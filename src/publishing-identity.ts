@@ -1,6 +1,7 @@
 import { nip19, type Event, type EventTemplate } from "nostr-tools";
 import { generateBrowserKey, type GeneratedKey } from "./generated-key";
 import { t, translate } from "./i18n";
+import type { SignerSession } from "./signer-session";
 
 export function createPublishingIdentity(options: {
   getPubkey: () => string;
@@ -14,11 +15,17 @@ export function createPublishingIdentity(options: {
     key: string,
   ): ((template: EventTemplate) => Promise<Event>) | undefined;
   assertReady(key: string): void;
+  adopt(
+    mode: "extension" | "publiclookup" | "imported",
+    signer?: SignerSession,
+  ): void;
   reset(): void;
   refresh(): void;
 } {
   let generated: GeneratedKey | undefined;
-  let mode: "extension" | "generated" | "publiclookup" = "publiclookup";
+  let imported: SignerSession | undefined;
+  let mode: "extension" | "generated" | "publiclookup" | "imported" =
+    "publiclookup";
   let downloaded = false;
   let confirmed = false;
   let busy = false;
@@ -126,7 +133,12 @@ export function createPublishingIdentity(options: {
             "Download your private key backup and confirm that you saved it before continuing.",
           ),
         );
-    } else if (!window.nostr) {
+    } else if (imported) {
+      if (key !== imported.pubkey)
+        throw new Error(
+          "The publishing identity does not match the signing session.",
+        );
+    } else if (mode !== "extension" || !window.nostr) {
       throw new Error(
         t(
           "Install a NIP-07 Nostr browser extension to sign with this identity.",
@@ -171,6 +183,8 @@ export function createPublishingIdentity(options: {
       if (!confirmReplacement()) return;
       // adopt updates the caller's identity, not its form or this controller.
       options.adopt(key);
+      imported?.destroy();
+      imported = undefined;
       discardGenerated();
       mode = "extension";
       refresh();
@@ -199,6 +213,8 @@ export function createPublishingIdentity(options: {
     try {
       next = generateBrowserKey();
       options.adopt(next.pubkey);
+      imported?.destroy();
+      imported = undefined;
       discardGenerated();
       generated = next;
       next = undefined;
@@ -252,11 +268,18 @@ export function createPublishingIdentity(options: {
   return {
     element,
     signer(key) {
-      if (!generated || generated.pubkey !== key) return undefined;
-      const signingKey = generated;
+      const signingKey = imported ?? generated;
+      if (!signingKey || signingKey.pubkey !== key) {
+        if (mode === "extension") return undefined;
+        return async () => {
+          throw new Error(
+            "This identity is read-only. Choose a signer explicitly before signing.",
+          );
+        };
+      }
       return async (template) => {
         assertReady(key);
-        if (generated !== signingKey)
+        if ((imported ?? generated) !== signingKey)
           throw new Error(
             t("The publishing identity has changed. Please try again."),
           );
@@ -264,10 +287,21 @@ export function createPublishingIdentity(options: {
       };
     },
     assertReady,
+    adopt(nextMode, signer) {
+      ++revision;
+      busy = false;
+      if (imported !== signer) imported?.destroy();
+      imported = signer;
+      discardGenerated();
+      mode = nextMode;
+      refresh();
+    },
     reset() {
       ++revision;
       busy = false;
       discardGenerated();
+      imported?.destroy();
+      imported = undefined;
       mode = "publiclookup";
       refresh();
     },

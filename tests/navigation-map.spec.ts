@@ -35,7 +35,7 @@ async function network(page: Page, instrumentMap = false) {
           ["t", "real-estate"],
           ["title", point.title],
           ["location", point.title],
-          ["transaction", "sale"],
+          ["transaction", index === 1 ? "rent" : "sale"],
           ["property_type", "house"],
           ["price", String(300000 + index), "EUR"],
           ["longitude", String(point.longitude)],
@@ -112,6 +112,31 @@ async function openMenu(page: Page) {
   }
 }
 
+test("Home shows all active transactions and submits search parameters to Search", async ({
+  page,
+}) => {
+  await network(page);
+  await page.goto("/");
+  await expect(page.locator(".property-card")).toHaveCount(3);
+  await expect(page.locator("#home-title")).toHaveText(
+    "A place for what comes next.",
+  );
+  const form = page.locator("#search-form");
+  await form.locator('[name="transaction"][value="rent"]').check();
+  await form.locator('[name="location"]').fill("Delft");
+  await expect(page.locator(".property-card")).toHaveCount(3);
+  await form.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/search/" &&
+      url.searchParams.get("transaction") === "rent" &&
+      url.searchParams.get("location") === "Delft",
+  );
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Delft projection fixture",
+  ]);
+});
+
 for (const width of [390, 768, 1100, 1280]) {
   test(`${width}px public navigation has real destinations and accessible menu dismissal`, async ({
     page,
@@ -120,7 +145,7 @@ for (const width of [390, 768, 1100, 1280]) {
     await network(page);
     await page.goto("/");
     await expect(page.locator(".property-card")).toHaveCount(3);
-    await expect(page.locator(".site-header [data-connect]")).toHaveCount(0);
+    await expect(page.locator(".site-header [data-connect]")).toHaveCount(1);
     await expect(page.locator(".site-header [data-identity]")).toBeHidden();
     await expect(
       page.locator(
@@ -140,13 +165,11 @@ for (const width of [390, 768, 1100, 1280]) {
     const toggle = page.locator("#site-menu-toggle");
     const panel = page.locator("#site-navigation");
     await expect(panel.locator(".primary-nav a")).toHaveText([
-      "Home",
       "Search",
       "Place listing",
       "How it works",
     ]);
     for (const [name, href] of [
-      ["Home", "/"],
       ["Search", "/search/"],
       ["Place listing", "/dashboard/#editor"],
       ["How it works", "/guides/"],
@@ -165,6 +188,9 @@ for (const width of [390, 768, 1100, 1280]) {
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(panel).toBeVisible();
+      await expect(
+        panel.getByRole("button", { name: "Sign In", exact: true }),
+      ).toBeVisible();
       await expect(panel.locator("[data-language-button]:visible")).toHaveCount(
         0,
       );
@@ -178,6 +204,9 @@ for (const width of [390, 768, 1100, 1280]) {
     } else {
       await expect(toggle).toBeHidden();
       await expect(panel).toBeVisible();
+      await expect(
+        panel.getByRole("button", { name: "Sign In", exact: true }),
+      ).toBeVisible();
       await expect(panel.locator("[data-language-button]:visible")).toHaveCount(
         0,
       );
@@ -185,12 +214,18 @@ for (const width of [390, 768, 1100, 1280]) {
     await openMenu(page);
     await panel.getByRole("link", { name: "Search", exact: true }).click();
     await expect(page).toHaveURL(/\/search\/$/);
-    await expect(page.locator("#property-map")).toBeVisible();
-    await openMenu(page);
-    await panel.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page.locator(".search-layout")).toHaveAttribute(
+      "data-view",
+      "list",
+    );
+    await expect(page.locator("#property-map")).toBeHidden();
+    await page.locator(".site-header .wordmark").click();
     await expect(page).toHaveURL("http://127.0.0.1:5173/");
     await expect(page.locator(".home-search #search-form")).toBeVisible();
     await expect(page.locator("#property-map")).toHaveCount(0);
+    await expect(page.locator("#home-title")).toHaveText(
+      "A place for what comes next.",
+    );
     await openMenu(page);
     await panel
       .getByRole("link", { name: "How it works", exact: true })
@@ -255,7 +290,31 @@ for (const width of [390, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     const points = await network(page, true);
+    const mapRequests: string[] = [];
+    page.on("request", (request) => {
+      if (/tiles\.openfreemap\.org|maplibre.*worker/.test(request.url()))
+        mapRequests.push(request.url());
+    });
     await page.goto("/search/");
+    await expect(page.locator(".property-card")).toHaveCount(3);
+    await expect(page.locator(".search-layout")).toHaveAttribute(
+      "data-view",
+      "list",
+    );
+    await expect(page.locator("#advanced-filters")).toBeVisible();
+    await expect(page.locator("#toggle-filters")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(page.locator("[data-search-view]")).toHaveText([
+      "Filters",
+      "Define search area on map",
+    ]);
+    await expect(page.locator("#property-map")).toBeHidden();
+    await expect(page.locator("#property-map canvas")).toHaveCount(0);
+    expect(await page.evaluate(() => !!window.__testMap)).toBe(false);
+    expect(mapRequests).toEqual([]);
+    await page.locator('[data-search-view="map"]').click();
     await expect(page.locator(".property-price-pin")).toHaveCount(3);
     await expect(page.locator("#property-map canvas")).toBeVisible();
     await expect(page.locator(".search-layout")).toHaveAttribute(
@@ -299,7 +358,7 @@ for (const width of [390, 1280]) {
       .poll(() => page.evaluate(() => window.__testMap.isMoving()))
       .toBe(false);
     await projection(page, points);
-    for (const view of ["list", "split", "map"]) {
+    for (const view of ["list", "map"]) {
       await page.locator(`[data-search-view="${view}"]`).click();
       await expect(page.locator(".search-layout")).toHaveAttribute(
         "data-view",
@@ -312,6 +371,50 @@ for (const width of [390, 1280]) {
       height: 800,
     });
     await projection(page, points);
+    await page.evaluate(() =>
+      window.__testMap.fitBounds(
+        [
+          [4, 51],
+          [6, 53],
+        ],
+        { duration: 0 },
+      ),
+    );
+    const bounds = await page.evaluate(() =>
+      window.__testMap.getBounds().toArray(),
+    );
+    await page.locator("#search-area").click();
+    await expect(page.locator(".search-layout")).toHaveAttribute(
+      "data-view",
+      "list",
+    );
+    await expect(page.locator("#property-map")).toBeHidden();
+    await expect(page.locator(".property-card h3")).toHaveText(
+      [...points]
+        .reverse()
+        .filter(
+          (point) =>
+            point.longitude >= bounds[0][0] &&
+            point.longitude <= bounds[1][0] &&
+            point.latitude >= bounds[0][1] &&
+            point.latitude <= bounds[1][1],
+        )
+        .map((point) => point.title),
+    );
+    await expect(page.locator("#area-filter-status")).toBeVisible();
+    await expect(page.locator("#remove-area")).toBeVisible();
+    await expect(
+      page.locator(".map-panel #remove-area, .map-panel #area-filter-status"),
+    ).toHaveCount(0);
+    await page.locator("#remove-area").click();
+    await expect(page.locator(".property-card")).toHaveCount(3);
+    await expect(page.locator("#area-filter-status")).toBeHidden();
+    await page.locator('[data-search-view="map"]').click();
+    await page.locator("#search-area").click();
+    await page.locator('[data-search-view="map"]').click();
+    await page.locator(".map-panel #clear-area").click();
+    await expect(page.locator(".property-card")).toHaveCount(3);
+    await expect(page.locator("#area-filter-status")).toBeHidden();
     await page.screenshot({
       path: test.info().outputPath(`map-projection-${width}.png`),
       fullPage: true,

@@ -1,5 +1,10 @@
 import { verifyEvent, type Event } from "nostr-tools";
 import { convertPrice } from "./currency";
+import publicationRegistry from "./publication-registry.json";
+
+const profileFields = new Map(
+  publicationRegistry.fields.map((field) => [field.key, field]),
+);
 
 export interface Listing {
   address: string;
@@ -17,7 +22,11 @@ export interface Listing {
   price: number | null;
   frequency: string;
   transaction: string;
+  category: string;
+  subtype: string;
   propertyType: string;
+  rawEvent: Event;
+  conflicts: string[];
   bedrooms: number | null;
   bathrooms: number | null;
   area: number | null;
@@ -116,6 +125,15 @@ export function safeUrl(value: string): string | null {
   }
 }
 
+// Normalize authored decimal text without rounding or touching imported wire values.
+export function canonicalizeDecimal(value: string): string {
+  if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return value;
+  const canonical = value.includes(".")
+    ? value.replace(/0+$/, "").replace(/\.$/, "")
+    : value;
+  return canonical === "-0" ? "0" : canonical;
+}
+
 // Reject partial numbers, non-decimal notation, infinities, and blank-to-zero coercion.
 function numeric(
   value: string,
@@ -145,23 +163,133 @@ export function parseListing(event: Event): Listing | null {
     event.tags.find((entry) => entry[0] === name)?.[1] ?? "";
   const identifier = tag("d");
   const title = tag("title").trim();
-  if (
-    !identifier.trim() ||
-    !title ||
-    !event.tags.some(
-      (entry) =>
-        entry[0] === "t" &&
-        DISCOVERY_TAGS.includes((entry[1] ?? "").trim().toLowerCase()),
-    )
-  )
-    return null;
+  if (!identifier.trim() || !title) return null;
 
-  const priceTag = event.tags.find((entry) => entry[0] === "price");
+  const conflicts: string[] = [];
+  const scalar = (name: string, namespaced = false): string => {
+    const entries = event.tags.filter((entry) =>
+      namespaced
+        ? entry[0] === "vastgoed" && entry[1] === name
+        : entry[0] === name,
+    );
+    const values = [
+      ...new Set(
+        entries.map((entry) => JSON.stringify(entry.slice(namespaced ? 2 : 1))),
+      ),
+    ];
+    if (values.length > 1) {
+      const key = namespaced ? `vastgoed:${name}` : name;
+      if (!conflicts.includes(key)) conflicts.push(key);
+      return "";
+    }
+    return entries[0]?.[namespaced ? 2 : 1] ?? "";
+  };
+  const fact = (name: string, legacy = "") => {
+    const entries = event.tags.filter(
+      (entry) => entry[0] === "vastgoed" && entry[1] === name,
+    );
+    if (!entries.length) return legacy ? scalar(legacy) : "";
+    const value = scalar(name, true);
+    if (
+      entries.some((entry) => entry.length !== 3) ||
+      (legacy && tag(legacy) && tag(legacy) !== value)
+    ) {
+      if (!conflicts.includes(`vastgoed:${name}`))
+        conflicts.push(`vastgoed:${name}`);
+      return "";
+    }
+    return value;
+  };
+  const factNumber = (
+    name: string,
+    legacy: string,
+    min = 0,
+    max = Infinity,
+  ) => {
+    const value = fact(name, legacy);
+    if (
+      !event.tags.some((entry) => entry[0] === "vastgoed" && entry[1] === name)
+    )
+      return numeric(value, name, min, max);
+    try {
+      if (value && !/^(?!-0$)-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/.test(value))
+        throw Error();
+      return numeric(value, name, min, max);
+    } catch {
+      conflicts.push(`vastgoed:${name}`);
+      return null;
+    }
+  };
+  for (const name of [
+    "d",
+    "title",
+    "summary",
+    "price",
+    "currency",
+    "frequency",
+    "location",
+    "status",
+    "published_at",
+    "vastgoed-schema",
+    "vastgoed-language",
+  ])
+    scalar(name);
+  const declarations = new Map<string, string>();
+  for (const entry of event.tags) {
+    const component = entry[0] === "vastgoed-component";
+    if (entry[0] !== "vastgoed" && !component) continue;
+    const field = profileFields.get(entry[component ? 2 : 1]);
+    if (!field) continue;
+    const key = component
+      ? `vastgoed-component:${entry[1]}:${field.key}`
+      : `vastgoed:${field.key}`;
+    const value = JSON.stringify(entry.slice(component ? 3 : 2));
+    if (
+      entry.length !== (component ? 4 : 3) ||
+      (!field.repeat &&
+        declarations.has(key) &&
+        declarations.get(key) !== value)
+    ) {
+      if (!conflicts.includes(key)) conflicts.push(key);
+    }
+    if (!field.repeat) declarations.set(key, value);
+  }
+  const priceTag = conflicts.includes("price")
+    ? undefined
+    : event.tags.find((entry) => entry[0] === "price");
+  for (const [name, value] of [
+    ["currency", priceTag?.[2]],
+    ["frequency", priceTag?.[3]],
+  ] as const) {
+    if (value && tag(name) && tag(name) !== value && !conflicts.includes(name))
+      conflicts.push(name);
+  }
   try {
-    let latitude = numeric(tag("latitude"), "latitude", -90, 90);
-    let longitude = numeric(tag("longitude"), "longitude", -180, 180);
-    if ((latitude === null) !== (longitude === null)) return null;
-    if (latitude === null && longitude === null) {
+    let latitude = factNumber("latitude", "latitude", -90, 90);
+    let longitude = factNumber("longitude", "longitude", -180, 180);
+    if ((latitude === null) !== (longitude === null)) {
+      if (
+        !event.tags.some(
+          (entry) =>
+            entry[0] === "vastgoed" &&
+            ["latitude", "longitude"].includes(entry[1]),
+        )
+      )
+        return null;
+      conflicts.push("vastgoed:coordinates");
+      latitude = longitude = null;
+    }
+    if (
+      latitude === null &&
+      longitude === null &&
+      !conflicts.some((key) =>
+        [
+          "vastgoed:latitude",
+          "vastgoed:longitude",
+          "vastgoed:coordinates",
+        ].includes(key),
+      )
+    ) {
       const center = geohashCenter(tag("g"));
       if (center) [latitude, longitude] = center;
     }
@@ -171,27 +299,37 @@ export function parseListing(event: Event): Listing | null {
       pubkey: event.pubkey,
       identifier,
       createdAt: event.created_at,
-      title,
-      summary: tag("summary").trim(),
+      rawEvent: event,
+      conflicts,
+      title: scalar("title").trim(),
+      summary: scalar("summary").trim(),
       description: event.content,
       images: event.tags
         .filter((entry) => entry[0] === "image")
         .map((entry) => safeUrl(entry[1] ?? ""))
         .filter((url): url is string => url !== null),
-      location: tag("location").trim(),
-      country: tag("country").trim().toUpperCase(),
-      currency: (priceTag?.[2] ?? tag("currency")).trim().toUpperCase(),
+      location: scalar("location").trim(),
+      country: fact("country", "country").trim().toUpperCase(),
+      currency: conflicts.includes("currency")
+        ? ""
+        : (priceTag?.[2] ?? tag("currency")).trim().toUpperCase(),
       price: numeric(priceTag?.[1] ?? "", "price"),
-      frequency: (priceTag?.[3] ?? tag("frequency")).trim(),
-      transaction: tag("transaction").trim().toLowerCase(),
-      propertyType: tag("property_type").trim().toLowerCase(),
-      bedrooms: numeric(tag("bedrooms"), "bedrooms"),
-      bathrooms: numeric(tag("bathrooms"), "bathrooms"),
-      area: numeric(tag("area"), "area"),
+      frequency: conflicts.includes("frequency")
+        ? ""
+        : (priceTag?.[3] ?? tag("frequency")).trim(),
+      transaction: fact("transaction", "transaction"),
+      category: fact("category"),
+      subtype: fact("subtype", "property_type"),
+      propertyType: fact("subtype", "property_type") || fact("category"),
+      bedrooms: factNumber("bedrooms", "bedrooms"),
+      bathrooms: factNumber("bathrooms", "bathrooms"),
+      area: factNumber("living_area", "area"),
       latitude,
       longitude,
       // Missing status is active for NIP-99 listings; unknown statuses stay inactive.
-      status: tag("status").trim().toLowerCase() || "active",
+      status: conflicts.includes("status")
+        ? "unknown"
+        : tag("status").trim().toLowerCase() || "active",
     };
   } catch {
     return null;
@@ -279,6 +417,7 @@ export function filterListings(
         listing.description,
         listing.location,
         listing.country,
+        listing.category,
         listing.propertyType,
       ].join(" "),
     );
@@ -289,6 +428,7 @@ export function filterListings(
       (!filters.transaction?.trim() ||
         listing.transaction === filters.transaction.trim().toLowerCase()) &&
       (!propertyType ||
+        listing.category === propertyType ||
         (propertyType === "residential"
           ? [
               "residential",
@@ -357,36 +497,54 @@ export function buildListingTags(
   input: ListingInput,
   identifier: string,
   publishedAt: number,
+  editedFields?: ReadonlySet<keyof ListingInput>,
 ): string[][] {
+  // Historical edit candidates are merged by the profile encoder. Unchanged
+  // imported facts are not subject to the legacy new-authoring requirements.
+  const changed = (field: keyof ListingInput) =>
+    !editedFields || editedFields.has(field);
   for (const field of [
     "title",
     "description",
     "location",
     "currency",
   ] as const) {
-    if (!input[field].trim()) throw new Error(`${field} is required`);
+    if (changed(field) && !input[field].trim())
+      throw new Error(`${field} is required`);
   }
   if (!identifier.trim()) throw new Error("identifier is required");
   if (!Number.isSafeInteger(publishedAt) || publishedAt < 0) {
     throw new Error("publishedAt must be a non-negative integer");
   }
   const currency = input.currency.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency))
+  const priceChanged = ["price", "currency", "frequency"].some((field) =>
+    changed(field as keyof ListingInput),
+  );
+  if (priceChanged && !/^[A-Z]{3}$/.test(currency))
     throw new Error("currency must be a three-letter code");
   const country = input.country.trim().toUpperCase();
-  if (country && !/^[A-Z]{2}$/.test(country))
+  if (changed("country") && country && !/^[A-Z]{2}$/.test(country))
     throw new Error("country must be a two-letter ISO code");
   const transaction = input.transaction.trim().toLowerCase();
-  if (!["sale", "rent"].includes(transaction))
+  if (
+    changed("transaction") &&
+    !(editedFields && !transaction) &&
+    !["sale", "rent"].includes(transaction)
+  )
     throw new Error("transaction must be sale or rent");
   const status = input.status.trim().toLowerCase();
-  if (!STATUSES.includes(status))
+  if (changed("status") && !STATUSES.includes(status))
     throw new Error("status must be active, sold, rented, or withdrawn");
-  const latitude = numeric(input.latitude, "latitude", -90, 90);
-  const longitude = numeric(input.longitude, "longitude", -180, 180);
+  const coordinatesChanged = changed("latitude") || changed("longitude");
+  const latitude = coordinatesChanged
+    ? numeric(input.latitude, "latitude", -90, 90)
+    : null;
+  const longitude = coordinatesChanged
+    ? numeric(input.longitude, "longitude", -180, 180)
+    : null;
   if ((latitude === null) !== (longitude === null))
     throw new Error("latitude and longitude must both be provided");
-  const price = numeric(input.price, "price");
+  const price = priceChanged ? numeric(input.price, "price") : null;
   const tags: string[][] = [
     ["d", identifier],
     ["title", input.title.trim()],
@@ -397,29 +555,38 @@ export function buildListingTags(
     ["location", input.location.trim()],
     ["country", country],
     ["currency", currency],
-    ["transaction", transaction],
+    ...(transaction ? [["transaction", transaction]] : []),
     ["property_type", input.propertyType.trim().toLowerCase()],
     ["status", status],
   ];
   if (price !== null)
-    tags.push(["price", input.price.trim(), currency, input.frequency.trim()]);
+    tags.push([
+      "price",
+      canonicalizeDecimal(input.price.trim()),
+      currency,
+      input.frequency.trim(),
+    ]);
   else if (input.frequency.trim())
     tags.push(["frequency", input.frequency.trim()]);
   for (const field of ["bedrooms", "bathrooms", "area"] as const) {
+    if (!changed(field)) continue;
     const value = numeric(input[field], field);
     if (value !== null)
       tags.push(
         field === "area"
-          ? [field, String(value), "m2"]
-          : [field, String(value)],
+          ? [field, canonicalizeDecimal(input[field].trim()), "m2"]
+          : [field, canonicalizeDecimal(input[field].trim())],
       );
   }
   if (latitude !== null && longitude !== null) {
-    tags.push(["latitude", String(latitude)], ["longitude", String(longitude)]);
+    tags.push(
+      ["latitude", canonicalizeDecimal(input.latitude.trim())],
+      ["longitude", canonicalizeDecimal(input.longitude.trim())],
+    );
     tags.push(["g", encodeGeohash(latitude, longitude)]);
   }
   for (const image of input.images) {
-    const url = safeUrl(image);
+    const url = changed("images") ? safeUrl(image) : image;
     if (!url) throw new Error("images must use safe HTTPS URLs");
     tags.push(["image", url]);
   }

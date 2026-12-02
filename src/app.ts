@@ -7,8 +7,8 @@ import {
 import type * as MapLibre from "maplibre-gl";
 import "../assets/css/client.css";
 import "../assets/css/composer.css";
+import "../assets/css/publication-profile.css";
 import {
-  buildListingTags,
   filterListings,
   formatPrice as rawFormatPrice,
   latestListings,
@@ -18,6 +18,10 @@ import {
   type ListingInput,
   type ListingFilters,
 } from "./model";
+import {
+  buildPublicationTags,
+  mountPublicationControls,
+} from "./publication-profile";
 import {
   DEFAULT_BLOSSOM,
   DEFAULT_RELAYS,
@@ -51,10 +55,12 @@ import {
 import { renderListingDetail, bindListingGallery } from "./listing-view";
 import { createEmailView } from "./email-view";
 import { createPublishingIdentity } from "./publishing-identity";
+import { showSignIn, type SignerSession } from "./signer-session";
 import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
 import { renderAbout } from "./about";
+import { homeHeroMarkup, renderHomeSpotlight } from "./home";
 import { initCurrency } from "./currency";
 import { mountLocationPicker } from "./location-picker";
 import { brandMarkup } from "./brand";
@@ -304,19 +310,17 @@ function initSearch() {
   const get = (key: string) => params.get(key) ?? "";
   const icon = (path: string) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
-  const moreFilters = [
-    "country",
-    "currency",
-    "minPrice",
-    "maxPrice",
-    "bedrooms",
-    "frequency",
-  ].some((key) => get(key));
   app.innerHTML = `
+    ${home ? homeHeroMarkup() : ""}
+    ${
+      home
+        ? ""
+        : `
     <div class="search-heading">
       <div class="search-title"><p class="eyebrow">Property, without borders</p><h1>Find your next place.</h1></div>
       <div class="search-network-stat"><span class="network-live" aria-hidden="true"></span><strong data-loaded-count>0</strong><span>active listings loaded</span></div>
-    </div>
+    </div>`
+    }
     <form id="search-form" class="search-form">
       <div class="property-searchbar ${home ? "home-searchbar" : ""}">
         ${home ? `<fieldset class="transaction-toggle"><legend>Looking to</legend><label><input type="radio" name="transaction" value="sale" ${get("transaction") !== "rent" ? "checked" : ""}><span>For sale</span></label><label><input type="radio" name="transaction" value="rent" ${get("transaction") === "rent" ? "checked" : ""}><span>For rent</span></label></fieldset>` : ""}
@@ -345,7 +349,7 @@ function initSearch() {
             home
               ? `<a class="text-link" id="advanced-search-link" href="${escape(route("search"))}">Advanced search</a>`
               : `
-          <button type="button" id="toggle-filters" aria-expanded="${moreFilters}" aria-controls="advanced-filters">${icon("M4 7h16 M4 17h16 M8 4v6 M16 14v6")}More filters <span data-filter-count hidden>0</span></button>
+          <button type="button" id="toggle-filters" aria-expanded="true" aria-controls="advanced-filters">${icon("M4 7h16 M4 17h16 M8 4v6 M16 14v6")}Hide filters <span data-filter-count hidden>0</span></button>
           <button type="button" id="reset-search">Reset</button>
           <p class="search-hint">An open property network. No login to explore.</p>`
           }
@@ -353,7 +357,7 @@ function initSearch() {
         ${
           home
             ? ""
-            : `<div class="advanced-filters" id="advanced-filters" ${moreFilters ? "" : "hidden"}>
+            : `<div class="advanced-filters" id="advanced-filters">
           ${field("country", "Country code", get("country"), "text", 'placeholder="NL, BE, US" maxlength="2"')}
           ${field("currency", "Currency", get("currency"), "text", 'placeholder="EUR, USD" maxlength="3"')}
           ${field("minPrice", "Minimum price", get("minPrice"), "number", 'min="0" step="any"')}
@@ -377,6 +381,7 @@ function initSearch() {
       </div>
       <p class="search-validation" id="search-validation" role="status" hidden></p>
     </form>
+    ${home ? `<section class="home-collection-heading" id="home-listings" aria-labelledby="home-collection-title"><div><p class="eyebrow">Explore the collection</p><h2 id="home-collection-title">A little closer to your next place.</h2><p>Recent listings from the network. Sale, rent, and listings awaiting classification.</p></div><a class="home-browse-link" href="${escape(route("search"))}">Browse all properties <span aria-hidden="true">&#8599;</span></a></section><div class="home-network-line"><span class="network-live" aria-hidden="true"></span><strong data-loaded-count>0</strong><span>active listings loaded</span></div>` : ""}
     <div class="search-overview">
       <div class="search-result-heading"><h2><span data-match-count>0</span> properties to explore</h2><p id="result-count" role="status" aria-live="polite"></p></div>
       <div class="search-tools">
@@ -389,21 +394,22 @@ function initSearch() {
           home
             ? ""
             : `<div class="view-switch" role="group" aria-label="Search layout">
-          <button type="button" id="view-list" data-search-view="list" aria-pressed="false">${icon("M3 6h18 M3 12h18 M3 18h18")}Filters</button>
-          <button type="button" id="view-split" data-search-view="split" aria-pressed="false">${icon("M3 4h18v16H3z M12 4v16")}Split</button>
-          <button type="button" id="view-map" data-search-view="map" aria-pressed="true">${icon("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16")}Map</button>
+          <button type="button" id="view-list" data-search-view="list" aria-pressed="true">${icon("M3 6h18 M3 12h18 M3 18h18")}Filters</button>
+          <button type="button" id="view-map" data-search-view="map" aria-pressed="false">${icon("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16")}Define search area on map</button>
         </div>`
         }
       </div>
     </div>
-    <div class="search-layout" data-view="${home ? "list" : "map"}">
+    ${home ? "" : '<div id="area-filter-status" class="area-filter-status" role="status" hidden><span>Search area applied</span><button type="button" id="remove-area" class="button-secondary button-small">Remove area</button></div>'}
+    <div class="search-layout" data-view="list">
       <section class="results-panel" aria-label="Property results" tabindex="-1"><div id="listing-grid" class="listing-grid" data-presentation="grid" aria-busy="true"></div><nav id="listing-pagination" class="listing-pagination" aria-label="Listing pagination" hidden></nav></section>
       ${
         home
           ? ""
           : `
       <aside class="map-panel" aria-label="Property map">
-        <div class="map-toolbar"><button id="search-area" class="button-secondary button-small">Search this map area</button><button id="clear-area" class="button-secondary button-small" hidden>Clear area</button></div>
+        <p class="map-area-instructions">Position the map to choose your search area, then apply it to your filters.</p>
+        <div class="map-toolbar"><button id="search-area" class="button-secondary button-small" disabled>Apply this area</button><button id="clear-area" class="button-secondary button-small" hidden>Clear area</button></div>
         <div id="property-map"></div>
         <div class="map-caption"><span class="map-status"><span data-mapped-count>0</span> properties on the map</span><span>Map shows loaded matches, not just this page.</span><span>Locations may be approximate</span></div>
         <p id="map-feedback" class="map-feedback" role="status" hidden></p>
@@ -413,11 +419,26 @@ function initSearch() {
     <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>
     <p class="search-disclaimer">Listings are retrieved only from relay.vastgoed.net, not a complete market index. A signature does not verify property ownership. Verify properties and publishers independently.</p>
     <details class="coverage-details"><summary>Listing relay coverage</summary><p>Listings and deletion requests are read only from wss://relay.vastgoed.net. Custom relays and shared-link hints cannot change this source.</p><p id="relay-reports" class="muted"></p></details>`;
+  if (home)
+    document
+      .querySelector("#home-search-slot")!
+      .append(document.querySelector("#search-form")!);
   document
     .querySelector("#search-form")
     ?.addEventListener("submit", (event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget as HTMLFormElement);
+      if (home) {
+        location.assign(
+          route(
+            "search",
+            Object.fromEntries(
+              [...data].filter(([, value]) => String(value).trim()),
+            ) as Record<string, string>,
+          ),
+        );
+        return;
+      }
       const next = new URLSearchParams(location.search);
       for (const [key, value] of data) {
         if (String(value).trim()) next.set(key, String(value));
@@ -487,7 +508,14 @@ function initSearch() {
         "aria-expanded",
         String(!filters.hidden),
       );
+      const label = (event.currentTarget as HTMLElement).childNodes;
+      for (const node of label)
+        if (node.nodeType === Node.TEXT_NODE)
+          node.textContent = t(
+            filters.hidden ? "Show filters" : "Hide filters",
+          );
     });
+  let mapLoading = false;
   const setSearchView = (view: string) => {
     document.querySelector<HTMLElement>(".search-layout")!.dataset.view = view;
     document
@@ -499,8 +527,22 @@ function initSearch() {
         ),
       );
     requestAnimationFrame(() => map?.resize());
+    if (view === "map" && !map && !mapLoading) {
+      mapLoading = true;
+      run(async () => {
+        try {
+          await createMap();
+          const button =
+            document.querySelector<HTMLButtonElement>("#search-area");
+          if (button) button.disabled = !map;
+          renderResults();
+        } finally {
+          mapLoading = false;
+        }
+      });
+    }
   };
-  setSearchView(home ? "list" : "map");
+  setSearchView("list");
   document
     .querySelectorAll<HTMLElement>("[data-search-view]")
     .forEach((button) =>
@@ -529,26 +571,25 @@ function initSearch() {
     run(loadSearch);
   });
   document.querySelector("#search-area")?.addEventListener("click", () => {
+    if (!map) return;
     bounds = map?.getBounds();
     resultsPage = 1;
     const url = new URL(location.href);
     url.searchParams.delete("p");
     history.replaceState(null, "", url);
+    setSearchView("list");
     renderResults();
   });
-  document.querySelector("#clear-area")?.addEventListener("click", () => {
+  const clearArea = () => {
     bounds = undefined;
     resultsPage = 1;
     const url = new URL(location.href);
     url.searchParams.delete("p");
     history.replaceState(null, "", url);
     renderResults();
-  });
-  if (!home)
-    run(async () => {
-      await createMap();
-      renderResults();
-    });
+  };
+  document.querySelector("#clear-area")?.addEventListener("click", clearArea);
+  document.querySelector("#remove-area")?.addEventListener("click", clearArea);
   renderResults();
   run(loadSearch);
 }
@@ -620,7 +661,9 @@ function renderResults() {
   if (!form) return;
   const filters = Object.fromEntries(new FormData(form)) as ListingFilters;
   const all = listings();
-  const filtered = filterListings(all, filters).filter(
+  const filtered = (
+    page === "home" ? all : filterListings(all, filters)
+  ).filter(
     (listing) =>
       !bounds ||
       (listing.latitude !== null &&
@@ -631,6 +674,12 @@ function renderResults() {
     document.querySelector<HTMLSelectElement>("#sort-order")?.value === "oldest"
   )
     filtered.reverse();
+  const spotlight = document.querySelector<HTMLElement>("#home-spotlight");
+  if (spotlight)
+    renderHomeSpotlight(spotlight, filtered, {
+      href: addressLink,
+      price: formatPrice,
+    });
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULTS_PER_PAGE));
   const currentPage = Math.min(resultsPage, pageCount);
   const pageStart = (currentPage - 1) * RESULTS_PER_PAGE;
@@ -643,9 +692,7 @@ function renderResults() {
     "bedrooms",
     "frequency",
   ].filter((key) => String(new FormData(form).get(key) ?? "").trim()).length;
-  const countBadge = document.querySelector<HTMLElement>(
-    "[data-filter-count]",
-  );
+  const countBadge = document.querySelector<HTMLElement>("[data-filter-count]");
   if (countBadge) {
     countBadge.textContent = String(advancedCount);
     countBadge.hidden = !advancedCount;
@@ -728,6 +775,8 @@ function renderResults() {
     `${filtered.length} matching properties / ${all.length} active properties loaded${searchBusy ? " · Loading…" : ""}${bounds ? " · Map area applied" : ""}`;
   const clearArea = document.querySelector<HTMLButtonElement>("#clear-area");
   if (clearArea) clearArea.hidden = !bounds;
+  const areaStatus = document.querySelector<HTMLElement>("#area-filter-status");
+  if (areaStatus) areaStatus.hidden = !bounds;
   const mappable = filtered
     .filter(
       (listing) => listing.latitude !== null && listing.longitude !== null,
@@ -831,6 +880,7 @@ async function connect() {
     closeLocalPreview();
     try {
       sessionStorage.removeItem("vastgoed-pubkey");
+      sessionStorage.removeItem("vastgoed-auth-mode");
     } catch {
       /* Storage may be disabled. */
     }
@@ -849,22 +899,69 @@ async function connect() {
     if (page === "dashboard") renderDashboard();
     return;
   }
-  if (!window.nostr)
-    throw new Error(
-      "Install a NIP-07 browser extension such as nos2x or Alby to manage listings. Browsing and email signup do not need an extension.",
-    );
-  const key = await window.nostr.getPublicKey();
+  if (!window.nostr) {
+    openSignIn();
+    return;
+  }
+  let key: string;
+  try {
+    key = await window.nostr.getPublicKey();
+  } catch (error) {
+    if (attempt !== identityGeneration) return;
+    throw error;
+  }
   if (attempt !== identityGeneration) return;
-  if (!/^[a-f0-9]{64}$/.test(key))
+  if (typeof key !== "string" || !/^[a-f0-9]{64}$/i.test(key))
     throw new Error("The extension returned an invalid public key.");
-  await useIdentity(key);
+  await useIdentity(key.toLowerCase(), "extension");
 }
 
-async function useIdentity(key: string) {
+function openSignIn() {
   if (composerLocked()) return;
+  if (page !== "dashboard") {
+    location.assign(`${route("dashboard")}#signin`);
+    return;
+  }
+  if (location.hash !== "#signin") history.pushState(null, "", "#signin");
+  showSignIn({
+    adopt: async (key, signer, signal) => {
+      await useIdentity(
+        key,
+        signer ? "imported" : "publiclookup",
+        signer,
+        signal,
+      );
+    },
+    extension: async (signal) => {
+      if (!window.nostr)
+        throw new Error("No Nostr browser extension is installed.");
+      const attempt = ++identityGeneration;
+      const key = await window.nostr.getPublicKey();
+      if (signal.aborted || attempt !== identityGeneration) return;
+      if (typeof key !== "string" || !/^[a-f0-9]{64}$/i.test(key))
+        throw new Error("The extension returned an invalid public key.");
+      await useIdentity(key.toLowerCase(), "extension", undefined, signal);
+    },
+  });
+}
+
+async function useIdentity(
+  key: string,
+  mode: "extension" | "publiclookup" | "imported" = "publiclookup",
+  signer?: SignerSession,
+  signal?: AbortSignal,
+) {
+  if (signal?.aborted) {
+    signer?.destroy();
+    return;
+  }
+  if (composerLocked()) {
+    signer?.destroy();
+    throw new Error("Finish the current publication before changing identity.");
+  }
   resetComposer = true;
   composerIdentityAdopted = false;
-  publishingIdentity.reset();
+  publishingIdentity.adopt(mode, signer);
   clearQueuedPhotos();
   const generation = ++identityGeneration;
   dashboardLoad++;
@@ -872,6 +969,7 @@ async function useIdentity(key: string) {
   editing = null;
   pending = null;
   profileEvent = undefined;
+  profileReady = false;
   relayEvent = undefined;
   dashboardReports = [];
   accountWriteRelays = [];
@@ -879,25 +977,46 @@ async function useIdentity(key: string) {
   blossom = DEFAULT_BLOSSOM;
   try {
     sessionStorage.setItem("vastgoed-pubkey", key);
+    sessionStorage.setItem(
+      "vastgoed-auth-mode",
+      mode === "extension" ? "extension" : "publiclookup",
+    );
   } catch {
     /* Signing still works without session storage. */
   }
-  const saved = await readLocal<{ relays: string[]; blossom: string } | null>(
-    `settings:${key}`,
-    null,
-  );
-  if (key !== pubkey || generation !== identityGeneration) return;
-  if (saved) {
-    try {
-      relays = relayUrls(saved.relays.join(","));
-    } catch {
-      relays = DEFAULT_RELAYS;
+  // A modal cancellation must invalidate both the adopted signer and discovery.
+  const cancel = () => {
+    if (key !== pubkey || generation !== identityGeneration) return;
+    dashboardLoad++;
+    void connect();
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    const saved = await readLocal<{ relays: string[]; blossom: string } | null>(
+      `settings:${key}`,
+      null,
+    );
+    if (key !== pubkey || generation !== identityGeneration) return;
+    if (saved) {
+      try {
+        relays = relayUrls(saved.relays.join(","));
+      } catch {
+        relays = DEFAULT_RELAYS;
+      }
+      blossom = safeUrl(saved.blossom) ?? DEFAULT_BLOSSOM;
     }
-    blossom = safeUrl(saved.blossom) ?? DEFAULT_BLOSSOM;
+    updateIdentity();
+    if (page === "dashboard") {
+      if (location.hash === "#signin")
+        history.replaceState(null, "", "#listings");
+      await loadDashboard();
+    } else location.assign(route("dashboard"));
+  } catch (error) {
+    cancel();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
   }
-  updateIdentity();
-  if (page === "dashboard") await loadDashboard();
-  else location.assign(route("dashboard"));
 }
 
 function updateIdentity() {
@@ -911,9 +1030,7 @@ function updateIdentity() {
     );
   document
     .querySelectorAll("[data-connect]")
-    .forEach(
-      (node) => (node.textContent = pubkey ? "Disconnect" : "Connect Nostr"),
-    );
+    .forEach((node) => (node.textContent = pubkey ? "Dashboard" : "Sign In"));
 }
 
 async function signedPublish(
@@ -1380,7 +1497,7 @@ function renderDashboard() {
   let anonymousLogin: HTMLElement | undefined;
   if (!pubkey) {
     app.innerHTML =
-      '<section class="panel empty-state"><p class="eyebrow">Your property workspace</p><h1>Open doors. Keep your keys.</h1><p>Connect a NIP-07 browser extension to manage your profile, properties and relays. We never ask for your private key.</p><button id="dashboard-connect" class="button">Connect Nostr</button></section>';
+      '<section class="panel empty-state"><p class="eyebrow">Your property workspace</p><h1>Open doors. Keep your keys.</h1><p>A NIP-07 browser extension is preferred. Without one, sign in with a private nsec for this memory-only session, or use a public npub for read-only access.</p><button id="dashboard-connect" class="button">Sign In</button><button type="button" id="dashboard-signin-options" class="button-secondary">Private key or read-only sign in</button></section>';
     const login = app.querySelector<HTMLElement>("section")!;
     login.classList.add("client-empty");
     const signupDivider = login.querySelector("hr");
@@ -1397,7 +1514,7 @@ function renderDashboard() {
       .querySelector("h1")!
       .insertAdjacentHTML(
         "afterend",
-        '<p>Load existing listings with your public npub, or connect your browser extension. Signing is only needed to publish changes.</p><form id="npub-login" class="client-login-form"><label class="field">Your npub<input name="npub" placeholder="npub1…" autocomplete="off" required spellcheck="false"></label><button class="button">Load my listings</button></form><p class="muted">Never enter an nsec or private key.</p>',
+        '<p>Load existing listings with your public npub, or connect your browser extension. Signing is only needed to publish changes.</p><form id="npub-login" class="client-login-form"><label class="field">Your npub<input name="npub" placeholder="npub1…" autocomplete="off" required spellcheck="false"></label><button class="button">Load my listings</button></form><p class="muted">This public-key form is read-only. Never enter an nsec or private key in this field.</p>',
       );
     anonymousLogin = login;
     document
@@ -1407,6 +1524,7 @@ function renderDashboard() {
         const value = String(
           new FormData(event.currentTarget as HTMLFormElement).get("npub"),
         ).trim();
+        (event.currentTarget as HTMLFormElement).reset();
         run(async () => {
           let decoded;
           try {
@@ -1416,19 +1534,29 @@ function renderDashboard() {
               "Enter a valid public npub. Never enter a private key.",
             );
           }
-          if (decoded.type !== "npub")
+          if (decoded.type !== "npub") {
+            if (decoded.type === "nsec") decoded.data.fill(0);
             throw new Error(
               "Enter a public npub, not an nsec or another Nostr identifier.",
             );
+          }
           await useIdentity(decoded.data);
         });
       });
     document
       .querySelector("#dashboard-connect")
       ?.addEventListener("click", () => run(connect));
+    login
+      .querySelector("#dashboard-signin-options")
+      ?.addEventListener("click", openSignIn);
   }
   const tag = (name: string) =>
     editing?.tags.find((t) => t[0] === name)?.[1] ?? "";
+  const buildListingTags = (
+    input: ListingInput,
+    identifier: string,
+    publishedAt: number,
+  ) => buildPublicationTags(input, identifier, publishedAt, editing);
   const price = editing?.tags.find((t) => t[0] === "price");
   const profile = profileData(profileEvent);
   app.innerHTML = `<div class="dashboard-grid"><section class="panel"><div class="results-header"><h2>Your listings</h2><button id="new-listing" class="button-secondary button-small">New listing</button></div><div>${
@@ -1555,6 +1683,7 @@ function renderDashboard() {
     );
   const composerForm =
     editorPanel.querySelector<HTMLFormElement>("#listing-form")!;
+  mountPublicationControls(composerForm, editing);
   mountLocationPicker(composerForm);
   composerForm.noValidate = true;
   if (composerValues)
@@ -1567,6 +1696,7 @@ function renderDashboard() {
       )
         (control as HTMLInputElement).value = value;
     }
+  composerForm.dispatchEvent(new Event("change"));
   const infoStep = document.createElement("div");
   infoStep.dataset.composerStep = "1";
   const photoStep = document.createElement("div");
@@ -1968,7 +2098,10 @@ function renderDashboard() {
           if (composerStep === 2) {
             input = {
               ...input,
-              images: [],
+              images:
+                editing?.tags
+                  .filter((tag) => tag[0] === "image")
+                  .map((tag) => tag[1].trim()) ?? [],
             };
           }
           const key = pubkey;
@@ -1978,10 +2111,6 @@ function renderDashboard() {
             editing?.tags.find((t) => t[0] === "published_at")?.[1] ??
             String(now());
           let tags = buildListingTags(input, identifier, Number(publishedAt));
-          if (composerStep === 2)
-            tags.push(
-              ...(editing?.tags.filter((tag) => tag[0] === "image") ?? []),
-            );
           if (composerStep === 3) {
             if (!composerAcknowledged)
               throw new Error("Publish the listing before uploading photos.");
@@ -2016,38 +2145,9 @@ function renderDashboard() {
                 ) ?? tag)
               : tag,
           );
-          // Preserve third-party metadata we do not edit, excluding obsolete coordinates.
-          const managed = new Set([
-            "d",
-            "title",
-            "summary",
-            "published_at",
-            "t",
-            "vastgoed_schema",
-            "location",
-            "country",
-            "currency",
-            "transaction",
-            "property_type",
-            "status",
-            "price",
-            "frequency",
-            "bedrooms",
-            "bathrooms",
-            "area",
-            "latitude",
-            "longitude",
-            "image",
-            "g",
-            PENDING_MEDIA_TAG,
-          ]);
-          tags.push(
-            ...(editing?.tags.filter(
-              (tag) =>
-                !managed.has(tag[0]) ||
-                (tag[0] === "t" && tag[1] !== "real-estate"),
-            ) ?? []),
-          );
+          // The profile encoder preserves untouched metadata, including unknown tags.
+          // Pending media has its own lifecycle and is reconciled below.
+          tags = tags.filter((tag) => tag[0] !== PENDING_MEDIA_TAG);
           if (composerStep === 3)
             tags.push(
               ...(editing?.tags.filter(
@@ -2228,6 +2328,7 @@ function renderDashboard() {
         if (control)
           control.value = Array.isArray(value) ? value.join("\n") : value;
       }
+      form.dispatchEvent(new Event("change"));
       message("Local draft restored. Review before publishing.");
     }),
   );
@@ -2877,6 +2978,16 @@ async function boot() {
     (event) => {
       const image = event.target;
       if (
+        image instanceof HTMLImageElement &&
+        image.matches(".home-spotlight-image")
+      ) {
+        if (!image.dataset.fallback) {
+          image.dataset.fallback = "true";
+          image.src = "/assets/images/home-architecture.svg";
+        }
+        return;
+      }
+      if (
         !(image instanceof HTMLImageElement) ||
         !image.closest(".property-image")
       )
@@ -2888,24 +2999,56 @@ async function boot() {
     },
     true,
   );
-  document
-    .querySelectorAll("[data-connect]")
-    .forEach((button) => button.addEventListener("click", () => run(connect)));
-  if (!app) return;
-  events = [];
-  merge(await readLocal<Event[]>("events", []));
+  document.querySelectorAll("[data-connect]").forEach((button) =>
+    button.addEventListener("click", () => {
+      if (pubkey) {
+        if (page === "dashboard") setDashboardView("listings");
+        else location.assign(route("dashboard"));
+        return;
+      }
+      void connect().catch((error) => {
+        let feedback = document.querySelector<HTMLElement>("#auth-feedback");
+        if (!feedback) {
+          feedback = document.createElement("p");
+          feedback.id = "auth-feedback";
+          feedback.setAttribute("role", "alert");
+          (document.querySelector(".site-header") ?? document.body).append(
+            feedback,
+          );
+        }
+        feedback.textContent =
+          error instanceof Error ? error.message : "Could not sign in.";
+      });
+    }),
+  );
   try {
     const key = sessionStorage.getItem("vastgoed-pubkey") ?? "";
-    if (/^[a-f0-9]{64}$/.test(key)) pubkey = key;
+    if (/^[a-f0-9]{64}$/i.test(key)) {
+      pubkey = key.toLowerCase();
+      publishingIdentity.adopt(
+        sessionStorage.getItem("vastgoed-auth-mode") === "extension"
+          ? "extension"
+          : "publiclookup",
+      );
+    }
   } catch {
     /* Connecting remains available when session storage is disabled. */
   }
+  updateIdentity();
+  if (page !== "dashboard" && location.hash === "#signin") {
+    openSignIn();
+    return;
+  }
+  if (!app) return;
+  events = [];
+  merge(await readLocal<Event[]>("events", []));
   if (pubkey && page === "dashboard") {
+    const key = pubkey;
     const saved = await readLocal<{ relays: string[]; blossom: string } | null>(
-      `settings:${pubkey}`,
+      `settings:${key}`,
       null,
     );
-    if (saved) {
+    if (key === pubkey && saved) {
       try {
         relays = relayUrls(saved.relays.join(","));
       } catch {
@@ -2919,6 +3062,10 @@ async function boot() {
   else if (page === "dashboard") {
     if (pubkey) await loadDashboard();
     else renderDashboard();
+    if (location.hash === "#signin") openSignIn();
+    window.addEventListener("hashchange", () => {
+      if (location.hash === "#signin") openSignIn();
+    });
   } else if (page === "contact") renderContact(app);
   else if (page === "about") renderAbout(app);
   else if (page === "guides") renderGuides(app);
@@ -2975,6 +3122,15 @@ window.addEventListener("popstate", () => {
 
 run(boot);
 window.addEventListener("pagehide", () => {
+  ++identityGeneration;
+  const authDialog = document.querySelector<HTMLDialogElement>("#auth-dialog");
+  if (authDialog) {
+    authDialog.querySelectorAll<HTMLInputElement>("input").forEach((input) => {
+      input.value = "";
+    });
+    authDialog.close();
+    authDialog.remove();
+  }
   // Keep unresolved signed events retryable on back/forward-cache restoration.
   if (composerIdentityAdopted && !pendingUnresolved) {
     identityGeneration++;

@@ -1,4 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function fillPublicationContext(page: Page) {
+  const form = page.locator("#listing-form");
+  await form.locator('[name="category"]').selectOption("residential");
+  await form.locator('[name="transaction"]').selectOption("sale");
+  await form.locator('[name="country"]').fill("NL");
+  await form.locator('[name="jurisdiction"]').selectOption("NL");
+  await form.locator('[name="has_building"]').selectOption("true");
+  await form.locator('[name="publicationLanguage"]').fill("en");
+  await form.locator('[name="price_mode"]').selectOption("on-request");
+  await form.locator('[name="location_precision"]').selectOption("exact");
+}
 
 for (const width of [390, 1280]) {
   test(`${width}px address lookup is explicit and requires confirmation before adding public coordinates`, async ({
@@ -36,6 +48,7 @@ for (const width of [390, 1280]) {
     );
     await page.goto("/dashboard/#editor");
     const form = page.locator("#listing-form");
+    await fillPublicationContext(page);
     await form.locator('[name="title"]').fill("Canal property");
     await form.locator('[name="description"]').fill("A canal-side home.");
     await form.locator('[name="location"]').fill("Utrecht, Netherlands");
@@ -82,6 +95,7 @@ test("lookup failure leaves manual coordinates available", async ({ page }) => {
     route.fulfill({ status: 503 }),
   );
   await page.goto("/dashboard/#editor");
+  await fillPublicationContext(page);
   await page
     .locator('#listing-form [name="location"]')
     .fill("Utrecht, Netherlands");

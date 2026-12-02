@@ -12,10 +12,10 @@ import {
   type Filter,
 } from "nostr-tools";
 
-const origin = "http://127.0.0.1:5173";
 const media = "https://blossom.vastgoed.net/upload";
 
 async function network(page: Page) {
+  const origin = new URL(test.info().project.use.baseURL!).origin;
   await page.addInitScript(() => {
     const encode = HTMLCanvasElement.prototype.toBlob;
     Reflect.set(window, "__testImageEncodings", 0);
@@ -330,10 +330,27 @@ async function extension(
   return pubkey;
 }
 
+async function fillPublicationContext(page: Page) {
+  await page
+    .locator('#listing-form [name="category"]')
+    .selectOption("residential");
+  await page.locator('#listing-form [name="transaction"]').selectOption("sale");
+  await page.locator('#listing-form [name="country"]').fill("NL");
+  await page.locator('#listing-form [name="jurisdiction"]').selectOption("NL");
+  await page
+    .locator('#listing-form [name="has_building"]')
+    .selectOption("true");
+  await page.locator('#listing-form [name="publicationLanguage"]').fill("en");
+  await page
+    .locator('#listing-form [name="price_mode"]')
+    .selectOption("on-request");
+}
+
 async function fillGuest(page: Page) {
   await page.goto("/dashboard/#editor");
   await expect(page.locator("#listing-form")).toBeVisible();
   await expect(page.locator("#npub-login")).toBeHidden();
+  await fillPublicationContext(page);
   await page.locator('#listing-form [name="title"]').fill("Guest canal home");
   await page
     .locator('#listing-form [name="location"]')
@@ -548,6 +565,17 @@ test("guest CSPRNG key requires downloaded backup and acknowledgement, then uplo
   expect(mock.uploads).toHaveLength(0);
   const initial = [...mock.events.values()][0];
   expect(initial.tags.some((tag) => tag[0] === "image")).toBe(false);
+  expect(initial.tags).toContainEqual(["vastgoed-schema", "0.2.0-draft"]);
+  expect(initial.tags).toContainEqual(["vastgoed-language", "en"]);
+  for (const [field, value] of Object.entries({
+    category: "residential",
+    transaction: "sale",
+    country: "NL",
+    jurisdiction: "NL",
+    has_building: "true",
+    price_mode: "on-request",
+  }))
+    expect(initial.tags).toContainEqual(["vastgoed", field, value]);
   expect(initial.tags.some((tag) => tag[0] === "vastgoed-pending-media")).toBe(
     false,
   );
@@ -674,6 +702,18 @@ test("choosing an extension preserves guest fields and queued photos; publish up
   await expect(page.locator('#listing-form [name="title"]')).toHaveValue(
     "Guest canal home",
   );
+  for (const [field, value] of Object.entries({
+    category: "residential",
+    transaction: "sale",
+    country: "NL",
+    jurisdiction: "NL",
+    has_building: "true",
+    publicationLanguage: "en",
+    price_mode: "on-request",
+  }))
+    await expect(page.locator(`#listing-form [name="${field}"]`)).toHaveValue(
+      value,
+    );
   await expect(page.locator('#listing-form [name="location"]')).toHaveValue(
     "Utrecht, Netherlands",
   );
@@ -735,10 +775,11 @@ test("guest local drafts restore actual Blob photos after reload, without persis
   );
   expect(mock.events.size).toBe(0);
   expect(mock.uploads).toHaveLength(0);
-  // Recovery belongs in an external signer, never an nsec input in this app.
+  // Private-key recovery is separate from the composer and public-key lookup.
   await expect(
-    page.locator('input[name="nsec"], textarea[name="nsec"]'),
+    page.locator('#listing-form [name="nsec"], #npub-login [name="nsec"]'),
   ).toHaveCount(0);
+  await expect(page.locator("#auth-dialog")).toHaveCount(0);
   await page.locator("#generate-listing-key").click();
   const key = await backup(page);
   await page.locator("#save-draft").click();
@@ -792,8 +833,10 @@ for (const action of ["disconnect", "pagehide"] as const) {
     await page.locator("#key-backup-confirmed").check();
     if (action === "disconnect") await page.locator("#switch-account").click();
     else await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-    if (action === "disconnect")
+    if (action === "disconnect") {
       await page.locator('[data-client-nav="editor"]').click();
+      await fillPublicationContext(page);
+    }
     await expect(page.locator(".key-backup-panel")).toBeHidden();
     if (action === "pagehide") await page.locator("#composer-back").click();
     await page
@@ -2350,7 +2393,7 @@ test("invalid hidden draft images do not block info or initial publication", asy
   await expect(page.locator('#listing-form [name="images"]')).toBeVisible();
   await page.locator("#publish-listing").click();
   await expect(page.locator("#app-message")).toContainText(
-    "images must use safe HTTPS URLs",
+    "Images require safe HTTPS URLs",
   );
   expect(mock.events.size).toBe(1);
   await page
