@@ -6,9 +6,12 @@ const nl = {
   "Download the presskit": "Download de presskit",
   "01 / The artwork": "01 / Het beeldmateriaal",
   "One signature. Two inks.": "Eén signatuur. Twee inktkleuren.",
-  "Original vector artwork, ready to scale.": "Origineel vectorbeeldmateriaal, schaalbaar naar elk formaat.",
-  "Complete Vastgoed.net wordmark and diamond in dark ink": "Volledig Vastgoed.net-woordmerk met diamant in donkere inkt",
-  "Complete Vastgoed.net wordmark and diamond in light ink": "Volledig Vastgoed.net-woordmerk met diamant in lichte inkt",
+  "Original vector artwork, ready to scale.":
+    "Origineel vectorbeeldmateriaal, schaalbaar naar elk formaat.",
+  "Complete Vastgoed.net wordmark and diamond in dark ink":
+    "Volledig Vastgoed.net-woordmerk met diamant in donkere inkt",
+  "Complete Vastgoed.net wordmark and diamond in light ink":
+    "Volledig Vastgoed.net-woordmerk met diamant in lichte inkt",
   "Dark ink / light surface": "Donkere inkt / lichte ondergrond",
   "Light ink / dark surface": "Lichte inkt / donkere ondergrond",
   "Download SVG": "SVG downloaden",
@@ -28,10 +31,12 @@ const nl = {
   "Editorial note.": "Redactionele opmerking.",
   "A signature links a listing to its publishing key. It does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
     "Een handtekening koppelt een advertentie aan de publicatiesleutel. Ze verifieert niet de identiteit van de aanbieder, het eigendom van het vastgoed of de juistheid van de advertentie. Doe altijd zelf onderzoek voordat je verplichtingen aangaat.",
-  "Vastgoed.net / Property, without borders.": "Vastgoed.net / Vastgoed, zonder grenzen.",
+  "Vastgoed.net / Property, without borders.":
+    "Vastgoed.net / Vastgoed, zonder grenzen.",
   "More about the network": "Meer over het netwerk",
   "Vastgoed.net - Home": "Vastgoed.net - Startpagina",
-  "(estimate; original asking price: {price})": "(schatting; oorspronkelijke vraagprijs: {price})",
+  "(estimate; original asking price: {price})":
+    "(schatting; oorspronkelijke vraagprijs: {price})",
   "City or region": "Stad of regio",
   Required: "Verplicht",
   "Does the property include a building?": "Staat er een gebouw op het object?",
@@ -416,6 +421,30 @@ const nl = {
   "Save local draft": "Lokaal concept opslaan",
   "Restore local draft": "Lokaal concept herstellen",
   "Your public profile": "Je openbare profiel",
+  Verified: "Geverifieerd",
+  "Not verified": "Niet geverifieerd",
+  "Profile verification": "Profielverificatie",
+  "Complete profile information (kind 0)": "Volledige profielgegevens (kind 0)",
+  "Profile image set": "Profielafbeelding ingesteld",
+  "Valid NIP-05 identifier": "Geldige NIP-05-identificatie",
+  Complete: "Volledig",
+  Incomplete: "Onvolledig",
+  "Checking…": "Controleren…",
+  "Name, display name, about, and a valid HTTPS website are filled in.":
+    "Naam, weergavenaam, beschrijving en een geldige HTTPS-website zijn ingevuld.",
+  "An HTTPS profile image URL is set.":
+    "Er is een HTTPS-URL voor de profielafbeelding ingesteld.",
+  "The NIP-05 domain must map your identifier to this account’s public key.":
+    "Het NIP-05-domein moet je identificatie koppelen aan de publieke sleutel van dit account.",
+  "These checks confirm profile completeness and a Nostr address, not legal identity or property ownership.":
+    "Deze controles bevestigen de volledigheid van het profiel en een Nostr-adres, niet de wettelijke identiteit of het eigendom van vastgoed.",
+  "Edit profile": "Profiel bewerken",
+  "Recheck NIP-05": "NIP-05 opnieuw controleren",
+  "NIP-05 identifier": "NIP-05-identificatie",
+  "Use name@domain.com. Your domain must publish a matching /.well-known/nostr.json entry.":
+    "Gebruik name@domain.com. Je domein moet een overeenkomende vermelding publiceren in /.well-known/nostr.json.",
+  "Sign in to complete your profile checks.":
+    "Log in om je profielcontroles te voltooien.",
   Name: "Naam",
   "Display name": "Weergavenaam",
   About: "Over",

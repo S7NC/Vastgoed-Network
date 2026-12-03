@@ -92,8 +92,14 @@ async function setup(
     });
     await page.addInitScript(
       ({ key, reject }) => {
+        Reflect.set(window, "authTestConnectionCalls", 0);
         Reflect.set(window, "nostr", {
           getPublicKey: async () => {
+            Reflect.set(
+              window,
+              "authTestConnectionCalls",
+              Reflect.get(window, "authTestConnectionCalls") + 1,
+            );
             if (reject) throw new Error("Extension permission denied");
             return key.toUpperCase();
           },
@@ -118,6 +124,57 @@ async function setup(
     },
     extensionSigns: () => extensionSigns,
   };
+}
+
+for (const width of [390, 1280]) {
+  for (const extension of ["none", "installed", "reject"] as const) {
+    test(`${width}px dashboard account button starts ${extension} sign-in`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const network = await setup(page, extension);
+      await page.goto("/dashboard/?lang=nl#editor");
+      await expect(page.locator("#listing-form")).toBeVisible();
+      if (width === 390) await page.locator("#client-menu").click();
+      const account = page.getByRole("button", {
+        name: "Een account verbinden",
+        exact: true,
+      });
+      await expect(account).toBeVisible();
+      await account.click();
+      if (extension === "none") {
+        await expect(page.locator("#auth-dialog")).toBeVisible();
+        await expect(page.locator("#auth-nsec")).toBeFocused();
+        await expect(page.locator("#auth-npub")).toBeVisible();
+        await page.locator("[data-auth-cancel]").click();
+        await expect(page.locator("#auth-dialog")).toHaveCount(0);
+        await expect(page.locator("#listing-form")).toBeVisible();
+      } else {
+        await expect
+          .poll(() =>
+            page.evaluate(() => Reflect.get(window, "authTestConnectionCalls")),
+          )
+          .toBe(1);
+        if (extension === "installed") {
+          await expect(page.locator(".client-account-name")).toHaveText(
+            "Session Owner",
+          );
+          expect(
+            await page.evaluate(() =>
+              sessionStorage.getItem("vastgoed-pubkey"),
+            ),
+          ).toBe(network.key);
+        } else {
+          await expect(page.locator("#app-message")).toContainText(
+            "Extension permission denied",
+          );
+        }
+        await expect(page.locator("#auth-dialog")).toHaveCount(0);
+      }
+      expect(network.extensionSigns()).toBe(0);
+      expect(network.published.size).toBe(0);
+    });
+  }
 }
 
 async function browserState(page: Page): Promise<string> {
@@ -402,9 +459,13 @@ for (const action of ["logout", "pagehide"] as const) {
       "Session Owner",
     );
     if (action === "logout") {
-      await expect(page.getByRole("button", { name: "Log out", exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Log out", exact: true }),
+      ).toBeVisible();
       await page.locator('[data-language-button="nl"]').click();
-      await page.getByRole("button", { name: "Uitloggen", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Uitloggen", exact: true })
+        .click();
       expect(
         await page.evaluate(() => sessionStorage.getItem("vastgoed-pubkey")),
       ).toBeNull();

@@ -8,9 +8,12 @@ const de = {
   "Download the presskit": "Pressekit herunterladen",
   "01 / The artwork": "01 / Die Grafiken",
   "One signature. Two inks.": "Eine Signatur. Zwei Druckfarben.",
-  "Original vector artwork, ready to scale.": "Originale Vektorgrafiken, beliebig skalierbar.",
-  "Complete Vastgoed.net wordmark and diamond in dark ink": "Vollständige Vastgoed.net-Wortmarke mit Raute in dunkler Druckfarbe",
-  "Complete Vastgoed.net wordmark and diamond in light ink": "Vollständige Vastgoed.net-Wortmarke mit Raute in heller Druckfarbe",
+  "Original vector artwork, ready to scale.":
+    "Originale Vektorgrafiken, beliebig skalierbar.",
+  "Complete Vastgoed.net wordmark and diamond in dark ink":
+    "Vollständige Vastgoed.net-Wortmarke mit Raute in dunkler Druckfarbe",
+  "Complete Vastgoed.net wordmark and diamond in light ink":
+    "Vollständige Vastgoed.net-Wortmarke mit Raute in heller Druckfarbe",
   "Dark ink / light surface": "Dunkle Druckfarbe / heller Hintergrund",
   "Light ink / dark surface": "Helle Druckfarbe / dunkler Hintergrund",
   "Download SVG": "SVG herunterladen",
@@ -30,10 +33,12 @@ const de = {
   "Editorial note.": "Redaktioneller Hinweis.",
   "A signature links a listing to its publishing key. It does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
     "Eine Signatur verknüpft ein Inserat mit seinem Veröffentlichungsschlüssel. Sie bestätigt weder die Identität des Anbieters noch das Eigentum an der Immobilie oder die Richtigkeit des Inserats. Prüfen Sie die Angaben stets selbst, bevor Sie Verpflichtungen eingehen.",
-  "Vastgoed.net / Property, without borders.": "Vastgoed.net / Immobilien, ohne Grenzen.",
+  "Vastgoed.net / Property, without borders.":
+    "Vastgoed.net / Immobilien, ohne Grenzen.",
   "More about the network": "Mehr über das Netzwerk",
   "Vastgoed.net - Home": "Vastgoed.net - Startseite",
-  "(estimate; original asking price: {price})": "(Schätzung; ursprünglicher Angebotspreis: {price})",
+  "(estimate; original asking price: {price})":
+    "(Schätzung; ursprünglicher Angebotspreis: {price})",
   "City or region": "Stadt oder Region",
   Required: "Erforderlich",
   "Does the property include a building?": "Gehört ein Gebäude zur Immobilie?",
@@ -420,6 +425,31 @@ const de = {
   "Save local draft": "Lokalen Entwurf speichern",
   "Restore local draft": "Lokalen Entwurf wiederherstellen",
   "Your public profile": "Ihr öffentliches Profil",
+  Verified: "Verifiziert",
+  "Not verified": "Nicht verifiziert",
+  "Profile verification": "Profilverifizierung",
+  "Complete profile information (kind 0)":
+    "Vollständige Profilangaben (kind 0)",
+  "Profile image set": "Profilbild festgelegt",
+  "Valid NIP-05 identifier": "Gültige NIP-05-Kennung",
+  Complete: "Vollständig",
+  Incomplete: "Unvollständig",
+  "Checking…": "Wird geprüft…",
+  "Name, display name, about, and a valid HTTPS website are filled in.":
+    "Name, Anzeigename, Beschreibung und eine gültige HTTPS-Website sind ausgefüllt.",
+  "An HTTPS profile image URL is set.":
+    "Eine HTTPS-URL für das Profilbild ist festgelegt.",
+  "The NIP-05 domain must map your identifier to this account’s public key.":
+    "Die NIP-05-Domain muss Ihre Kennung dem öffentlichen Schlüssel dieses Kontos zuordnen.",
+  "These checks confirm profile completeness and a Nostr address, not legal identity or property ownership.":
+    "Diese Prüfungen bestätigen die Vollständigkeit des Profils und eine Nostr-Adresse, nicht die rechtliche Identität oder das Eigentum an einer Immobilie.",
+  "Edit profile": "Profil bearbeiten",
+  "Recheck NIP-05": "NIP-05 erneut prüfen",
+  "NIP-05 identifier": "NIP-05-Kennung",
+  "Use name@domain.com. Your domain must publish a matching /.well-known/nostr.json entry.":
+    "Verwenden Sie name@domain.com. Ihre Domain muss einen passenden Eintrag unter /.well-known/nostr.json veröffentlichen.",
+  "Sign in to complete your profile checks.":
+    "Melden Sie sich an, um Ihre Profilprüfungen abzuschließen.",
   Name: "Name",
   "Display name": "Anzeigename",
   About: "Über mich",

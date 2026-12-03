@@ -24,6 +24,17 @@ const alt =
   "Vastgoed.net | Property, without borders. Explore properties. Publish your property for free.";
 
 describe("server-rendered app metadata ownership", () => {
+  it("leaves listing back navigation to the client except for the noscript fallback", () => {
+    const source = themeSource("listing.hbs");
+    const fallback = source.match(/<noscript>([\s\S]*?)<\/noscript>/)![1];
+    expect(source.replace(/<noscript>[\s\S]*?<\/noscript>/g, "")).not.toMatch(
+      /<a\b[^>]*class="[^"]*\bback-link\b/,
+    );
+    expect(fallback).toMatch(
+      /<a class="back-link" href="\/search\/">[^<]*Back to property search<\/a>/,
+    );
+  });
+
   it("serves distinct Home and Search shells with publishing only on Home", () => {
     const { render } = createThemeRenderer();
     const home = render("home");

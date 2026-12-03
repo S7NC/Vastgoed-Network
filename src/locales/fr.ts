@@ -8,9 +8,12 @@ const fr = {
   "Download the presskit": "Télécharger le kit presse",
   "01 / The artwork": "01 / Les visuels",
   "One signature. Two inks.": "Une signature. Deux encres.",
-  "Original vector artwork, ready to scale.": "Des visuels vectoriels originaux, adaptables à toutes les dimensions.",
-  "Complete Vastgoed.net wordmark and diamond in dark ink": "Logotype Vastgoed.net complet avec losange à l’encre foncée",
-  "Complete Vastgoed.net wordmark and diamond in light ink": "Logotype Vastgoed.net complet avec losange à l’encre claire",
+  "Original vector artwork, ready to scale.":
+    "Des visuels vectoriels originaux, adaptables à toutes les dimensions.",
+  "Complete Vastgoed.net wordmark and diamond in dark ink":
+    "Logotype Vastgoed.net complet avec losange à l’encre foncée",
+  "Complete Vastgoed.net wordmark and diamond in light ink":
+    "Logotype Vastgoed.net complet avec losange à l’encre claire",
   "Dark ink / light surface": "Encre foncée / fond clair",
   "Light ink / dark surface": "Encre claire / fond foncé",
   "Download SVG": "Télécharger le SVG",
@@ -30,10 +33,12 @@ const fr = {
   "Editorial note.": "Note éditoriale.",
   "A signature links a listing to its publishing key. It does not verify the publisher's identity, property ownership, or the accuracy of the listing. Always make your own checks before making a commitment.":
     "Une signature relie une annonce à sa clé de publication. Elle ne vérifie ni l’identité de l’annonceur, ni la propriété du bien, ni l’exactitude de l’annonce. Effectuez toujours vos propres vérifications avant de vous engager.",
-  "Vastgoed.net / Property, without borders.": "Vastgoed.net / L’immobilier, sans frontières.",
+  "Vastgoed.net / Property, without borders.":
+    "Vastgoed.net / L’immobilier, sans frontières.",
   "More about the network": "En savoir plus sur le réseau",
   "Vastgoed.net - Home": "Vastgoed.net - Accueil",
-  "(estimate; original asking price: {price})": "(estimation ; prix demandé initial : {price})",
+  "(estimate; original asking price: {price})":
+    "(estimation ; prix demandé initial : {price})",
   "City or region": "Ville ou région",
   Required: "Obligatoire",
   "Does the property include a building?": "Le bien comprend-il un bâtiment ?",
@@ -419,6 +424,31 @@ const fr = {
   "Save local draft": "Enregistrer le brouillon local",
   "Restore local draft": "Restaurer le brouillon local",
   "Your public profile": "Votre profil public",
+  Verified: "Vérifié",
+  "Not verified": "Non vérifié",
+  "Profile verification": "Vérification du profil",
+  "Complete profile information (kind 0)":
+    "Informations de profil complètes (kind 0)",
+  "Profile image set": "Photo de profil définie",
+  "Valid NIP-05 identifier": "Identifiant NIP-05 valide",
+  Complete: "Complet",
+  Incomplete: "Incomplet",
+  "Checking…": "Vérification…",
+  "Name, display name, about, and a valid HTTPS website are filled in.":
+    "Le nom, le nom affiché, la description et un site web HTTPS valide sont renseignés.",
+  "An HTTPS profile image URL is set.":
+    "Une URL HTTPS de photo de profil est définie.",
+  "The NIP-05 domain must map your identifier to this account’s public key.":
+    "Le domaine NIP-05 doit associer votre identifiant à la clé publique de ce compte.",
+  "These checks confirm profile completeness and a Nostr address, not legal identity or property ownership.":
+    "Ces vérifications confirment que le profil est complet et qu’une adresse Nostr est valide, mais ne confirment ni l’identité légale ni la propriété d’un bien.",
+  "Edit profile": "Modifier le profil",
+  "Recheck NIP-05": "Vérifier à nouveau NIP-05",
+  "NIP-05 identifier": "Identifiant NIP-05",
+  "Use name@domain.com. Your domain must publish a matching /.well-known/nostr.json entry.":
+    "Utilisez name@domain.com. Votre domaine doit publier une entrée correspondante dans /.well-known/nostr.json.",
+  "Sign in to complete your profile checks.":
+    "Connectez-vous pour terminer les vérifications de votre profil.",
   Name: "Nom",
   "Display name": "Nom affiché",
   About: "À propos",

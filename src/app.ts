@@ -58,6 +58,7 @@ import { createEmailView } from "./email-view";
 import { createPublishingIdentity } from "./publishing-identity";
 import { showSignIn, type SignerSession } from "./signer-session";
 import { discoverProfile, parseProfileMetadata } from "./profile-discovery";
+import { mountProfileVerification } from "./profile-verification";
 import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
@@ -1374,6 +1375,8 @@ function updateDashboardCoverage() {
 function showDashboardView() {
   if (!app || page !== "dashboard") return;
   const view = dashboardView();
+  const verification = app.querySelector<HTMLElement>("#profile-verification");
+  if (verification) verification.hidden = view !== "listings";
   app
     .querySelectorAll<HTMLElement>("[data-client-view]")
     .forEach(
@@ -1505,8 +1508,7 @@ function mountClientShell(views: Record<string, HTMLElement>) {
     accountAction.textContent = t(accountAction.dataset.i18n);
   }
   app.querySelector("#switch-account")?.addEventListener("click", () => {
-    if (pubkey) run(connect);
-    else app?.querySelector<HTMLInputElement>('[name="npub"]')?.focus();
+    run(connect);
   });
   const closeMenu = () => {
     app?.querySelector(".client-shell")?.classList.remove("menu-open");
@@ -1556,6 +1558,10 @@ function mountClientShell(views: Record<string, HTMLElement>) {
     }
   });
   updateDashboardCoverage();
+  mountProfileVerification(app, pubkey, profile, () => {
+    setDashboardView("listings");
+    showDashboardView();
+  });
   showDashboardView();
 }
 
@@ -2112,6 +2118,10 @@ function renderDashboard() {
   profileStatus.textContent = t(profileDiscoveryStatus);
   profileStatus.hidden = !pubkey || !profileDiscoveryStatus;
   profilePanel.querySelector("#profile-form")!.before(profileStatus);
+  profilePanel.querySelector("#profile-form button")!.insertAdjacentHTML(
+    "beforebegin",
+    `${field("nip05", "NIP-05 identifier", typeof profile.nip05 === "string" ? profile.nip05 : "", "text", 'placeholder="name@domain.com" aria-describedby="profile-nip05-help"')}<p class="muted" id="profile-nip05-help">Use name@domain.com. Your domain must publish a matching /.well-known/nostr.json entry.</p>`,
+  );
   if (
     typeof profile.display_name !== "string" &&
     typeof profile.displayName === "string"
