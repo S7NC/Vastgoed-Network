@@ -195,43 +195,41 @@ for (const width of [1280, 390]) {
   test.describe(`${width}px profile verification`, () => {
     test.use({ viewport: { width, height: 900 } });
 
-    for (const mode of ["npub", "nsec"] as const) {
-      test(`verification appears only after ${mode} login and disappears on logout`, async ({
-        page,
-        baseURL,
-      }) => {
-        const net = await network(page, baseURL!);
-        net.fixtures.set(RELAY, [net.owner.event(PROFILE)]);
-        await page.goto("/dashboard/?lang=en");
-        await openMenu(page);
-        await expect(
-          page.locator(".client-verification-badge, #profile-verification"),
-        ).toHaveCount(0);
-        if (width === 390) await page.locator("#client-close").click();
-        if (mode === "npub") {
-          await page
-            .locator('#npub-login [name="npub"]')
-            .fill(nip19.npubEncode(net.owner.key));
-          await page.locator("#npub-login button").click();
-        } else {
-          await page.locator("#dashboard-signin-options").click();
-          await page.locator("#auth-nsec").fill(net.owner.nsec);
-          await page.locator("#nsec-login button").click();
-          await expect(page.locator("#auth-dialog")).toHaveCount(0);
-        }
-        await expect(page.locator("#reload-dashboard")).toBeEnabled();
-        await expectChecks(page, [true, true, true]);
-        await openMenu(page);
-        await expect(page.locator(".client-verification-badge")).toBeVisible();
+    // Cover each login mode once, pairing desktop npub with mobile nsec layout.
+    const mode = width === 1280 ? "npub" : "nsec";
+    test(`verification appears only after ${mode} login and disappears on logout`, async ({
+      page,
+      baseURL,
+    }) => {
+      const net = await network(page, baseURL!);
+      net.fixtures.set(RELAY, [net.owner.event(PROFILE)]);
+      await page.goto("/dashboard/?lang=en");
+      await openMenu(page);
+      await expect(
+        page.locator(".client-verification-badge, #profile-verification"),
+      ).toHaveCount(0);
+      if (width === 390) await page.locator("#client-close").click();
+      if (mode === "npub") {
         await page
-          .getByRole("button", { name: "Log out", exact: true })
-          .click();
-        await expect(page.locator("#npub-login")).toBeVisible();
-        await expect(
-          page.locator(".client-verification-badge, #profile-verification"),
-        ).toHaveCount(0);
-      });
-    }
+          .locator('#npub-login [name="npub"]')
+          .fill(nip19.npubEncode(net.owner.key));
+        await page.locator("#npub-login button").click();
+      } else {
+        await page.locator("#dashboard-signin-options").click();
+        await page.locator("#auth-nsec").fill(net.owner.nsec);
+        await page.locator("#nsec-login button").click();
+        await expect(page.locator("#auth-dialog")).toHaveCount(0);
+      }
+      await expect(page.locator("#reload-dashboard")).toBeEnabled();
+      await expectChecks(page, [true, true, true]);
+      await openMenu(page);
+      await expect(page.locator(".client-verification-badge")).toBeVisible();
+      await page.getByRole("button", { name: "Log out", exact: true }).click();
+      await expect(page.locator("#npub-login")).toBeVisible();
+      await expect(
+        page.locator(".client-verification-badge, #profile-verification"),
+      ).toHaveCount(0);
+    });
 
     test("missing profile is 0/3; badge below account navigates from profile and editor", async ({
       page,
@@ -290,6 +288,7 @@ for (const width of [1280, 390]) {
       expect(net.signed).toHaveLength(0);
     });
 
+    // Unit tests own the predicate matrix; retain distinct rendered checklist states.
     const cases: {
       title: string;
       profile: Record<string, unknown>;
@@ -311,38 +310,13 @@ for (const width of [1280, 390]) {
         checks: [true, true, true],
       },
       {
-        title: "camelCase displayName is accepted",
+        title: "invalid HTTPS picture fails picture independently",
         profile: {
           ...PROFILE,
-          display_name: "",
-          displayName: "Alternate display",
+          picture: "https://user:pass@pictures.verification.example/avatar.svg",
         },
-        checks: [true, true, true],
-      },
-      ...["name", "display_name", "about"].map((field) => ({
-        title: `blank ${field} fails information`,
-        profile: { ...PROFILE, [field]: "   " },
-        checks: [false, true, true],
-      })),
-      ...[
-        "",
-        "not a URL",
-        "http://verification.example/",
-        "https://user:pass@verification.example/",
-      ].map((website) => ({
-        title: `invalid HTTPS website ${JSON.stringify(website)} fails information`,
-        profile: { ...PROFILE, website },
-        checks: [false, true, true],
-      })),
-      ...[
-        "not a URL",
-        "http://pictures.verification.example/avatar.svg",
-        "https://user:pass@pictures.verification.example/avatar.svg",
-      ].map((picture) => ({
-        title: `invalid HTTPS picture ${JSON.stringify(picture)} fails picture`,
-        profile: { ...PROFILE, picture },
         checks: [true, false, true],
-      })),
+      },
     ];
     for (const { title, profile, checks } of cases) {
       test(title, async ({ page, baseURL }) => {
@@ -358,27 +332,19 @@ for (const width of [1280, 390]) {
       });
     }
 
-    for (const failure of [
-      "wrong pubkey",
-      "missing name",
-      "HTTP rejection",
-      "network rejection",
-    ] as const) {
-      test(`${failure} never verifies NIP-05`, async ({ page, baseURL }) => {
-        const net = await network(page, baseURL!);
-        net.fixtures.set(RELAY, [net.owner.event(PROFILE)]);
-        if (failure === "wrong pubkey")
-          net.controls.body = { names: { owner: identity().key } };
-        if (failure === "missing name")
-          net.controls.body = { names: { other: net.owner.key } };
-        if (failure === "HTTP rejection") net.controls.status = 403;
-        if (failure === "network rejection") net.controls.reject = true;
-        await login(page);
-        await expect.poll(() => net.lookups.length).toBe(1);
-        await expect(page.locator("[data-recheck]")).toBeEnabled();
-        await expectChecks(page, [true, true, false]);
-      });
-    }
+    // Units cover exact NIP-05 failures; keep one network-to-UI failure per width.
+    test("network rejection never verifies NIP-05", async ({
+      page,
+      baseURL,
+    }) => {
+      const net = await network(page, baseURL!);
+      net.fixtures.set(RELAY, [net.owner.event(PROFILE)]);
+      net.controls.reject = true;
+      await login(page);
+      await expect.poll(() => net.lookups.length).toBe(1);
+      await expect(page.locator("[data-recheck]")).toBeEnabled();
+      await expectChecks(page, [true, true, false]);
+    });
 
     test("verification follows language changes without losing the account", async ({
       page,

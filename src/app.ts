@@ -88,6 +88,7 @@ import "../assets/css/publication-review.css";
 import "../assets/css/publication-details.css";
 import "../assets/css/listing-photo-gallery.css";
 import { brandMarkup } from "./brand";
+import { readResultsPage } from "./pagination";
 
 const app = document.querySelector<HTMLElement>("#app");
 const params = new URLSearchParams(location.search);
@@ -699,12 +700,6 @@ async function createMap() {
   } catch {
     message("The map needs WebGL. Listing search is still available.", true);
   }
-}
-
-function readResultsPage(query: URLSearchParams) {
-  const value = query.get("p") ?? "1";
-  const number = Number(value);
-  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(number) ? number : 1;
 }
 
 function renderResults() {

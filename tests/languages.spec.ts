@@ -359,7 +359,10 @@ async function publicNavigation(page: Page, language: Language) {
 }
 
 for (const width of [390, 1280]) {
-  for (const language of ["nl", "fr", "de"] as const) {
+  // Exercise every locale on desktop and the collapsed navigation once on mobile.
+  for (const language of width === 390
+    ? (["nl"] as const)
+    : (["nl", "fr", "de"] as const)) {
     test(`${width}px ${language} language preference persists through How it works, Search and Place listing navigation`, async ({
       page,
     }) => {
@@ -626,41 +629,42 @@ for (const width of [390, 1280]) {
     await controls(page);
     await noOverflow(page);
   });
-
-  test(`${width}px failed Coinbase rates keep original asking prices and the saved footer preference`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await network(page);
-    await page.route(
-      "https://api.coinbase.com/v2/exchange-rates?currency=EUR",
-      (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }),
-    );
-    await page.goto("/?lang=en");
-    await loaded(page);
-    const slot = page.locator(".site-footer [data-currency-slot]");
-    const currency = slot.getByRole("combobox", { name: "Display currency" });
-    await currency.selectOption("BTC");
-    await expect(slot.getByRole("status")).toHaveText(
-      "Exchange rates unavailable; showing original prices.",
-    );
-    await expect(page.locator(".property-card .price")).toHaveText([
-      "€425,000.50",
-      "€425,000.50",
-    ]);
-    await page.reload();
-    await loaded(page);
-    await expect(currency).toHaveValue("BTC");
-    await expect(slot.getByRole("status")).toHaveText(
-      "Exchange rates unavailable; showing original prices.",
-    );
-    await expect(page.locator(".property-card .price")).toHaveText([
-      "€425,000.50",
-      "€425,000.50",
-    ]);
-    await noOverflow(page);
-  });
 }
+
+// Failure persistence is viewport-independent; successful conversion covers both layouts.
+test("1280px failed Coinbase rates keep original asking prices and the saved footer preference", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await network(page);
+  await page.route(
+    "https://api.coinbase.com/v2/exchange-rates?currency=EUR",
+    (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }),
+  );
+  await page.goto("/?lang=en");
+  await loaded(page);
+  const slot = page.locator(".site-footer [data-currency-slot]");
+  const currency = slot.getByRole("combobox", { name: "Display currency" });
+  await currency.selectOption("BTC");
+  await expect(slot.getByRole("status")).toHaveText(
+    "Exchange rates unavailable; showing original prices.",
+  );
+  await expect(page.locator(".property-card .price")).toHaveText([
+    "€425,000.50",
+    "€425,000.50",
+  ]);
+  await page.reload();
+  await loaded(page);
+  await expect(currency).toHaveValue("BTC");
+  await expect(slot.getByRole("status")).toHaveText(
+    "Exchange rates unavailable; showing original prices.",
+  );
+  await expect(page.locator(".property-card .price")).toHaveText([
+    "€425,000.50",
+    "€425,000.50",
+  ]);
+  await noOverflow(page);
+});
 
 for (const state of [
   "preview",

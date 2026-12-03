@@ -301,12 +301,7 @@ test("map-area actions reset pagination and popstate clears bounds", async ({
 
 for (const [value, current] of [
   ["invalid", 1],
-  ["-2", 1],
-  ["0", 1],
-  ["1.5", 1],
-  ["02", 1],
   ["999999", 3],
-  ["9007199254740992", 1],
 ] as const) {
   test(`direct p=${value} clamps without rewriting the URL or producing empty results`, async ({
     page,

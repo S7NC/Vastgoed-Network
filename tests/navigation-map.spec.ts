@@ -138,7 +138,8 @@ test("Home shows all active transactions and submits search parameters to Search
   ]);
 });
 
-for (const width of [390, 768, 1100, 1280]) {
+// Cover narrow mobile, the collapsed-menu boundary and expanded desktop navigation.
+for (const width of [390, 1100, 1280]) {
   test(`${width}px public navigation has real destinations and accessible menu dismissal`, async ({
     page,
   }) => {

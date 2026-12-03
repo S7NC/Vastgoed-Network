@@ -1282,52 +1282,53 @@ for (const change of ["withdrawn", "content"] as const) {
   });
 }
 
-for (const failure of ["close", "closed"] as const) {
-  for (const kind of [30402, 5]) {
-    for (const afterPending of [false, true]) {
-      test(`strict current kind ${kind} ${failure} before EOSE blocks ${afterPending ? "pending readback and PUT" : "registration"}`, async ({
-        page,
-      }) => {
-        const mock = await network(page);
-        await fillGuest(page);
-        await photos(page);
-        await extension(page);
-        await page.locator("#composer-next").click();
-        await page.locator("#choose-extension").click();
-        await page.locator("#publish-listing").click();
-        await expect(page.locator("#upload-queued-photos")).toBeEnabled();
-        mock.currentReads.clear();
-        mock.controls.strictReadFailure = failure;
-        mock.controls.strictReadKind = kind;
-        mock.controls.strictReadAfterPending = afterPending;
-        await page.locator("#upload-queued-photos").click();
-        await expect(page.locator("#app-message")).toContainText("before EOSE");
-        await expect(page.locator("#app-message")).toHaveClass(/error/);
-        expect(mock.failedReads.length).toBeGreaterThan(0);
-        expect(
-          mock.failedReads.every(({ filter }) => filter.kinds?.includes(kind)),
-        ).toBe(true);
-        const last = [...mock.events.values()].at(-1)!;
-        expect(
-          mock.currentReads.has(last.id),
-          "receiving a listing EVENT is not a completed current read",
-        ).toBe(true);
-        expect(mock.events.size).toBe(afterPending ? 2 : 1);
-        expect(
-          last.tags.some(([name]) => name === "vastgoed-pending-media"),
-        ).toBe(afterPending);
-        expect(mock.writes).toHaveLength(0);
-        expect(mock.attempts).toHaveLength(0);
-        expect(mock.uploads).toHaveLength(0);
-        if (afterPending) {
-          await expect(page.locator("#composer-status")).toContainText(
-            "Awaiting relay acknowledgement",
-          );
-          await expect(page.locator("#reconcile-pending-media")).toBeVisible();
-        }
-      });
+// Transport/read permutations live in strict-query and pending-media unit tests.
+// Exercise the UI's two authorization boundaries without their Cartesian product.
+for (const { failure, kind, afterPending } of [
+  { failure: "close", kind: 30402, afterPending: false },
+  { failure: "closed", kind: 5, afterPending: true },
+] as const) {
+  test(`strict current kind ${kind} ${failure} before EOSE blocks ${afterPending ? "pending readback and PUT" : "registration"}`, async ({
+    page,
+  }) => {
+    const mock = await network(page);
+    await fillGuest(page);
+    await photos(page);
+    await extension(page);
+    await page.locator("#composer-next").click();
+    await page.locator("#choose-extension").click();
+    await page.locator("#publish-listing").click();
+    await expect(page.locator("#upload-queued-photos")).toBeEnabled();
+    mock.currentReads.clear();
+    mock.controls.strictReadFailure = failure;
+    mock.controls.strictReadKind = kind;
+    mock.controls.strictReadAfterPending = afterPending;
+    await page.locator("#upload-queued-photos").click();
+    await expect(page.locator("#app-message")).toContainText("before EOSE");
+    await expect(page.locator("#app-message")).toHaveClass(/error/);
+    expect(mock.failedReads.length).toBeGreaterThan(0);
+    expect(
+      mock.failedReads.every(({ filter }) => filter.kinds?.includes(kind)),
+    ).toBe(true);
+    const last = [...mock.events.values()].at(-1)!;
+    expect(
+      mock.currentReads.has(last.id),
+      "receiving a listing EVENT is not a completed current read",
+    ).toBe(true);
+    expect(mock.events.size).toBe(afterPending ? 2 : 1);
+    expect(last.tags.some(([name]) => name === "vastgoed-pending-media")).toBe(
+      afterPending,
+    );
+    expect(mock.writes).toHaveLength(0);
+    expect(mock.attempts).toHaveLength(0);
+    expect(mock.uploads).toHaveLength(0);
+    if (afterPending) {
+      await expect(page.locator("#composer-status")).toContainText(
+        "Awaiting relay acknowledgement",
+      );
+      await expect(page.locator("#reconcile-pending-media")).toBeVisible();
     }
-  }
+  });
 }
 
 test("rejected registration sends no PUT and retries the exact signed pending event", async ({
@@ -2150,146 +2151,147 @@ async function preparedRestore(page: Page, stage: "read" | "hash") {
   };
 }
 
-for (const stage of ["read", "hash"] as const) {
-  for (const action of [
-    "identity",
-    "new",
-    "edit",
-    "pending",
-    "signing",
-  ] as const) {
-    test(`draft restore abandons delayed ${stage} after ${action} changes`, async ({
-      page,
-    }) => {
-      const { mock, author, original } = await preparedRestore(page, stage);
-      const title = page.locator('#listing-form [name="title"]');
-      const urls = await page
-        .locator("#composer-photo-queue img")
-        .evaluateAll((images) =>
-          images.map((image) => (image as HTMLImageElement).src),
-        );
-      await page.locator("#restore-draft").click();
-      await page.waitForFunction(() => Reflect.get(window, "restorePaused"));
-      // Validation must not replace the editor, queue, or any object URL.
-      await expect(title).toHaveValue("Guest canal home");
-      expect(
-        await page
-          .locator("#composer-photo-queue img")
-          .evaluateAll((images) =>
-            images.map((image) => (image as HTMLImageElement).src),
-          ),
-      ).toEqual(urls);
-      expect(
-        await page.evaluate(() => Reflect.get(window, "restoreURLChanges")),
-      ).toEqual([]);
-
-      if (action === "identity") {
-        await page.locator("#switch-account").click();
-        await page.locator('[data-client-nav="listings"]').click();
-        await page
-          .locator('#npub-login [name="npub"]')
-          .fill(nip19.npubEncode(getPublicKey(new Uint8Array(32).fill(24))));
-        await page.locator("#npub-login button").click();
-        await page.locator('[data-client-nav="editor"]').click();
-      } else if (action === "new" || action === "edit") {
-        await page.locator('[data-client-nav="listings"]').click();
-        page.once("dialog", (dialog) => dialog.accept());
-        await page
-          .locator(action === "new" ? "#new-listing" : "[data-edit]")
-          .click();
-      } else {
-        await title.fill("Current publication wins");
-        await page.locator("#composer-next").click();
-        if (action === "pending") mock.controls.rejectAcknowledgements = true;
-        else
-          await page.evaluate(() => {
-            const sign = window.nostr!.signEvent;
-            window.nostr!.signEvent = (template) =>
-              new Promise((resolve) => {
-                Reflect.set(window, "releaseCurrentSignature", () =>
-                  resolve(sign(template)),
-                );
-              });
-          });
-        await page.locator("#publish-listing").click();
-        if (action === "pending")
-          await expect(page.locator("#composer-status")).toContainText(
-            "Awaiting relay acknowledgement",
-          );
-        else
-          await page.waitForFunction(() =>
-            Reflect.has(window, "releaseCurrentSignature"),
-          );
-      }
-      const before = await page
-        .locator("#composer-photo-queue img")
-        .evaluateAll((images) =>
-          images.map((image) => (image as HTMLImageElement).src),
-        );
-      const changes = await page.evaluate(() =>
-        Reflect.get(window, "restoreURLChanges"),
+// Restore checks the same current() guard immediately after arrayBuffer() and
+// digest(). Cover both await boundaries and each real invalidating action once,
+// rather than repeating every action at both stage-independent checkpoints.
+for (const [action, stage] of [
+  ["identity", "read"],
+  ["new", "hash"],
+  ["edit", "read"],
+  ["pending", "hash"],
+  ["signing", "read"],
+] as const) {
+  test(`draft restore abandons delayed ${stage} after ${action} changes`, async ({
+    page,
+  }) => {
+    const { mock, author, original } = await preparedRestore(page, stage);
+    const title = page.locator('#listing-form [name="title"]');
+    const urls = await page
+      .locator("#composer-photo-queue img")
+      .evaluateAll((images) =>
+        images.map((image) => (image as HTMLImageElement).src),
       );
-      await page.evaluate(async () => {
-        Reflect.get(window, "releaseRestore")();
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      });
-      expect(
-        await page.evaluate(() => Reflect.get(window, "restoreURLChanges")),
-      ).toEqual(changes);
-      expect(
-        await page
-          .locator("#composer-photo-queue img")
-          .evaluateAll((images) =>
-            images.map((image) => (image as HTMLImageElement).src),
-          ),
-      ).toEqual(before);
-      if (action === "pending" || action === "signing") {
-        await expect(page.locator("#app-message")).toContainText(
-          "Finish the current publication",
+    await page.locator("#restore-draft").click();
+    await page.waitForFunction(() => Reflect.get(window, "restorePaused"));
+    // Validation must not replace the editor, queue, or any object URL.
+    await expect(title).toHaveValue("Guest canal home");
+    expect(
+      await page
+        .locator("#composer-photo-queue img")
+        .evaluateAll((images) =>
+          images.map((image) => (image as HTMLImageElement).src),
+        ),
+    ).toEqual(urls);
+    expect(
+      await page.evaluate(() => Reflect.get(window, "restoreURLChanges")),
+    ).toEqual([]);
+
+    if (action === "identity") {
+      await page.locator("#switch-account").click();
+      await page.locator('[data-client-nav="listings"]').click();
+      await page
+        .locator('#npub-login [name="npub"]')
+        .fill(nip19.npubEncode(getPublicKey(new Uint8Array(32).fill(24))));
+      await page.locator("#npub-login button").click();
+      await page.locator('[data-client-nav="editor"]').click();
+    } else if (action === "new" || action === "edit") {
+      await page.locator('[data-client-nav="listings"]').click();
+      page.once("dialog", (dialog) => dialog.accept());
+      await page
+        .locator(action === "new" ? "#new-listing" : "[data-edit]")
+        .click();
+    } else {
+      await title.fill("Current publication wins");
+      await page.locator("#composer-next").click();
+      if (action === "pending") mock.controls.rejectAcknowledgements = true;
+      else
+        await page.evaluate(() => {
+          const sign = window.nostr!.signEvent;
+          window.nostr!.signEvent = (template) =>
+            new Promise((resolve) => {
+              Reflect.set(window, "releaseCurrentSignature", () =>
+                resolve(sign(template)),
+              );
+            });
+        });
+      await page.locator("#publish-listing").click();
+      if (action === "pending")
+        await expect(page.locator("#composer-status")).toContainText(
+          "Awaiting relay acknowledgement",
         );
-        if (action === "signing") {
-          await page.evaluate(() =>
-            Reflect.get(window, "releaseCurrentSignature")(),
-          );
-          await expect(page.locator("#finish-listing")).toBeVisible();
-        }
-      }
-      await page.locator("#save-draft").click();
-      await expect(page.locator("#app-message")).toContainText("Draft saved");
-      const state = (await page.evaluate(
-        async (author) => {
-          const path = "/src/storage.ts";
-          const { readLocal } = await import(/* @vite-ignore */ path);
-          return readLocal(`draft:${author}`, null);
-        },
-        action === "identity"
-          ? getPublicKey(new Uint8Array(32).fill(24))
-          : author,
-      )) as {
-        editing: Event | null;
-        pending: Event | null;
-        photos: { file: File }[];
-      };
-      if (action === "identity" || action === "new") {
-        expect(state.editing).toBeNull();
-        expect(state.pending).toBeNull();
-        expect(state.photos).toHaveLength(0);
-      } else if (action === "edit") {
-        expect(state.editing).toEqual(original);
-        expect(state.pending).toBeNull();
-      } else {
-        expect(state.editing?.pubkey).toBe(author);
-        expect(state.editing?.tags).toContainEqual([
-          "title",
-          "Current publication wins",
-        ]);
-        expect(state.photos).toHaveLength(2);
-      }
-      expect(
-        [...mock.events.values()].every((event) => event.pubkey === author),
-      ).toBe(true);
+      else
+        await page.waitForFunction(() =>
+          Reflect.has(window, "releaseCurrentSignature"),
+        );
+    }
+    const before = await page
+      .locator("#composer-photo-queue img")
+      .evaluateAll((images) =>
+        images.map((image) => (image as HTMLImageElement).src),
+      );
+    const changes = await page.evaluate(() =>
+      Reflect.get(window, "restoreURLChanges"),
+    );
+    await page.evaluate(async () => {
+      Reflect.get(window, "releaseRestore")();
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
-  }
+    expect(
+      await page.evaluate(() => Reflect.get(window, "restoreURLChanges")),
+    ).toEqual(changes);
+    expect(
+      await page
+        .locator("#composer-photo-queue img")
+        .evaluateAll((images) =>
+          images.map((image) => (image as HTMLImageElement).src),
+        ),
+    ).toEqual(before);
+    if (action === "pending" || action === "signing") {
+      await expect(page.locator("#app-message")).toContainText(
+        "Finish the current publication",
+      );
+      if (action === "signing") {
+        await page.evaluate(() =>
+          Reflect.get(window, "releaseCurrentSignature")(),
+        );
+        await expect(page.locator("#finish-listing")).toBeVisible();
+      }
+    }
+    await page.locator("#save-draft").click();
+    await expect(page.locator("#app-message")).toContainText("Draft saved");
+    const state = (await page.evaluate(
+      async (author) => {
+        const path = "/src/storage.ts";
+        const { readLocal } = await import(/* @vite-ignore */ path);
+        return readLocal(`draft:${author}`, null);
+      },
+      action === "identity"
+        ? getPublicKey(new Uint8Array(32).fill(24))
+        : author,
+    )) as {
+      editing: Event | null;
+      pending: Event | null;
+      photos: { file: File }[];
+    };
+    if (action === "identity" || action === "new") {
+      expect(state.editing).toBeNull();
+      expect(state.pending).toBeNull();
+      expect(state.photos).toHaveLength(0);
+    } else if (action === "edit") {
+      expect(state.editing).toEqual(original);
+      expect(state.pending).toBeNull();
+    } else {
+      expect(state.editing?.pubkey).toBe(author);
+      expect(state.editing?.tags).toContainEqual([
+        "title",
+        "Current publication wins",
+      ]);
+      expect(state.photos).toHaveLength(2);
+    }
+    expect(
+      [...mock.events.values()].every((event) => event.pubkey === author),
+    ).toBe(true);
+  });
 }
 
 test("concurrent draft restores commit only the latest attempt and retain prepared media", async ({

@@ -872,7 +872,8 @@ test("homepage spotlight stays hidden for an empty network", async ({
   await expect(page.locator(".home-architecture")).toBeVisible();
 });
 
-for (const width of [1201, 1280, 390]) {
+// Keep the first five-column desktop width and mobile; 1280 uses the same layout.
+for (const width of [1201, 390]) {
   test(`${width}px homepage grid/list presentation stays responsive without a map`, async ({
     page,
   }) => {

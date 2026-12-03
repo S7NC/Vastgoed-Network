@@ -957,71 +957,6 @@ test("an extension with a different key cannot publish edits for a supplied npub
   expect(network.published.size).toBe(0);
 });
 
-test("mixed queries and discovery isolate listings and deletions from metadata relays", async ({
-  page,
-}) => {
-  const network = await mockNetwork(page);
-  const external = seedOwnerListing(network);
-  const own = finalizeEvent(
-    {
-      kind: 30402,
-      created_at: 1700000001,
-      tags: [
-        ["d", "own-home"],
-        ["t", "real-estate"],
-        ["title", "Own relay home"],
-      ],
-      content: "Own relay property",
-    },
-    network.secret,
-  );
-  const externalDeletion = finalizeEvent(
-    {
-      kind: 5,
-      created_at: 1700000002,
-      tags: [["a", `30402:${network.pubkey}:own-home`]],
-      content: "External deletion must not hide an own-relay listing",
-    },
-    network.secret,
-  );
-  network.relayFixtures.set("wss://owner.example", [
-    external,
-    externalDeletion,
-  ]);
-  network.relayFixtures.set("wss://relay.vastgoed.net", [own]);
-  await page.goto("/?page=guides");
-  const result = await page.evaluate(async () => {
-    const path = "/src/network.ts";
-    const network = await import(/* @vite-ignore */ path);
-    const mixed = await network.query(["wss://owner.example"], {
-      kinds: [0, 30402, 5],
-    });
-    const discovery = await network.discover(
-      ["wss://owner.example"],
-      1800000000,
-    );
-    return {
-      ids: mixed.map((event: Event) => event.id),
-      discovery: discovery.events.map((event: Event) => event.id),
-      reports: discovery.reports,
-    };
-  });
-  expect(result.ids).toContain(own.id);
-  expect(result.ids).not.toContain(external.id);
-  expect(result.ids).not.toContain(externalDeletion.id);
-  expect(result.ids).toContain(network.fixtures[0].id);
-  expect(result.discovery).toContain(own.id);
-  expect(result.discovery).not.toContain(external.id);
-  expect(result.reports).toEqual(["relay.vastgoed.net: 1 events returned"]);
-  expect(
-    network.relayRequests
-      .filter(({ filter }) =>
-        filter.kinds?.some((kind) => kind === 30402 || kind === 5),
-      )
-      .every(({ relay }) => relay === "wss://relay.vastgoed.net"),
-  ).toBe(true);
-});
-
 test("old unscoped cache and custom discovery settings cannot expose external listings on any surface", async ({
   page,
 }) => {
@@ -1080,46 +1015,6 @@ test("old unscoped cache and custom discovery settings cannot expose external li
   ).toHaveValue("wss://owner.example");
   await expect(page.locator('[data-client-view="relays"]')).toContainText(
     "Listings and deletion requests are read and published only on wss://relay.vastgoed.net",
-  );
-});
-
-test("listing and deletion publication require own-relay acknowledgement and allow signed retries", async ({
-  page,
-}) => {
-  const network = await mockNetwork(page);
-  await page.goto("/?page=guides");
-  for (const kind of [30402, 5]) {
-    const signed = finalizeEvent(
-      {
-        kind,
-        created_at: 1700000000,
-        tags: [["d", "retry"]],
-        content: "Retry fixture",
-      },
-      network.secret,
-    );
-    network.controls.rejectAcknowledgements = true;
-    const failed = await page.evaluate(async (event) => {
-      const path = "/src/network.ts";
-      const network = await import(/* @vite-ignore */ path);
-      try {
-        await network.publish(event, ["wss://owner.example"]);
-        return "unexpected success";
-      } catch (error) {
-        return (error as Error).message;
-      }
-    }, signed);
-    expect(failed).toContain("No relay acknowledged");
-    network.controls.rejectAcknowledgements = false;
-    const result = await page.evaluate(async (event) => {
-      const path = "/src/network.ts";
-      const network = await import(/* @vite-ignore */ path);
-      return network.publish(event, ["wss://owner.example"]);
-    }, signed);
-    expect(result).toBe("1/1 relays acknowledged. wss://relay.vastgoed.net");
-  }
-  expect(network.relayPublications).toEqual(
-    Array(4).fill("wss://relay.vastgoed.net"),
   );
 });
 

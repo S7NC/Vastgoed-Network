@@ -185,6 +185,8 @@ Playwright starts its own Vite server on port 5173 without reusing an existing s
 
 Coverage includes npub-only discovery from the own relay, importing an existing own-relay listing without Vastgoed tags, excluding external-only listings despite metadata and hints, signed edits preserving their address, sidebar/hash navigation, account switching, mobile drawer behavior, anonymous access, lost-acknowledgement recovery, profile metadata preservation, local drafts, public search and HTML escaping, and mocked Blossom uploads. Failure traces are retained. These tests do not establish live provider availability, hosted Ghost behavior, real extension permissions, or live upload compatibility.
 
+Keep exhaustive protocol, parsing, and validation permutations in the `src` unit tests. Browser tests should prove UI wiring and real browser contracts such as focus, downloads, IndexedDB Blob restoration, and canvas encoding. Use representative combinations rather than crossing every locale, viewport, and failure mode: repeat viewport coverage only for layout-dependent behavior. Draft-restore races still cover each invalidating action, with read/hash stages distributed across those actions because both awaits use the same stale-result guard. New regressions should extend the lowest suitable test layer, not duplicate a full publishing journey.
+
 Run `npm test -- src` for the existing unit tests, restricting Vitest to `src` so it does not collect the Playwright specs. Before release, manually validate a real NIP-07 extension's connect, approve, reject, edit and publish flows; real relay acknowledgements and retrieval; Blossom uploads and CORS; Ghost routes and Portal; and report email delivery.
 
 ## Scope And Limits

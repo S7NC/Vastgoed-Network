@@ -127,7 +127,10 @@ async function setup(
 }
 
 for (const width of [390, 1280]) {
-  for (const extension of ["none", "installed", "reject"] as const) {
+  // Permission outcomes are viewport-independent; mobile covers the menu entry.
+  for (const extension of width === 390
+    ? (["none"] as const)
+    : (["none", "installed", "reject"] as const)) {
     test(`${width}px dashboard account button starts ${extension} sign-in`, async ({
       page,
     }) => {

@@ -14,15 +14,15 @@ import registry from "../src/publication-registry.json" with { type: "json" };
 
 const PUBLICATION_FIELDS = registry.fields as PublicationField[];
 const PUBLICATION_VERSION = registry.version;
-const PUBLICATION_PRESETS = (
-  ["land", "residential", "commercial", "industrial"] as const
-).flatMap((category) =>
-  ["sale", "rent"].map((transaction) => ({
-    id: `${category}-${transaction}`,
-    category,
-    transaction,
-  })),
-);
+// Full preset encoding, recommendations and subtype choices are unit-covered in
+// publication-profile.test.ts and publication-presentation.test.ts. Keep every
+// category here, plus sale and rentals with and without residential furnishing.
+const BROWSER_PRESETS = [
+  { category: "land", transaction: "sale" },
+  { category: "residential", transaction: "rent" },
+  { category: "commercial", transaction: "rent" },
+  { category: "industrial", transaction: "sale" },
+] as const;
 
 const control = (page: Page, name: string) =>
   page.locator(`#listing-form [name="${name}"]`);
@@ -120,8 +120,8 @@ async function fillContext(page: Page, category: string, transaction: string) {
   await control(page, "location").fill("Utrecht");
 }
 
-for (const { id, category, transaction } of PUBLICATION_PRESETS) {
-  test(`${id}: guest context visibility and local draft round-trip`, async ({
+for (const { category, transaction } of BROWSER_PRESETS) {
+  test(`${category}-${transaction}: guest context visibility and local draft round-trip`, async ({
     page,
   }) => {
     const published = await network(page);

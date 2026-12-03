@@ -102,6 +102,13 @@ for (const viewport of [390, 1280]) {
     await page.goto("/");
     const header = page.locator(".site-header .wordmark");
     await brand(header, logoWidth);
+    await expect(
+      page.locator('.site-header a[href*="vastgoed.org"]'),
+    ).toHaveCount(0);
+    await expect(page.locator(".site-header .domain-switch")).toHaveCount(0);
+    await expect(page.locator('a.wordmark[href*="vastgoed.org"]')).toHaveCount(
+      0,
+    );
     const initialLink = await header.boundingBox();
     const initialImage = await header.locator(".brand-ink-dark").boundingBox();
     expect(initialImage!.x).toBeCloseTo(viewport <= 800 ? 16 : 32, 0);
@@ -152,24 +159,6 @@ for (const viewport of [390, 1280]) {
     await noOverflow(page);
     await dashboard.click();
     await expect(page).toHaveURL(`${origin}/`);
-  });
-
-  test(`${viewport}px header stays on .net without an organization menu link`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: viewport, height: 900 });
-    await offline(page);
-    await page.goto("/");
-    const header = page.locator(".site-header .wordmark");
-    await brand(header, logoWidth);
-    await expect(
-      page.locator('.site-header a[href*="vastgoed.org"]'),
-    ).toHaveCount(0);
-    await expect(page.locator(".site-header .domain-switch")).toHaveCount(0);
-    await expect(page.locator('a.wordmark[href*="vastgoed.org"]')).toHaveCount(
-      0,
-    );
-    await noOverflow(page);
   });
 }
 

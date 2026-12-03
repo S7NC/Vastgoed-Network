@@ -13,6 +13,7 @@ const profile = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("profile completeness", () => {
+  // Predicate variants live here; browser tests cover rendered states at both widths.
   it("keeps information and picture independent", () => {
     expect(profileChecks(profile)).toEqual({
       information: true,
@@ -39,17 +40,21 @@ describe("profile completeness", () => {
     },
   );
 
-  it("accepts the legacy displayName field", () => {
-    expect(
-      profileChecks({
-        ...profile,
-        display_name: undefined,
-        displayName: "Owner",
-      }).information,
-    ).toBe(true);
-  });
+  it.each([undefined, ""])(
+    "accepts legacy displayName with display_name %s",
+    (display_name) => {
+      expect(
+        profileChecks({
+          ...profile,
+          display_name,
+          displayName: "Owner",
+        }).information,
+      ).toBe(true);
+    },
+  );
 
   it.each([
+    "",
     "http://example.com/",
     "javascript:alert(1)",
     "https://user:password@example.com/",
@@ -59,10 +64,19 @@ describe("profile completeness", () => {
       information: false,
       picture: false,
     });
+    expect(profileChecks({ ...profile, website: url })).toEqual({
+      information: false,
+      picture: true,
+    });
+    expect(profileChecks({ ...profile, picture: url })).toEqual({
+      information: true,
+      picture: false,
+    });
   });
 });
 
 describe("NIP-05 verification", () => {
+  // Failure variants stay at this boundary; browsers exercise network failure UI.
   it("requires a domain mapping to the exact account key", async () => {
     const fetch = vi
       .fn()
@@ -124,12 +138,13 @@ describe("NIP-05 verification", () => {
   it("fails closed on HTTP, JSON, network and timeout errors", async () => {
     const fetch = vi
       .fn()
+      .mockResolvedValueOnce(new Response("Forbidden", { status: 403 }))
       .mockResolvedValueOnce(new Response("Not found", { status: 404 }))
       .mockResolvedValueOnce(new Response("not JSON"))
       .mockRejectedValueOnce(new Error("Offline"))
       .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"));
     vi.stubGlobal("fetch", fetch);
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < 5; i++)
       expect(await verifyNip05("owner@example.com", pubkey)).toBe(false);
   });
 });
