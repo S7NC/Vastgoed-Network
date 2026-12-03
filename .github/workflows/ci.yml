@@ -24,7 +24,8 @@ jobs:
         env:
           I18N_BROWSER_TESTS: "1"
       - run: npm run build
-      - run: npm run test:browser
+      - run: npm run test:browser -- --reporter=list
+        timeout-minutes: 10
       - run: npm run package
         env:
           VITE_PENDING_MEDIA_ENABLED: "true"

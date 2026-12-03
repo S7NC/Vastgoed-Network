@@ -140,7 +140,7 @@ export function renderListingDetail(
     .join(", ");
 
   return `<article class="listing-detail">
-    ${links.preview ? `<nav class="listing-breadcrumb" aria-label="${text("Property navigation")}"><a class="listing-back" href="${escape(links.back)}"><span aria-hidden="true">&larr;</span> ${text("Back to editor")}</a></nav>` : ""}
+    <nav class="listing-breadcrumb" aria-label="${text("Property navigation")}"><a class="listing-back" href="${escape(links.back)}"><span aria-hidden="true">&larr;</span> ${text(links.preview ? "Back to editor" : "Back to property search")}</a></nav>
     ${links.preview ? `<div class="listing-preview-notice" role="status"><strong>${text("Unpublished preview")}</strong><p>${text("This preview is only visible in this browser. Nothing has been signed or published.")}</p></div>` : ""}
     <header class="listing-heading">
       <div class="listing-heading-copy">
