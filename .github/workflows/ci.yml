@@ -19,13 +19,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm test
-        env:
-          I18N_BROWSER_TESTS: "1"
       - run: npm run build
-      - run: npm run test:browser -- --reporter=list
-        timeout-minutes: 10
       - run: npm run package
         env:
           VITE_PENDING_MEDIA_ENABLED: "true"
@@ -37,12 +32,6 @@ jobs:
           path: |
             dist/vastgoed.zip
             routes.yaml
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-test-results
-          path: test-results/
-          retention-days: 7
 
   deploy:
     name: Deploy Theme

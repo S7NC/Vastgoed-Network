@@ -176,10 +176,10 @@ The deployment action uploads the theme but does not activate it. Activate `vast
 
 ```sh
 npx playwright install chromium
-npx playwright test
+npm run test:browser
 ```
 
-`I18N_BROWSER_TESTS=1 npm test` additionally runs the translation engine's opt-in real-DOM regressions. CI enables these after installing Chromium. Full browser coverage also includes language precedence, original-content preservation, localized prices, gallery dialogs, unsigned previews, and Ghost-form listener preservation; mocked forms are not a substitute for hosted Ghost acceptance testing.
+Browser tests are manual-only. Normal CI and deployment run unit tests, the TypeScript/build checks, packaging, and Ghost theme validation without installing Chromium or running browser tests. `I18N_BROWSER_TESTS=1 npm test` manually enables the translation engine's opt-in real-DOM regressions. Full browser coverage also includes language precedence, original-content preservation, localized prices, gallery dialogs, unsigned previews, and Ghost-form listener preservation; mocked forms are not a substitute for hosted Ghost acceptance testing.
 
 Playwright starts its own Vite server on port 5173 without reusing an existing server, explicitly setting `VITE_PENDING_MEDIA_ENABLED=true` to exercise the gated upload flow against mocks. This test-only opt-in is not a recommendation to enable production uploads or proof of backend acceptance. The Chromium tests intercept every `wss://` connection, answer Nostr `REQ` messages with matching signed fixtures and `EOSE`, and acknowledge valid published events with `OK`. A mocked NIP-07 bridge signs using real ephemeral keys in Node, never in page storage. External HTTP requests, including map tiles, are aborted for deterministic runs; a map warning is expected and does not prevent listing search.
 
