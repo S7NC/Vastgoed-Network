@@ -16,6 +16,21 @@ for (const width of [390, 1280]) {
     const email = page.locator(".contact-email");
     await expect(email).toHaveAttribute("href", "mailto:info@vastgoed.org");
     await expect(email).toContainText("info@vastgoed.org");
+    const profileUrl =
+      "https://primal.net/p/npub1vastg0edsr4jl4aajj3t6z7v3wm8z607erc3nwzpj5spt4y3jnhq4zd6g3";
+    await expect(page.locator(".contact-nostr a")).toHaveAttribute(
+      "href",
+      profileUrl,
+    );
+    await expect(page.locator(".contact-nostr")).toContainText(
+      "vastgoed@vastgoed.org",
+    );
+    await expect(page.locator(".contact-nostr code")).toHaveText(
+      profileUrl.split("/p/")[1],
+    );
+    await expect(
+      page.locator(`.site-footer a[href="${profileUrl}"]`),
+    ).toBeVisible();
     await expect(page.locator(".publish-section")).toBeHidden();
     await expect(page.locator('.site-header a[href*="contact"]')).toHaveCount(
       0,

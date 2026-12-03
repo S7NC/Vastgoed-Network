@@ -319,7 +319,6 @@ function card(listing: Listing) {
   return `<article class="property-card" data-listing-address="${escape(listing.address)}">
     <a href="${addressLink(listing)}" class="property-image" aria-label="View ${escape(listing.title)}">
       ${listing.images[0] ? `<img src="${escape(listing.images[0])}" alt="${escape(listing.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span class="image-placeholder"><span class="placeholder-line"></span>No photograph supplied</span>'}
-      <span class="badge">${escape(listing.transaction === "rent" ? "For rent" : listing.transaction === "sale" ? "For sale" : "Property")}</span>
       <span class="card-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 18L18 6 M6 6h12v12"/></svg></span>
     </a>
     <div class="property-body">

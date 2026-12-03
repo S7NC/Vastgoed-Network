@@ -105,12 +105,6 @@ export function renderListingDetail(
       }).format(updated)
     : t("Not supplied");
   const price = renderPrice(listing, false);
-  const transaction =
-    listing.transaction === "sale"
-      ? "For sale"
-      : listing.transaction === "rent"
-        ? "For rent"
-        : "Property";
   const statuses: Record<string, string> = {
     active: "Active",
     sold: "Sold",
@@ -146,13 +140,10 @@ export function renderListingDetail(
     .join(", ");
 
   return `<article class="listing-detail">
-    <nav class="listing-breadcrumb" aria-label="${text("Property navigation")}">
-      <a class="listing-back" href="${escape(links.back)}"><span aria-hidden="true">&larr;</span> ${text(links.preview ? "Back to editor" : "Back to property search")}</a>
-      ${links.preview ? "" : `<div class="listing-top-actions"><button type="button" id="copy-link" class="listing-text-button">${text("Copy listing link")}</button><a href="${escape(links.report)}">${text("Report listing")}</a></div>`}
-    </nav>
+    ${links.preview ? `<nav class="listing-breadcrumb" aria-label="${text("Property navigation")}"><a class="listing-back" href="${escape(links.back)}"><span aria-hidden="true">&larr;</span> ${text("Back to editor")}</a></nav>` : ""}
     ${links.preview ? `<div class="listing-preview-notice" role="status"><strong>${text("Unpublished preview")}</strong><p>${text("This preview is only visible in this browser. Nothing has been signed or published.")}</p></div>` : ""}
     <header class="listing-heading">
-      <div class="listing-heading-copy"><div class="listing-labels"><span class="listing-transaction">${text(transaction)}</span>${propertyType ? `<span>${text(propertyType)}</span>` : ""}</div>
+      <div class="listing-heading-copy">
         <h1 data-user-content>${escape(listing.title)}</h1>
         <p class="listing-address"${listing.location ? " data-user-content" : ""}>${listing.location ? escape(listing.location) : text("Location not supplied")}</p>
         ${publicAddress && publicAddress !== listing.location ? `<p class="listing-public-address" data-user-content>${escape(publicAddress)}</p>` : ""}
@@ -217,6 +208,7 @@ export function renderListingDetail(
         ${links.preview ? "" : `<p class="publisher-disclaimer">${text("A signed event proves control of a key, not ownership of the property. Verify the property and publisher independently.")}</p>`}
       </aside>
     </div>
+    ${links.preview ? "" : `<footer class="listing-footer-actions"><button type="button" id="copy-link" class="listing-text-button">${text("Copy listing link")}</button><a href="${escape(links.report)}">${text("Report listing")}</a></footer>`}
     ${
       images.length
         ? `<dialog id="property-gallery-dialog" class="property-gallery-dialog" aria-label="${text("Property photos")}">

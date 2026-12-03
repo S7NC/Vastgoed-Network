@@ -25,6 +25,8 @@ body:not(.dashboard-client) .map-panel { top: 104px; }
 .contact-description { max-width: 560px; color: var(--muted); font-size: 16px; line-height: 1.8; }
 .contact-email { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding-block: 20px; margin-block: 24px 32px; border-block: 1px solid var(--line); color: var(--forest); font-size: clamp(20px, 3vw, 32px); letter-spacing: -.03em; text-decoration: none; overflow-wrap: anywhere; }
 .contact-email:hover { color: var(--orange-hover); }
+.contact-nostr { display: grid; gap: 12px; margin-bottom: 32px; }
+.contact-nostr code { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .how-it-works .guides-heading { max-width: 850px; padding-block: 24px; }
 .how-it-works .guides-heading h1 { max-width: 780px; }
 .how-it-works .guides-heading .actions { margin-top: 28px; gap: 24px; }
