@@ -22,7 +22,7 @@ export const OWN_RELAY = "wss://relay.vastgoed.net";
 export const DEFAULT_RELAYS = [OWN_RELAY];
 export const DEFAULT_BLOSSOM = "https://blossom.vastgoed.net";
 export const pool = new SimplePool();
-export const PAGE_SIZE = 150;
+export const PAGE_SIZE = 100;
 
 export function relayUrls(text: string): string[] {
   const urls = [
@@ -81,6 +81,10 @@ export async function query(
 }
 
 export async function strictQuery(filter: Filter): Promise<Event[]> {
+  return relayQuery(filter);
+}
+
+async function relayQuery(filter: Filter, maxLimit = 1000): Promise<Event[]> {
   if (
     filter.limit !== undefined &&
     (!Number.isSafeInteger(filter.limit) || filter.limit < 0)
@@ -88,7 +92,7 @@ export async function strictQuery(filter: Filter): Promise<Event[]> {
     throw new Error("Strict relay query requires a nonnegative integer limit.");
   const requested = structuredClone({
     ...filter,
-    limit: Math.min(filter.limit ?? 1000, 1000),
+    limit: Math.min(filter.limit ?? maxLimit, maxLimit),
   });
   const subid = crypto.randomUUID();
   return new Promise((resolve, reject) => {
@@ -186,54 +190,112 @@ export async function strictQuery(filter: Filter): Promise<Event[]> {
   });
 }
 
+// nextUntil is inclusive: null means exhausted; an incomplete boundary retains its
+// timestamp. Only the initial discovery request sets failed, not partial refreshes.
 export async function discover(
   relays: string[],
   until: number,
-): Promise<{ events: Event[]; reports: string[] }> {
-  relays = [OWN_RELAY];
-  const results = await Promise.allSettled(
-    relays.map(async (relay) => {
-      const events = await query([relay], {
+  knownEvents: Event[] = [],
+): Promise<{
+  events: Event[];
+  reports: string[];
+  nextUntil: number | null;
+  failed: boolean;
+}> {
+  const events: Event[] = [];
+  const reports: string[] = [];
+  const host = new URL(OWN_RELAY).host;
+  let nextUntil: number | null = until;
+  let failed = false;
+  try {
+    const page = await relayQuery(
+      {
         kinds: [30402],
         "#t": DISCOVERY_TAGS,
         until,
         limit: PAGE_SIZE,
-      });
-      return { relay, events };
-    }),
-  );
-  const events: Event[] = [];
-  const reports = results.map((result, i) => {
-    if (result.status === "rejected")
-      return `${new URL(relays[i]).host}: request failed`;
-    events.push(...result.value.events);
-    return `${new URL(relays[i]).host}: ${result.value.events.length} events returned`;
-  });
+      },
+      PAGE_SIZE,
+    );
+    events.push(...page);
+    reports.push(`${host}: ${page.length} events returned`);
+    nextUntil = page.length
+      ? Math.min(...page.map((event) => event.created_at)) - 1
+      : null;
+    if (page.length >= PAGE_SIZE) {
+      const boundary = nextUntil! + 1;
+      // An inclusive timestamp cursor cannot advance until this bucket is complete.
+      nextUntil = boundary;
+      try {
+        const bucket = await relayQuery(
+          {
+            kinds: [30402],
+            "#t": DISCOVERY_TAGS,
+            since: boundary,
+            until: boundary,
+            limit: PAGE_SIZE,
+          },
+          PAGE_SIZE,
+        );
+        events.push(...bucket);
+        if (bucket.length < PAGE_SIZE) nextUntil = boundary - 1;
+        else
+          reports.push(
+            `${host}: timestamp ${boundary} reached the 100-event boundary limit; cursor retained to avoid skipping events`,
+          );
+      } catch {
+        reports.push(
+          `${host}: timestamp ${boundary} boundary request failed; cursor retained to avoid skipping events`,
+        );
+      }
+    }
+  } catch {
+    failed = true;
+    reports.push(`${host}: request failed`);
+  }
   // Follow addresses without the discovery tag filter so changed classifications and
   // inactive updates cannot leave an older tagged version in public results.
   const addresses = new Map<string, string[]>();
-  for (const event of events) {
+  for (const event of [...events, ...knownEvents]) {
+    if (event.kind !== 30402) continue;
     const d = event.tags.find((t) => t[0] === "d")?.[1];
-    if (d)
+    if (d !== undefined)
       addresses.set(event.pubkey, [
         ...new Set([...(addresses.get(event.pubkey) ?? []), d]),
       ]);
   }
-  const entries = [...addresses].slice(0, 80);
+  const entries = [...addresses].flatMap(([author, identifiers]) => {
+    const chunks: [string, string[]][] = [];
+    for (let i = 0; i < identifiers.length; i += 10)
+      chunks.push([author, identifiers.slice(i, i + 10)]);
+    return chunks;
+  });
   for (let i = 0; i < entries.length; i += 8) {
     await Promise.all(
       entries.slice(i, i + 8).map(async ([author, identifiers]) => {
-        const updates = await query(relays, {
-          kinds: [30402],
-          authors: [author],
-          "#d": identifiers,
-          limit: 200,
-        });
-        events.push(...updates);
+        try {
+          const updates = await relayQuery(
+            {
+              kinds: [30402],
+              authors: [author],
+              "#d": identifiers,
+              limit: PAGE_SIZE,
+            },
+            PAGE_SIZE,
+          );
+          events.push(...updates);
+        } catch {
+          reports.push(`${host}: address refresh failed for ${author}`);
+        }
       }),
     );
   }
-  return { events, reports };
+  return {
+    events: [...new Map(events.map((event) => [event.id, event])).values()],
+    reports,
+    nextUntil,
+    failed,
+  };
 }
 
 export async function sign(

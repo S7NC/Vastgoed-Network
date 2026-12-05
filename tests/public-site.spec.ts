@@ -156,12 +156,26 @@ async function mockPublicNetwork(page: Page, hold = false) {
       const respond = () => {
         const sent = new Set<string>();
         for (const filter of filters as Filter[]) {
+          if (
+            Object.values(filter).some(
+              (value) => Array.isArray(value) && value.length > 10,
+            )
+          ) {
+            socket.send(
+              JSON.stringify([
+                "CLOSED",
+                subscription,
+                "invalid: unsupported or oversized filter",
+              ]),
+            );
+            return;
+          }
           const matches = fixtures
             .filter((event) => matchFilter(filter, event))
             .sort(
               (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id),
             )
-            .slice(0, filter.limit ?? Infinity);
+            .slice(0, Math.min(filter.limit ?? 50, 100));
           for (const event of matches) {
             if (sent.has(event.id)) continue;
             socket.send(JSON.stringify(["EVENT", subscription, event]));
@@ -199,6 +213,7 @@ async function populated(page: Page) {
     "false",
   );
   await expect(page.locator(".property-card")).toHaveCount(5);
+  await expect(page.locator("#search-network-feedback")).toBeHidden();
 }
 
 async function screenshot(page: Page, name: string) {
@@ -956,6 +971,352 @@ test("Search retains exact legacy property filters alongside broad categories", 
   expect(network.requests.length).toBe(requests);
 });
 
+test("Search regression: disconnected relay reports incomplete results and Refresh recovers", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  let offline = true;
+  await page.routeWebSocket(/^wss:\/\//, (socket) => {
+    if (offline) {
+      socket.close({ code: 1011, reason: "Test relay unavailable" });
+      return;
+    }
+    socket.onMessage((raw) => {
+      const [type, subscription, ...filters] = JSON.parse(String(raw));
+      if (type !== "REQ") return;
+      for (const event of network.fixtures)
+        if ((filters as Filter[]).some((filter) => matchFilter(filter, event)))
+          socket.send(JSON.stringify(["EVENT", subscription, event]));
+      socket.send(JSON.stringify(["EOSE", subscription]));
+    });
+  });
+  await page.goto("/search/");
+  await expect(page.locator("#search-network-feedback")).toContainText(
+    "Results may be incomplete",
+  );
+  await expect(page.locator("#load-more")).toBeEnabled();
+  offline = false;
+  await page
+    .getByRole("button", { name: "Refresh latest", exact: true })
+    .click();
+  await populated(page);
+  await expect(page.locator("#search-network-feedback")).toBeHidden();
+});
+
+test("Search regression: draft filters survive sort, currency events and network completion until applied", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page, true);
+  await page.goto("/search/?transaction=rent");
+  const location = page.locator('#search-form [name="location"]');
+  const transaction = page.locator('#search-form [name="transaction"]');
+  await location.fill("Utrecht");
+  await transaction.selectOption("sale");
+  await page.getByLabel("Sort", { exact: true }).selectOption("oldest");
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("vastgoed:currencychange")),
+  );
+  network.release();
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const committed = ["Harbour apartment", "Dune cottage", "Courtyard studio"];
+  await expect(page.locator(".property-card h3")).toHaveText(committed);
+  await expect(page.locator("[data-match-count]")).toHaveText("3");
+  await expect(location).toHaveValue("Utrecht");
+  await expect(transaction).toHaveValue("sale");
+  const requests = network.requests.length;
+  await page.getByLabel("Sort", { exact: true }).selectOption("newest");
+  await expect(page.locator(".property-card h3")).toHaveText(
+    [...committed].reverse(),
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("vastgoed:currencychange")),
+  );
+  await expect(page.locator(".property-card h3")).toHaveText(
+    [...committed].reverse(),
+  );
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("transaction") === "rent" &&
+      !url.searchParams.has("location"),
+  );
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Canal townhouse",
+  ]);
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("transaction") === "sale" &&
+      url.searchParams.get("location") === "Utrecht",
+  );
+  expect(network.requests.length).toBe(requests);
+});
+
+test("Search regression: exact villa and warehouse deep links survive apply, reload and history", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  for (const [index, type] of ["villa", "warehouse"].entries()) {
+    const original = network.fixtures[index];
+    network.fixtures[index] = finalizeEvent(
+      {
+        kind: original.kind,
+        created_at: original.created_at,
+        content: original.content,
+        tags: original.tags.map((tag) =>
+          tag[0] === "property_type" ? ["property_type", type] : tag,
+        ),
+      },
+      network.secret,
+    );
+  }
+  await page.goto("/search/?propertyType=villa");
+  const type = page.locator('#search-form [name="propertyType"]');
+  await expect(type).toHaveValue("villa");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Canal townhouse",
+  ]);
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("propertyType") === "villa",
+  );
+  await page.reload();
+  await expect(type).toHaveValue("villa");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Canal townhouse",
+  ]);
+  // Navigate to another exact deep link, rather than adding an option in the test.
+  await page.goto("/search/?propertyType=warehouse");
+  await expect(type).toHaveValue("warehouse");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await page.reload();
+  await expect(type).toHaveValue("warehouse");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await type.selectOption("residential");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card")).toHaveCount(4);
+  await page.goBack();
+  await expect(type).toHaveValue("warehouse");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await page.goForward();
+  await expect(type).toHaveValue("residential");
+  await expect(page.locator(".property-card")).toHaveCount(4);
+  await page.goBack();
+  await expect(type).toHaveValue("warehouse");
+  await page.goBack();
+  await expect(type).toHaveValue("warehouse");
+  await page.goBack();
+  await expect(type).toHaveValue("villa");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Canal townhouse",
+  ]);
+  await page.goForward();
+  await expect(type).toHaveValue("warehouse");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+});
+
+for (const action of ["refresh", "reload"]) {
+  test(`Search regression: cached active address is replaced by untagged withdrawal on ${action}`, async ({
+    page,
+  }) => {
+    const network = await mockPublicNetwork(page);
+    await page.goto("/search/");
+    await populated(page);
+    const original = network.fixtures[0];
+    const withdrawn = finalizeEvent(
+      {
+        kind: original.kind,
+        created_at: original.created_at + 1,
+        content: original.content,
+        tags: [
+          ...original.tags.filter(([name]) => name !== "t"),
+          ["status", "withdrawn"],
+        ],
+      },
+      network.secret,
+    );
+    // The relay no longer returns the old tagged version at all.
+    network.fixtures[0] = withdrawn;
+    const requests = network.requests.length;
+    if (action === "refresh") await page.locator("#refresh").click();
+    else await page.reload();
+    await expect(page.locator("[data-loaded-count]")).toHaveText("4");
+    await expect(page.locator("#listing-grid")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    await expect(page.locator(".property-card h3")).toHaveText([
+      "Courtyard studio",
+      "Garden residence",
+      "Dune cottage",
+      "Harbour apartment",
+    ]);
+    expect(
+      network.requests
+        .slice(requests)
+        .some(
+          (filter) =>
+            filter.kinds?.includes(30402) &&
+            filter.authors?.includes(original.pubkey) &&
+            filter["#d"]?.includes("public-test-0") &&
+            !filter["#t"],
+        ),
+    ).toBe(true);
+    await page.reload();
+    await expect(page.locator("[data-loaded-count]")).toHaveText("4");
+    await expect(
+      page.locator(".property-card").filter({ hasText: "Canal townhouse" }),
+    ).toHaveCount(0);
+  });
+}
+
+test("Search regression: untagged own-relay listings read on a profile do not leak into search", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  const original = network.fixtures[0];
+  network.fixtures[0] = finalizeEvent(
+    {
+      kind: original.kind,
+      created_at: original.created_at,
+      content: original.content,
+      tags: original.tags.filter(([name]) => name !== "t"),
+    },
+    network.secret,
+  );
+  await page.goto(`/profile/?pubkey=${nip19.npubEncode(original.pubkey)}`);
+  await expect(page.locator(".property-card")).toHaveCount(5);
+  await expect(
+    page.locator(".property-card").filter({ hasText: "Canal townhouse" }),
+  ).toBeVisible();
+  // Public profile reads are not persisted, so retain these own-relay events
+  // explicitly to exercise search with an already-known untagged listing.
+  await page.evaluate(async (events) => {
+    const storageModule = "/src/storage.ts";
+    const { writeLocal } = await import(storageModule);
+    await writeLocal("events", events);
+  }, network.fixtures);
+  const requests = network.requests.length;
+  await page.locator('#site-navigation a[href="/search/"]').click();
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await expect(page.locator("[data-loaded-count]")).toHaveText("4");
+  await expect(page.locator(".property-card")).toHaveCount(4);
+  await expect(
+    page.locator(".property-card").filter({ hasText: "Canal townhouse" }),
+  ).toHaveCount(0);
+  expect(
+    network.requests
+      .slice(requests)
+      .some(
+        (filter) =>
+          filter.authors?.includes(original.pubkey) &&
+          filter["#d"]?.includes("public-test-0"),
+      ),
+  ).toBe(true);
+  await page.locator("#refresh").click();
+  await expect(page.locator("#refresh")).toBeEnabled();
+  await expect(page.locator("[data-loaded-count]")).toHaveText("4");
+});
+
+test("Search regression: targeted address and event-ID deletions suppress listings beyond 100 publishers", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  const original = network.fixtures[0];
+  const publishers = Array.from({ length: 101 }, (_, index) => {
+    const secret = new Uint8Array(32);
+    secret[31] = index + 1;
+    const listing = finalizeEvent(
+      {
+        kind: 30402,
+        created_at: original.created_at + index,
+        content: original.content,
+        tags: original.tags.map((tag) =>
+          tag[0] === "d" ? ["d", `publisher-${index}`] : tag,
+        ),
+      },
+      secret,
+    );
+    const address = `30402:${listing.pubkey}:publisher-${index}`;
+    const deletion = finalizeEvent(
+      {
+        kind: 5,
+        created_at: listing.created_at + 1,
+        content: "Remove test listing",
+        tags: [[index % 2 ? "e" : "a", index % 2 ? listing.id : address]],
+      },
+      secret,
+    );
+    return { listing, deletion, address };
+  });
+  network.fixtures.splice(
+    0,
+    network.fixtures.length,
+    ...publishers.flatMap(({ listing, deletion }) => [listing, deletion]),
+  );
+  await page.goto("/search/");
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await page.locator("#load-more").click();
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await expect(page.locator("[data-loaded-count]")).toHaveText("0");
+  await expect(page.locator("[data-match-count]")).toHaveText("0");
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  const deletions = network.requests.filter((filter) =>
+    filter.kinds?.includes(5),
+  );
+  expect(deletions.length).toBeGreaterThanOrEqual(4);
+  for (const filter of deletions) {
+    expect(filter.authors!.length).toBeLessThanOrEqual(10);
+    expect(Boolean(filter["#a"]) !== Boolean(filter["#e"])).toBe(true);
+    expect((filter["#a"] ?? filter["#e"])!.length).toBeLessThanOrEqual(10);
+  }
+  for (const { listing, address } of publishers) {
+    expect(
+      deletions.some(
+        (filter) =>
+          filter.authors?.includes(listing.pubkey) &&
+          filter["#a"]?.includes(address),
+      ),
+    ).toBe(true);
+    expect(
+      deletions.some(
+        (filter) =>
+          filter.authors?.includes(listing.pubkey) &&
+          filter["#e"]?.includes(listing.id),
+      ),
+    ).toBe(true);
+  }
+  expect(network.publications).toEqual([]);
+});
+
 test("desktop opens filters without map requests and opts into real map pins", async ({
   page,
 }) => {
@@ -1042,6 +1403,212 @@ test("desktop opens filters without map requests and opts into real map pins", a
   await noOverflow(page);
   await screenshot(page, "public-desktop.png");
   expect(network.publications).toEqual([]);
+});
+
+async function mockAdvancedSearchNetwork(page: Page) {
+  const network = await mockPublicNetwork(page);
+  for (const [index, original] of network.fixtures.entries()) {
+    network.fixtures[index] = finalizeEvent(
+      {
+        kind: original.kind,
+        created_at: original.created_at,
+        content: original.content,
+        tags: original.tags.map((tag) => {
+          if (tag[0] === "transaction")
+            return ["type", tag[1] === "sale" ? "sell" : "rent_out"];
+          if (tag[0] === "property_type")
+            return ["property", index === 2 ? "commercial" : "apartment"];
+          if (tag[0] === "latitude") return ["lat", tag[1]];
+          if (tag[0] === "longitude") return ["lon", tag[1]];
+          return tag;
+        }),
+      },
+      network.secret,
+    );
+  }
+  return network;
+}
+
+test("Advanced search regression: live type and property tags support Buy, rent and exact property filters", async ({
+  page,
+}) => {
+  const network = await mockAdvancedSearchNetwork(page);
+  await page.goto("/search/?transaction=sale&propertyType=apartment");
+  const transaction = page.locator('#search-form [name="transaction"]');
+  const property = page.locator('#search-form [name="propertyType"]');
+  await expect(transaction).toHaveValue("sale");
+  await expect(transaction.locator('option[value="sale"]')).toHaveText("Buy");
+  await expect(property).toHaveValue("apartment");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Garden residence",
+    "Canal townhouse",
+  ]);
+  await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+  await expect(page.locator("[data-mapped-count]")).toHaveText("2");
+  const requests = network.requests.length;
+  await transaction.selectOption("rent");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Courtyard studio",
+    "Harbour apartment",
+  ]);
+  await expect(page.locator("#search-data-feedback")).toBeHidden();
+  await property.selectOption("commercial");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card h3")).toHaveText(["Dune cottage"]);
+  await transaction.selectOption("sale");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  expect(network.requests.length).toBe(requests);
+});
+
+test("Advanced search regression: combined EUR price boundaries survive deep links, reload and Back", async ({
+  page,
+}) => {
+  await mockAdvancedSearchNetwork(page);
+  await page.goto(
+    "/search/?transaction=rent&propertyType=apartment&currency=EUR&minPrice=1200&maxPrice=1800&frequency=month",
+  );
+  const min = page.getByLabel("Minimum price", { exact: true });
+  const max = page.getByLabel("Maximum price", { exact: true });
+  const period = page.getByRole("combobox", { name: "Price period" });
+  await expect(min).toHaveValue("1200");
+  await expect(max).toHaveValue("1800");
+  await expect(period).toHaveValue("month");
+  await expect(page.getByLabel("Currency", { exact: true })).toHaveValue("EUR");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Courtyard studio",
+    "Harbour apartment",
+  ]);
+  await min.fill("1800");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await page.reload();
+  await expect(min).toHaveValue("1800");
+  await expect(max).toHaveValue("1800");
+  await expect(period).toHaveValue("month");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await min.fill("1801");
+  await max.fill("2000");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  await page.goBack();
+  await expect(min).toHaveValue("1800");
+  await expect(max).toHaveValue("1800");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Harbour apartment",
+  ]);
+  await page.goto(
+    "/search/?transaction=sale&propertyType=apartment&currency=EUR&minPrice=425000&maxPrice=425000&frequency=once",
+  );
+  await expect(period).toHaveValue("once");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Canal townhouse",
+  ]);
+  await max.fill("424999");
+  await min.fill("0");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card")).toHaveCount(0);
+});
+
+test("Advanced search regression: inverted ranges and missing rental period show validation instead of matches", async ({
+  page,
+}) => {
+  await mockAdvancedSearchNetwork(page);
+  await page.goto("/search/?transaction=rent&propertyType=apartment");
+  const titles = page.locator(".property-card h3");
+  const expected = ["Courtyard studio", "Harbour apartment"];
+  await expect(titles).toHaveText(expected);
+  await page.getByLabel("Currency", { exact: true }).fill("EUR");
+  await page.getByLabel("Minimum price", { exact: true }).fill("2000");
+  await page.getByLabel("Maximum price", { exact: true }).fill("1000");
+  await page
+    .getByRole("combobox", { name: "Price period" })
+    .selectOption("month");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator("#search-validation")).toContainText(
+    "Minimum price must not be higher than maximum price.",
+  );
+  await expect(titles).toHaveCount(0);
+  await page.getByLabel("Minimum price", { exact: true }).fill("1000");
+  await page.getByLabel("Maximum price", { exact: true }).fill("2000");
+  await page.getByRole("combobox", { name: "Price period" }).selectOption("");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator("#search-validation")).toContainText(
+    "Choose a price period",
+  );
+  await expect(titles).toHaveCount(0);
+});
+
+test("Advanced search regression: rooms and country hashtags do not fill missing bedrooms or country", async ({
+  page,
+}) => {
+  const network = await mockAdvancedSearchNetwork(page);
+  const original = network.fixtures[1];
+  network.fixtures[1] = finalizeEvent(
+    {
+      kind: original.kind,
+      created_at: original.created_at,
+      content: original.content,
+      tags: [
+        ...original.tags.filter(
+          ([name]) => !["bedrooms", "country"].includes(name),
+        ),
+        ["rooms", "5"],
+        ["t", "bulgaria"],
+      ],
+    },
+    network.secret,
+  );
+  await page.goto("/search/?transaction=rent&propertyType=apartment");
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Courtyard studio",
+    "Harbour apartment",
+  ]);
+  await page.getByLabel("Minimum bedrooms", { exact: true }).fill("1");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card h3")).toHaveText([
+    "Courtyard studio",
+  ]);
+  await expect(page.locator("#search-data-feedback")).toContainText(
+    "Total rooms are not treated as bedrooms",
+  );
+  await page.getByLabel("Minimum bedrooms", { exact: true }).fill("");
+  await page
+    .getByRole("combobox", { name: "Country", exact: true })
+    .selectOption("BG");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+  await expect(page.locator("#search-data-feedback")).toContainText(
+    "without a published country code",
+  );
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(page.locator("#search-data-feedback")).toBeHidden();
 });
 
 test("advanced currency, price, period and country filters stay local and reset", async ({

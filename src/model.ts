@@ -184,11 +184,14 @@ export function parseListing(event: Event): Listing | null {
     }
     return entries[0]?.[namespaced ? 2 : 1] ?? "";
   };
-  const fact = (name: string, legacy = "") => {
+  const fact = (name: string, legacy = "", fallback = "") => {
     const entries = event.tags.filter(
       (entry) => entry[0] === "vastgoed" && entry[1] === name,
     );
-    if (!entries.length) return legacy ? scalar(legacy) : "";
+    if (!entries.length)
+      return legacy && event.tags.some((entry) => entry[0] === legacy)
+        ? scalar(legacy)
+        : fallback;
     const value = scalar(name, true);
     if (
       entries.some((entry) => entry.length !== 3) ||
@@ -200,6 +203,8 @@ export function parseListing(event: Event): Listing | null {
     }
     return value;
   };
+  const legacyName = (name: string, alias: string) =>
+    event.tags.some((entry) => entry[0] === name) ? name : alias;
   const factNumber = (
     name: string,
     legacy: string,
@@ -265,8 +270,18 @@ export function parseListing(event: Event): Listing | null {
       conflicts.push(name);
   }
   try {
-    let latitude = factNumber("latitude", "latitude", -90, 90);
-    let longitude = factNumber("longitude", "longitude", -180, 180);
+    let latitude = factNumber(
+      "latitude",
+      legacyName("latitude", "lat"),
+      -90,
+      90,
+    );
+    let longitude = factNumber(
+      "longitude",
+      legacyName("longitude", "lon"),
+      -180,
+      180,
+    );
     if ((latitude === null) !== (longitude === null)) {
       if (
         !event.tags.some(
@@ -317,13 +332,21 @@ export function parseListing(event: Event): Listing | null {
       frequency: conflicts.includes("frequency")
         ? ""
         : (priceTag?.[3] ?? tag("frequency")).trim(),
-      transaction: fact("transaction", "transaction"),
+      transaction: fact(
+        "transaction",
+        "transaction",
+        ({ sell: "sale", rent_out: "rent" } as Record<string, string>)[
+          scalar("type")
+        ] ?? "",
+      ),
       category: fact("category"),
-      subtype: fact("subtype", "property_type"),
-      propertyType: fact("subtype", "property_type") || fact("category"),
+      subtype: fact("subtype", "property_type", scalar("property")),
+      propertyType:
+        fact("subtype", "property_type", scalar("property")) ||
+        fact("category"),
       bedrooms: factNumber("bedrooms", "bedrooms"),
       bathrooms: factNumber("bathrooms", "bathrooms"),
-      area: factNumber("living_area", "area"),
+      area: factNumber("living_area", legacyName("area", "area_m2")),
       latitude,
       longitude,
       // Missing status is active for NIP-99 listings; unknown statuses stay inactive.

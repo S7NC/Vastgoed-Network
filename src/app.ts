@@ -9,6 +9,7 @@ import "../assets/css/client.css";
 import "../assets/css/composer.css";
 import "../assets/css/publication-profile.css";
 import {
+  DISCOVERY_TAGS,
   filterListings,
   formatPrice as rawFormatPrice,
   formatPriceParts,
@@ -32,6 +33,7 @@ import {
   query,
   relayUrls,
   sign,
+  strictQuery,
   prepareImage,
   uploadPreparedImage,
   type PreparedImage,
@@ -127,6 +129,8 @@ let map: MapLibre.Map | undefined;
 const markers = new Map<string, MapLibre.Marker>();
 let bounds: MapLibre.LngLatBounds | undefined;
 let searchBusy = false;
+let searchExhausted = false;
+let searchReports: string[] = [];
 let publishing = false;
 let identityGeneration = 0;
 let restoreAttempt = 0;
@@ -236,8 +240,16 @@ const field = (
   extra = "",
 ) =>
   `<label class="field">${label}<input name="${name}" type="${type}" value="${escape(value)}" ${extra}></label>`;
-const select = (name: string, label: string, choices: string[][], value = "") =>
-  `<label class="field">${label}<select name="${name}">${choices.map(([key, text]) => `<option value="${key}" ${key === value ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+const select = (
+  name: string,
+  label: string,
+  choices: string[][],
+  value = "",
+) => {
+  if (value && !choices.some(([key]) => key === value))
+    choices = [...choices, [value, value]];
+  return `<label class="field">${label}<select name="${name}">${choices.map(([key, text]) => `<option value="${escape(key)}" ${key === value ? "selected" : ""}>${escape(text)}</option>`).join("")}</select></label>`;
+};
 const types = [
   ["", "All property types"],
   ["apartment", "Apartment"],
@@ -303,15 +315,35 @@ function listings() {
   return latestListings(events).filter((listing) => !removed.has(listing.id));
 }
 
-async function loadDeletions(authors: string[], sources = relays) {
+async function loadDeletions(authors: string[]) {
   if (!authors.length) return;
-  merge(
-    await query(sources, {
-      kinds: [5],
-      authors: [...new Set(authors)].slice(0, 100),
-      limit: 500,
-    }),
+  const authorSet = new Set(authors);
+  const candidates = events.filter(
+    (event) => event.kind === 30402 && authorSet.has(event.pubkey),
   );
+  for (let i = 0; i < candidates.length; i += 10) {
+    const batch = candidates.slice(i, i + 10);
+    const filter = {
+      kinds: [5],
+      authors: [...new Set(batch.map((event) => event.pubkey))],
+      limit: 100,
+    };
+    const results = await Promise.all([
+      strictQuery({
+        ...filter,
+        "#a": [
+          ...new Set(
+            batch.map(
+              (event) =>
+                `30402:${event.pubkey}:${event.tags.find((tag) => tag[0] === "d")?.[1] ?? ""}`,
+            ),
+          ),
+        ],
+      }),
+      strictQuery({ ...filter, "#e": batch.map((event) => event.id) }),
+    ]);
+    merge(results.flat());
+  }
 }
 
 function card(listing: Listing) {
@@ -414,6 +446,7 @@ function initSearch() {
         }
       </div>
       <p class="search-validation" id="search-validation" role="status" hidden></p>
+      <p class="search-hint" id="search-data-feedback" role="status" hidden></p>
     </form>
     ${home ? `<section class="home-collection-heading" id="home-listings" aria-labelledby="home-collection-title"><div><p class="eyebrow">Explore the collection</p><h2 id="home-collection-title">A little closer to your next place.</h2><p>Recent listings from the network. Sale, rent, and listings awaiting classification.</p></div><a class="home-browse-link" href="${escape(route("search"))}">Browse all properties <span aria-hidden="true">&#8599;</span></a></section>` : ""}
     <div class="search-overview">
@@ -450,7 +483,8 @@ function initSearch() {
       </aside>`
       }
     </div>
-    <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>`;
+    <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>
+    <p id="search-network-feedback" role="status" hidden></p>`;
   const searchCountry = document.querySelector<HTMLSelectElement>(
     '#search-form [name="country"]',
   );
@@ -620,6 +654,7 @@ function initSearch() {
     ?.addEventListener("click", () => run(loadSearch));
   document.querySelector("#refresh")?.addEventListener("click", () => {
     until = now();
+    searchExhausted = false;
     run(loadSearch);
   });
   document.querySelector("#search-area")?.addEventListener("click", () => {
@@ -705,8 +740,14 @@ async function createMap() {
 function renderResults() {
   const form = document.querySelector<HTMLFormElement>("#search-form");
   if (!form) return;
-  const filters = Object.fromEntries(new FormData(form)) as ListingFilters;
-  const all = listings();
+  const filters = Object.fromEntries(
+    new URLSearchParams(location.search),
+  ) as ListingFilters;
+  const all = listings().filter((listing) =>
+    listing.rawEvent.tags.some(
+      (tag) => tag[0] === "t" && DISCOVERY_TAGS.includes(tag[1]),
+    ),
+  );
   const filtered = (
     page === "home" ? all : filterListings(all, filters)
   ).filter(
@@ -736,7 +777,9 @@ function renderResults() {
     "maxPrice",
     "bedrooms",
     "frequency",
-  ].filter((key) => String(new FormData(form).get(key) ?? "").trim()).length;
+  ].filter((key) =>
+    String(filters[key as keyof ListingFilters] ?? "").trim(),
+  ).length;
   const countBadge = document.querySelector<HTMLElement>("[data-filter-count]");
   if (countBadge) {
     countBadge.textContent = String(advancedCount);
@@ -776,6 +819,19 @@ function renderResults() {
       : needsPeriod
         ? "Choose a price period in More filters, or select Buy for one-time prices. Weekly and monthly rents cannot be compared directly."
         : "";
+  const missingFacts = [
+    filters.country && all.some((listing) => !listing.country)
+      ? "Listings without a published country code are excluded by the country filter."
+      : "",
+    filters.bedrooms && all.some((listing) => listing.bedrooms === null)
+      ? "Listings without published bedroom counts are excluded by the bedroom filter. Total rooms are not treated as bedrooms."
+      : "",
+  ].filter(Boolean);
+  const dataFeedback = document.querySelector<HTMLElement>(
+    "#search-data-feedback",
+  )!;
+  dataFeedback.hidden = !missingFacts.length;
+  dataFeedback.textContent = missingFacts.join(" ");
   document.querySelector("#listing-grid")!.innerHTML = filtered.length
     ? pageListings.map(card).join("")
     : `<div class="empty-state"><div class="empty-illustration" aria-hidden="true"></div><p class="eyebrow">An open door to something new</p><h3>${searchBusy ? "Exploring the property network..." : "Your next place is out there."}</h3><p>${searchBusy ? "Searching connected relays for property listings. Results will appear as they arrive." : "No matching properties loaded yet. Try a broader search or load more from the network."}</p><a class="button" href="${route("dashboard")}#editor">Have a place to share? Publish for free</a><p class="empty-caption">Your property. Your identity. No listing fee from Vastgoed.</p><a class="text-link" href="/guides/#newsletter">Get a fresh perspective. Join the email list</a></div>`;
@@ -884,22 +940,41 @@ async function loadSearch() {
   const refresh = document.querySelector<HTMLButtonElement>("#refresh");
   if (refresh) refresh.disabled = true;
   try {
-    const result = await discover(relays, until);
+    const result = await discover(
+      relays,
+      until,
+      events.filter((event) => event.kind === 30402),
+    );
     merge(result.events);
-    const batchTimes = result.events
-      .filter((event) => event.kind === 30402)
-      .map((event) => event.created_at);
-    if (batchTimes.length) until = Math.min(until - 1, ...batchTimes) - 1;
+    searchReports = result.reports.filter((report) =>
+      /failed|limit/.test(report),
+    );
+    searchExhausted = result.nextUntil === null;
+    if (result.nextUntil !== null) until = result.nextUntil;
     await loadDeletions(
       events
         .filter((event) => event.kind === 30402)
         .map((event) => event.pubkey),
     );
     await writeLocal("events", events);
+  } catch (error) {
+    searchReports.push(
+      "Could not finish refreshing listings. Results may be incomplete. Try Refresh latest.",
+    );
+    throw error;
   } finally {
     searchBusy = false;
-    if (button) button.disabled = false;
+    if (button) button.disabled = searchExhausted;
     if (refresh) refresh.disabled = false;
+    const feedback = document.querySelector<HTMLElement>(
+      "#search-network-feedback",
+    );
+    if (feedback) {
+      feedback.hidden = !searchReports.length;
+      feedback.textContent = searchReports.length
+        ? `Results may be incomplete. Try Refresh latest. ${searchReports.join(". ")}`
+        : "";
+    }
     renderResults();
   }
 }
@@ -2112,10 +2187,12 @@ function renderDashboard() {
   profileStatus.textContent = t(profileDiscoveryStatus);
   profileStatus.hidden = !pubkey || !profileDiscoveryStatus;
   profilePanel.querySelector("#profile-form")!.before(profileStatus);
-  profilePanel.querySelector("#profile-form button")!.insertAdjacentHTML(
-    "beforebegin",
-    `${field("nip05", "NIP-05 identifier", typeof profile.nip05 === "string" ? profile.nip05 : "", "text", 'placeholder="name@domain.com" aria-describedby="profile-nip05-help"')}<p class="muted" id="profile-nip05-help">Use name@domain.com. Your domain must publish a matching /.well-known/nostr.json entry.</p>`,
-  );
+  profilePanel
+    .querySelector("#profile-form button")!
+    .insertAdjacentHTML(
+      "beforebegin",
+      `${field("nip05", "NIP-05 identifier", typeof profile.nip05 === "string" ? profile.nip05 : "", "text", 'placeholder="name@domain.com" aria-describedby="profile-nip05-help"')}<p class="muted" id="profile-nip05-help">Use name@domain.com. Your domain must publish a matching /.well-known/nostr.json entry.</p>`,
+    );
   if (
     typeof profile.display_name !== "string" &&
     typeof profile.displayName === "string"
@@ -3312,7 +3389,7 @@ async function showListing() {
     query(sources, { kinds: [0], authors: [author], limit: 10 }),
   ]);
   merge(loaded.flat());
-  await loadDeletions([author], sources);
+  await loadDeletions([author]);
   const latest = events
     .filter(
       (event) =>
@@ -3605,7 +3682,16 @@ window.addEventListener("popstate", () => {
             `${location.pathname}?${query}${location.hash}`,
           );
         }
-      } else element.value = query.get(element.name) ?? "";
+      } else {
+        const value = query.get(element.name) ?? "";
+        if (
+          element instanceof HTMLSelectElement &&
+          value &&
+          ![...element.options].some((option) => option.value === value)
+        )
+          element.add(new Option(value, value));
+        element.value = value;
+      }
   }
   document.querySelector<HTMLSelectElement>("#sort-order")!.value =
     query.get("sort") === "oldest" ? "oldest" : "newest";

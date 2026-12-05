@@ -72,6 +72,97 @@ function listing(overrides: Partial<ListingInput> = {}): Listing {
 }
 
 describe("parseListing", () => {
+  it.each([
+    ["sell", "sale", "apartment"],
+    ["rent_out", "rent", "commercial"],
+  ])(
+    "reads live imported classification and coordinate fields for %s",
+    (type, transaction, property) => {
+      const event = signed();
+      event.tags = event.tags.filter(
+        (tag) =>
+          ![
+            "transaction",
+            "property_type",
+            "area",
+            "latitude",
+            "longitude",
+            "country",
+            "bedrooms",
+          ].includes(tag[0]),
+      );
+      event.tags.push(
+        ["type", type],
+        ["property", property],
+        ["area_m2", "125"],
+        ["lat", "42.7"],
+        ["lon", "23.3"],
+        ["rooms", "3"],
+        ["t", "bulgaria"],
+      );
+
+      const result = parseListing(event)!;
+      expect(result).toMatchObject({
+        transaction,
+        propertyType: property,
+        subtype: property,
+        area: 125,
+        latitude: 42.7,
+        longitude: 23.3,
+        country: "",
+        bedrooms: null,
+      });
+      expect(
+        filterListings([result], { transaction, propertyType: property }),
+      ).toEqual([result]);
+      expect(filterListings([result], { country: "BG" })).toEqual([]);
+      expect(filterListings([result], { bedrooms: "1" })).toEqual([]);
+    },
+  );
+
+  it("keeps canonical values authoritative over imported aliases, including explicit blanks", () => {
+    const event = signed();
+    event.tags.push(
+      ["type", "rent_out"],
+      ["property", "commercial"],
+      ["area_m2", "500"],
+      ["lat", "42.7"],
+      ["lon", "23.3"],
+    );
+    expect(parseListing(event)).toMatchObject({
+      transaction: "sale",
+      propertyType: "apartment",
+      area: 85,
+      latitude: 52.37,
+      longitude: 4.9,
+    });
+    event.tags = event.tags.map((tag) =>
+      ["transaction", "property_type"].includes(tag[0]) ? [tag[0], ""] : tag,
+    );
+    expect(parseListing(event)).toMatchObject({
+      transaction: "",
+      propertyType: "",
+    });
+  });
+
+  it("does not classify conflicting imported type or property declarations", () => {
+    const event = signed();
+    event.tags = event.tags.filter(
+      (tag) => !["transaction", "property_type"].includes(tag[0]),
+    );
+    event.tags.push(
+      ["type", "sell"],
+      ["type", "rent_out"],
+      ["property", "apartment"],
+      ["property", "commercial"],
+    );
+    expect(parseListing(event)).toMatchObject({
+      transaction: "",
+      propertyType: "",
+      conflicts: expect.arrayContaining(["type", "property"]),
+    });
+  });
+
   it("reads an approximate location from a standard NIP-99 geohash", () => {
     const event = signed();
     event.tags = event.tags.filter(

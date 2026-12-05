@@ -146,7 +146,7 @@ test("24/24/5 pages stay disjoint in Map and Filters without relay queries", asy
     filter["#t"]?.includes("real-estate"),
   );
   expect(discovery.length).toBeGreaterThan(0);
-  expect(discovery.every((filter) => filter.limit === 150)).toBe(true);
+  expect(discovery.every((filter) => filter.limit === 100)).toBe(true);
   for (const view of ["map", "list"]) {
     await page.locator(`[data-search-view="${view}"]`).click();
     await expect(page.locator(".search-layout")).toHaveAttribute(
