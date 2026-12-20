@@ -91,6 +91,8 @@ import "../assets/css/publication-details.css";
 import "../assets/css/listing-photo-gallery.css";
 import { brandMarkup } from "./brand";
 import { readResultsPage } from "./pagination";
+import type { BoostClient } from "./boosts";
+import { BOOST_HISTORY_TTL, boostAddress } from "./boost-protocol";
 
 const app = document.querySelector<HTMLElement>("#app");
 const params = new URLSearchParams(location.search);
@@ -167,6 +169,17 @@ let detailContext:
 let previewDialog: HTMLDialogElement | undefined;
 let previewListing: Listing | undefined;
 const priceListings = new Map<string, Listing>();
+let boostListings = new Map<string, Listing>();
+let boostedAddresses = new Set<string>();
+let boostLoading = false;
+let boostRenderFrame = 0;
+const boostAttempts = new Map<string, number>();
+const boostChecks = new Map<string, { id: string; at: number }>();
+const boostListingReads = new Map<string, Promise<Listing | null>>();
+let boosts: BoostClient | undefined;
+const boostFeatureEnabled =
+  (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env
+    .VITE_BOOSTS_ENABLED !== "false";
 const formatPrice = (listing: Listing, compact = false) => {
   if (listing.price === null) return t("On request");
   const parts = compact
@@ -356,11 +369,13 @@ function card(listing: Listing) {
       <span class="card-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 18L18 6 M6 6h12v12"/></svg></span>
     </a>
     <div class="property-body">
+      ${(page === "home" || page === "search") && boostedAddresses.has(listing.address) ? '<span class="boost-advertising" data-i18n="Advertising">Advertising</span>' : ""}
       <p class="property-city">${escape(listing.location || "Location not supplied")}</p>
       <p class="price">${priceMarkup(listing)}</p>
       <h3><a href="${addressLink(listing)}">${escape(listing.title)}</a></h3>
       <ul class="property-facts">${listing.bedrooms !== null ? fact("M3 18v3 M21 18v3 M3 18h18V9H3z M3 13h18 M7 9V6h10v3", `${listing.bedrooms} ${listing.bedrooms === 1 ? "bed" : "beds"}`) : ""}${listing.bathrooms !== null ? fact("M3 12h18 M5 12V5a2 2 0 0 1 4 0 M4 12l1 7h14l1-7 M7 19v2 M17 19v2", `${listing.bathrooms} ${listing.bathrooms === 1 ? "bath" : "baths"}`) : ""}${listing.area !== null ? fact("M4 4h16v16H4z M8 16l8-8 M8 8h8v8", `${listing.area} m²`) : ""}</ul>
       <p class="property-footnote"><span>${escape(listing.propertyType || "Real estate")}</span><span>Published on Nostr</span></p>
+      ${page === "home" || page === "search" ? boostButton(listing) : ""}
     </div>
   </article>`;
 }
@@ -744,7 +759,14 @@ function renderResults() {
   const filters = Object.fromEntries(
     new URLSearchParams(location.search),
   ) as ListingFilters;
-  const all = listings().filter((listing) =>
+  const current = listings();
+  boostListings = new Map(current.map((listing) => [listing.address, listing]));
+  boostedAddresses = new Set(
+    (boosts?.placements() ?? [])
+      .filter((placement) => !!boosts?.placement(placement.address))
+      .map((placement) => placement.address),
+  );
+  const all = current.filter((listing) =>
     listing.rawEvent.tags.some(
       (tag) => tag[0] === "t" && DISCOVERY_TAGS.includes(tag[1]),
     ),
@@ -762,10 +784,16 @@ function renderResults() {
     document.querySelector<HTMLSelectElement>("#sort-order")?.value === "oldest"
   )
     filtered.reverse();
+  filtered.sort(
+    (a, b) =>
+      Number(boostedAddresses.has(b.address)) -
+      Number(boostedAddresses.has(a.address)),
+  );
   const spotlight = document.querySelector<HTMLElement>("#home-spotlight");
   if (spotlight)
     renderHomeSpotlight(spotlight, filtered, {
       href: addressLink,
+      boosted: (listing) => boostedAddresses.has(listing.address),
     });
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULTS_PER_PAGE));
   const currentPage = Math.min(resultsPage, pageCount);
@@ -929,6 +957,145 @@ function renderResults() {
         );
       }
     }
+  }
+}
+
+async function startBoosts() {
+  if (
+    !boostFeatureEnabled ||
+    !["home", "search", "listing", "dashboard"].includes(page ?? "")
+  )
+    return;
+  try {
+    const { createBoosts } = await import("./boosts");
+    boosts?.dispose();
+    boosts = createBoosts({
+      findListing: (address) => boostListings.get(address),
+      checkListing: checkBoostListing,
+      isListingVerified: isBoostListingVerified,
+      onChange: refreshBoosts,
+    });
+    boosts.start();
+    refreshBoosts();
+  } catch {
+    /* Optional advertising must not block property discovery. */
+  }
+}
+
+function boostButton(listing: Listing) {
+  if (
+    listing.status !== "active" ||
+    listing.rawEvent.tags.some(
+      (tag) =>
+        tag[0] === "expiration" &&
+        (!Number.isSafeInteger(Number(tag[1])) || Number(tag[1]) <= now()),
+    )
+  )
+    return "";
+  return boostFeatureEnabled
+    ? `<span class="boost-slot" data-boost-slot="${escape(listing.address)}">${boosts?.button(listing) ?? `<button type="button" class="boost-button" data-boost-address="${escape(listing.address)}" disabled title="${escape(t("Boost payments are not enabled yet."))}">${escape(t("Boost · 100 sats / hour"))}</button>`}</span>`
+    : "";
+}
+
+function isBoostListingVerified(listing: Listing) {
+  const checked = boostChecks.get(listing.address);
+  return checked?.id === listing.id && checked.at >= now() - BOOST_HISTORY_TTL;
+}
+
+function checkBoostListing(address: string): Promise<Listing | null> {
+  const target = boostAddress(address);
+  if (!target) return Promise.resolve(null);
+  const pending = boostListingReads.get(address);
+  if (pending) return pending;
+  const work = (async () => {
+    boostChecks.delete(address);
+    try {
+      const batch = await strictQuery({
+        kinds: [30402],
+        authors: [target.author],
+        "#d": [target.identifier],
+        limit: 100,
+      });
+      merge(batch.filter((event) => parseListing(event)?.status !== "active"));
+      await loadDeletions([target.author], batch);
+      merge(batch);
+      const listing = latestListings(
+        batch.filter((event) => event.created_at <= now() + 60),
+      ).find((item) => item.address === address);
+      if (
+        !listing ||
+        deleted(listing.rawEvent) ||
+        !listing.rawEvent.tags.some(
+          (tag) => tag[0] === "t" && DISCOVERY_TAGS.includes(tag[1]),
+        )
+      ) {
+        boostListings.delete(address);
+        return null;
+      }
+      boostListings.set(address, listing);
+      boostChecks.set(address, { id: listing.id, at: now() });
+      return listing;
+    } finally {
+      boostListingReads.delete(address);
+      refreshBoosts();
+    }
+  })();
+  boostListingReads.set(address, work);
+  return work;
+}
+
+function refreshBoosts() {
+  document
+    .querySelectorAll<HTMLElement>("[data-boost-slot]")
+    .forEach((slot) => {
+      if (slot.querySelector("button")) return;
+      const listing = boostListings.get(slot.dataset.boostSlot ?? "");
+      if (listing) slot.innerHTML = boosts?.button(listing) ?? "";
+    });
+  boosts?.refreshButtons();
+  if (page !== "home" && page !== "search") return;
+  if (!boostRenderFrame)
+    boostRenderFrame = requestAnimationFrame(() => {
+      boostRenderFrame = 0;
+      renderResults();
+    });
+  void loadBoostListings();
+}
+
+async function loadBoostListings() {
+  if (!boosts || boostLoading || (page !== "home" && page !== "search")) return;
+  boostLoading = true;
+  try {
+    for (const [key, attempted] of boostAttempts)
+      if (attempted < now() - 300) boostAttempts.delete(key);
+    for (const [address, checked] of boostChecks)
+      if (checked.at < now() - 300) boostChecks.delete(address);
+    const missing = boosts.placements().filter((placement) => {
+      const key = `${placement.address}:${placement.listing_event_id}`;
+      return (
+        (!boostListings.has(placement.address) ||
+          !isBoostListingVerified(boostListings.get(placement.address)!) ||
+          boostChecks.get(placement.address)!.at <= now() - 30) &&
+        (boostAttempts.get(key) ?? 0) <= now() - 30
+      );
+    });
+    for (let offset = 0; offset < missing.length; offset += 8) {
+      await Promise.all(
+        missing.slice(offset, offset + 8).map(async (placement) => {
+          boostAttempts.set(
+            `${placement.address}:${placement.listing_event_id}`,
+            now(),
+          );
+          try {
+            await checkBoostListing(placement.address);
+          } catch {
+            // An unverified or unresolved paid target never receives placement.
+          }
+        }),
+      );
+    }
+  } finally {
+    boostLoading = false;
   }
 }
 
@@ -1826,6 +1993,7 @@ function renderDashboard() {
     );
     const info = row.querySelector(".client-property-info");
     if (item && info) {
+      boostListings.set(item.address, item);
       const priceLine = info.querySelector("p")!;
       priceLine.innerHTML = `<span data-user-content>${escape(item.location || t("Location not supplied"))}</span> · ${priceMarkup(item)}`;
       info.insertAdjacentHTML(
@@ -1836,7 +2004,7 @@ function renderDashboard() {
         .querySelector(".actions")
         ?.insertAdjacentHTML(
           "afterbegin",
-          `<a class="button-secondary button-small" href="${addressLink(item)}">View</a>`,
+          `<a class="button-secondary button-small" href="${addressLink(item)}">View</a>${boostButton(item)}`,
         );
     }
   });
@@ -3450,6 +3618,7 @@ async function showListing() {
 function renderCurrentDetail() {
   if (!app || !detailContext) return;
   const { listing, publisher } = detailContext;
+  boostListings.set(listing.address, listing);
   const existingMap = app.querySelector("#property-map");
   app.querySelector<HTMLDialogElement>("dialog[open]")?.close();
   app.innerHTML = renderListingDetail(listing, publisher, {
@@ -3458,6 +3627,9 @@ function renderCurrentDetail() {
     report: `mailto:hello@vastgoed.net?subject=${encodeURIComponent(`Listing report: ${listing.address}`)}`,
   });
   bindListingGallery(app);
+  app
+    .querySelector(".listing-footer-actions")
+    ?.insertAdjacentHTML("afterbegin", boostButton(listing));
   if (existingMap && app.querySelector("#property-map")) {
     app.querySelector("#property-map")!.replaceWith(existingMap);
     requestAnimationFrame(() => map?.resize());
@@ -3627,6 +3799,10 @@ async function boot() {
     return;
   }
   if (!app) return;
+  void startBoosts();
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void startBoosts();
+  });
   events = [];
   if (page === "home" || page === "search") {
     searchCache = readLocal<Event[]>("events", []).then((cached) => {

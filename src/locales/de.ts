@@ -1303,6 +1303,50 @@ const de = {
   Keywords: "Suchbegriffe",
   "Search listing text": "Inseratstext durchsuchen",
   "All countries": "Alle Länder",
+  "Boost active · {minutes}m remaining": "Boost aktiv · noch {minutes} Min.",
+  "Resume boost payment": "Boost-Zahlung fortsetzen",
+  "Boost · 100 sats / hour": "Boost · 100 Sats / Stunde",
+  "Boost payments are not enabled yet.":
+    "Boost-Zahlungen sind noch nicht aktiviert.",
+  "Checking boost history...": "Boost-Verlauf wird geprüft...",
+  "Checking the current listing...": "Das aktuelle Inserat wird geprüft...",
+  "This listing is not eligible for payment until its current active status is verified.":
+    "Dieses Inserat ist erst zur Zahlung berechtigt, wenn sein aktueller aktiver Status verifiziert wurde.",
+  Advertising: "Werbung",
+  "Featured listings": "Hervorgehobene Inserate",
+  "Boost this listing": "Dieses Inserat boosten",
+  "{sats} sats / {hours} hour · Recipient: {recipient}":
+    "{sats} Sats / {hours} Stunde · Empfänger: {recipient}",
+  "If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.":
+    "Wenn dieses Inserat beim Zahlungseingang bereits geboostet ist, gilt Ihre Zahlung als Spende und fügt keine Boost-Zeit hinzu.",
+  "Shared advertising, not exclusive placement. No guaranteed impressions. Zap receipts and listing references are public. Closing does not cancel a Lightning invoice. Invoices stay in this tab only; paid boosts are restored from receipt history after reload.":
+    "Geteilte Werbung, keine exklusive Platzierung. Keine garantierten Aufrufe. Zap-Belege und Inseratsverweise sind öffentlich. Schließen storniert keine Lightning-Rechnung. Rechnungen bleiben nur in diesem Tab; bezahlte Boosts werden nach dem Neuladen aus dem Belegverlauf wiederhergestellt.",
+  "Choose Get Lightning invoice to begin. No payment is made automatically.":
+    "Wählen Sie Lightning-Rechnung anfordern. Es wird nicht automatisch bezahlt.",
+  "Boost history is incomplete. Payment is unconfirmed.":
+    "Der Boost-Verlauf ist unvollständig. Die Zahlung ist unbestätigt.",
+  "Payment confirmed as a donation. Boost time was not extended.":
+    "Zahlung als Spende bestätigt. Die Boost-Zeit wurde nicht verlängert.",
+  "Payment confirmed. Boost: {start} to {end}.":
+    "Zahlung bestätigt. Boost: {start} bis {end}.",
+  "This listing is already boosted. No early renewal is available.":
+    "Dieses Inserat ist bereits geboostet. Eine vorzeitige Erneuerung ist nicht möglich.",
+  "This listing is no longer active.": "Dieses Inserat ist nicht mehr aktiv.",
+  "Invoice expired. Payment is unconfirmed. You may explicitly request a new invoice after checking history.":
+    "Rechnung abgelaufen. Die Zahlung ist unbestätigt. Nach Prüfung des Verlaufs können Sie ausdrücklich eine neue Rechnung anfordern.",
+  "Waiting for provider confirmation. Opening a wallet or copying an invoice does not confirm payment.":
+    "Warten auf Bestätigung des Zahlungsanbieters. Das Öffnen einer Wallet oder Kopieren einer Rechnung bestätigt keine Zahlung.",
+  "Invoice expires in {seconds}s.": "Rechnung läuft in {seconds} s ab.",
+  "Unable to get a verified Lightning invoice. No invoice is shown. You may try again explicitly.":
+    "Keine verifizierte Lightning-Rechnung erhalten. Es wird keine Rechnung angezeigt. Sie können es ausdrücklich erneut versuchen.",
+  "Could not copy the invoice. Select and copy the invoice text.":
+    "Die Rechnung konnte nicht kopiert werden. Markieren und kopieren Sie den Rechnungstext.",
+  "Get Lightning invoice": "Lightning-Rechnung anfordern",
+  "Lightning invoice QR code": "QR-Code der Lightning-Rechnung",
+  "Lightning invoice": "Lightning-Rechnung",
+  "Copy invoice": "Rechnung kopieren",
+  "Open wallet": "Wallet öffnen",
+  Close: "Schließen",
 } satisfies Record<keyof typeof nl, string>;
 
 export default de;

@@ -19,11 +19,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm test
+        env:
+          BOOST_BROWSER_TESTS: "1"
+      - run: npm run test:boosts
       - run: npm run build
       - run: npm run package
         env:
           VITE_PENDING_MEDIA_ENABLED: "true"
+          VITE_BOOSTS_ENABLED: "true"
+          VITE_BOOST_PAYMENTS_ENABLED: "true"
+          VITE_BOOST_RELAYS: "wss://relay.minibits.cash"
       - run: npx gscan dist/vastgoed.zip --zip --verbose
       - run: npx gscan dist/vastgoed.zip --zip --v5 --verbose
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,111 @@
+.boost-button {
+  color: var(--forest, #173e35);
+  border: 1px solid var(--brass, #a68b54);
+  border-radius: 4px;
+  background: transparent;
+  padding: 8px 12px;
+  max-width: 100%;
+  white-space: normal;
+}
+.boost-advertising {
+  display: inline-block;
+  width: fit-content;
+  padding: 3px 7px;
+  margin-bottom: 6px;
+  border: 1px solid var(--brass, #a68b54);
+  color: var(--forest, #173e35);
+  background: #f5efdf;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.boost-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.boost-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(16px, 5vw, 28px);
+  border: 1px solid var(--brass, #a68b54);
+  border-radius: 6px;
+  background: var(--surface, #fffefa);
+  color: var(--forest, #173e35);
+  overflow-wrap: anywhere;
+}
+.boost-dialog::backdrop {
+  background: #173e3599;
+}
+.boost-dialog h2 {
+  font-size: 1.6rem;
+  margin-top: 0;
+}
+.boost-dialog p {
+  line-height: 1.5;
+}
+.boost-dialog .boost-fine-print {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #35534b;
+  margin: 8px 0;
+}
+.boost-dialog [data-boost-status]:empty,
+.boost-dialog [data-boost-error]:empty,
+.boost-dialog [data-boost-countdown]:empty {
+  display: none;
+}
+.boost-dialog button,
+.boost-dialog a {
+  box-sizing: border-box;
+  display: inline-block;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--brass, #a68b54);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: normal;
+}
+.boost-dialog button:disabled {
+  opacity: 0.55;
+}
+.boost-dialog :focus-visible,
+.boost-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.boost-dialog canvas {
+  display: block;
+  width: 256px !important;
+  height: auto !important;
+  max-width: 100%;
+  margin: 16px auto;
+}
+.boost-dialog label {
+  display: block;
+}
+.boost-dialog textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font: 12px monospace;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.boost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.boost-dialog [hidden],
+.boost-button[hidden] {
+  display: none !important;
+}

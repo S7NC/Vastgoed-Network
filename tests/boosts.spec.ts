@@ -1,0 +1,1042 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import * as bolt11 from "@atomiqlabs/bolt11";
+import {
+  finalizeEvent,
+  getPublicKey,
+  matchFilter,
+  nip19,
+  verifyEvent,
+  type Event,
+  type Filter,
+} from "nostr-tools";
+import {
+  BOOST_LNURL_URL,
+  BOOST_PROVIDER_PUBKEY,
+  BOOST_RECIPIENT_PUBKEY,
+} from "../src/boost-protocol";
+
+const origin = "http://127.0.0.1:5174";
+const ownRelay = "wss://relay.vastgoed.net";
+const receiptRelay = "wss://boost-receipts.example";
+const metadataRelays = [
+  "wss://purplepag.es",
+  "wss://relay.damus.io",
+  "wss://nos.lol",
+];
+const authorSecret = new Uint8Array(32).fill(7);
+const testProviderSecret = new Uint8Array(32).fill(11);
+const testProvider = getPublicKey(testProviderSecret);
+const epoch = 1800000000;
+const lnurl = nip19.encodeBytes(
+  "lnurl",
+  new TextEncoder().encode(BOOST_LNURL_URL),
+);
+const digest = (raw: string) =>
+  createHash("sha256").update(raw, "utf8").digest("hex");
+const tag = (event: Event, name: string) =>
+  event.tags.find(([key]) => key === name)![1];
+const address = (event: Event) => `30402:${event.pubkey}:${tag(event, "d")}`;
+const title = (event: Event) => tag(event, "title");
+const headings = (page: Page) =>
+  page.locator("#listing-grid .property-card h3");
+const heroTitles = (page: Page) =>
+  page.locator("#home-spotlight .home-spotlight-title");
+const dialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Boost this listing", exact: true });
+const invoice = (page: Page) =>
+  dialog(page).getByLabel("Lightning invoice", { exact: true });
+const getInvoice = (page: Page) =>
+  dialog(page).getByRole("button", {
+    name: "Get Lightning invoice",
+    exact: true,
+  });
+const detailURL = (event: Event) =>
+  `/listing/?lang=en&address=${nip19.naddrEncode({ kind: 30402, pubkey: event.pubkey, identifier: tag(event, "d") })}`;
+
+function listing(
+  name: string,
+  created_at = epoch - 86400,
+  extra: string[][] = [],
+): Event {
+  return finalizeEvent(
+    {
+      kind: 30402,
+      created_at,
+      content: "Signed browser fixture. No real payment.",
+      tags: [
+        ["d", name],
+        ["t", "real-estate"],
+        ["title", name],
+        ["location", name.startsWith("Organic") ? "Utrecht" : "Rotterdam"],
+        ["country", "NL"],
+        ["price", "425000", "EUR"],
+        ["transaction", "sale"],
+        ["property_type", "house"],
+        ["image", "https://property-images.example/test.svg"],
+        ...extra,
+      ],
+    },
+    authorSecret,
+  );
+}
+
+function zap(target: Event, at: number): string {
+  return JSON.stringify(
+    finalizeEvent(
+      {
+        kind: 9734,
+        created_at: at,
+        content: "",
+        tags: [
+          ["p", BOOST_RECIPIENT_PUBKEY],
+          ["a", address(target)],
+          ["e", target.id],
+          ["k", "30402"],
+          ["amount", "100000"],
+          ["lnurl", lnurl],
+          ["relays", receiptRelay],
+          ["vastgoed-boost", "v1"],
+        ],
+      },
+      new Uint8Array(32).fill(13),
+    ),
+  );
+}
+
+function makeInvoice(raw: string, at: number, missingHash = false): string {
+  return bolt11.sign(
+    bolt11.encode({
+      millisatoshis: "100000",
+      timestamp: at,
+      tags: [
+        { tagName: "payment_hash", data: digest(`nonpayable fixture:${raw}`) },
+        ...(missingHash
+          ? [
+              {
+                tagName: "description" as const,
+                data: "Invalid: missing h commitment",
+              },
+            ]
+          : [{ tagName: "purpose_commit_hash" as const, data: digest(raw) }]),
+        { tagName: "expire_time", data: 600 },
+      ],
+    }),
+    "06".repeat(32),
+  ).paymentRequest!;
+}
+
+function receipt(
+  raw: string,
+  pr: string,
+  paidAt: number,
+  secret = testProviderSecret,
+): Event {
+  const request = JSON.parse(raw) as Event;
+  return finalizeEvent(
+    {
+      kind: 9735,
+      created_at: paidAt,
+      content: "",
+      tags: [
+        ["p", BOOST_RECIPIENT_PUBKEY],
+        ["a", tag(request, "a")],
+        ["e", tag(request, "e")],
+        ["description", raw],
+        ["bolt11", pr],
+      ],
+    },
+    secret,
+  );
+}
+
+function paid(target: Event, at = epoch - 10): Event {
+  const raw = zap(target, at - 1);
+  return receipt(raw, makeInvoice(raw, at - 1), at);
+}
+
+async function mockNetwork(
+  page: Page,
+  count = 3,
+  targets: Event[] = [],
+  receipts = targets.map((e) => paid(e)),
+) {
+  await page.clock.install({ time: new Date(epoch * 1000) });
+  await page.clock.pauseAt(new Date(epoch * 1000));
+  const organic = Array.from({ length: count }, (_, i) =>
+    listing(`Organic ${String(i + 1).padStart(2, "0")}`, epoch - 1000 + i),
+  );
+  const fixtures = [...organic, ...targets];
+  const reads: { url: string; filter: Filter }[] = [];
+  const writes: Event[] = [];
+  const http: string[] = [];
+  const blocked: string[] = [];
+  const callbacks: { raw: string; pr: string; at: number }[] = [];
+  const live = new Set<(event: Event) => void>();
+  const mode = {
+    history: "ok" as "ok" | "timeout" | "closed",
+    missingHash: false,
+    listingTimeout: false,
+    noResults: new Set<string>(),
+  };
+  const now = async () => page.evaluate(() => Math.floor(Date.now() / 1000));
+  const pump = async () => {
+    await page.clock.runFor(16);
+  };
+
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    if (url.href === "https://property-images.example/test.svg")
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520"><rect width="800" height="520" fill="#dce6e4"/></svg>',
+      });
+    if (url.origin + url.pathname !== BOOST_LNURL_URL) {
+      blocked.push(url.href);
+      return route.abort();
+    }
+    expect(route.request().method()).toBe("GET");
+    http.push(url.href);
+    const at = await now();
+    if (!url.search)
+      return route.fulfill({
+        json: {
+          tag: "payRequest",
+          allowsNostr: true,
+          nostrPubkey: testProvider,
+          callback: BOOST_LNURL_URL,
+          minSendable: 1000,
+          maxSendable: 1_000_000_000,
+          metadata: JSON.stringify([
+            ["text/plain", "Vastgoed boost"],
+            ["text/identifier", "vastgoed@minibits.cash"],
+          ]),
+        },
+      });
+    const raw = url.searchParams.get("nostr")!;
+    const request = JSON.parse(raw) as Event;
+    const target = fixtures.find((event) => event.id === tag(request, "e"))!;
+    expect(target).toBeTruthy();
+    expect(verifyEvent(request)).toBe(true);
+    expect(request).toMatchObject({ kind: 9734, content: "", created_at: at });
+    expect(request.tags).toEqual([
+      ["p", BOOST_RECIPIENT_PUBKEY],
+      ["a", address(target)],
+      ["e", target.id],
+      ["k", "30402"],
+      ["amount", "100000"],
+      ["lnurl", lnurl],
+      ["relays", receiptRelay],
+      ["vastgoed-boost", "v1"],
+    ]);
+    expect(url.searchParams.get("amount")).toBe("100000");
+    expect(url.searchParams.get("lnurl")).toBe(lnurl);
+    const pr = makeInvoice(raw, at, mode.missingHash);
+    callbacks.push({ raw, pr, at });
+    return route.fulfill({ json: { pr } });
+  });
+  // Change only the real provider pin in Vite's shared module, never production configuration or validation.
+  await page.route("**/src/boost-protocol.ts*", async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    expect(source).toContain(BOOST_PROVIDER_PUBKEY);
+    await route.fulfill({
+      response,
+      body: source.replaceAll(BOOST_PROVIDER_PUBKEY, testProvider),
+    });
+  });
+  // No connectToServer(), including for Vite HMR: every socket remains entirely synthetic.
+  await page.routeWebSocket(/.*/, (socket) => {
+    const url = socket.url().replace(/\/$/, "");
+    if (new URL(url).origin === origin.replace("http:", "ws:")) return;
+    expect([ownRelay, receiptRelay, ...metadataRelays]).toContain(url);
+    const subscriptions = new Map<string, Filter[]>();
+    const broadcast = (event: Event) => {
+      // Intentionally allow adversarial live frames; the application must reject them itself.
+      for (const [id, filters] of subscriptions)
+        if (
+          filters.some(
+            (filter) => filter.kinds?.includes(9735) && filter.limit === 1,
+          )
+        )
+          socket.send(JSON.stringify(["EVENT", id, event]));
+    };
+    if (url === receiptRelay) live.add(broadcast);
+    socket.onClose(() => {
+      live.delete(broadcast);
+      subscriptions.clear();
+    });
+    socket.onMessage(async (raw) => {
+      const [type, id, ...filters] = JSON.parse(String(raw));
+      if (type === "EVENT") {
+        writes.push(id);
+        expect(writes, "browser must never publish ANY Nostr EVENT").toEqual(
+          [],
+        );
+        return;
+      }
+      if (type === "CLOSE") {
+        subscriptions.delete(id);
+        return;
+      }
+      expect(type).toBe("REQ");
+      await now(); // Synchronize every RPC with the paused browser clock, not a separate fixture clock.
+      subscriptions.set(id, filters);
+      for (const filter of filters as Filter[]) {
+        reads.push({ url, filter });
+        if (url === receiptRelay) {
+          expect(filter.kinds).toEqual([9735]);
+          expect(filter.authors).toEqual([testProvider]);
+          expect(filter["#p"]).toEqual([BOOST_RECIPIENT_PUBKEY]);
+          if (filter.limit === 1) expect(filter).toMatchObject({ since: 0 });
+          else {
+            expect(filter.limit).toBe(100);
+            expect(filter.until).toBeLessThanOrEqual(await now());
+            if (mode.history === "timeout") return;
+            if (mode.history === "closed") {
+              socket.send(
+                JSON.stringify(["CLOSED", id, "fixture unavailable"]),
+              );
+              return;
+            }
+          }
+        } else if (metadataRelays.includes(url))
+          expect(filter.kinds).toEqual([0, 10002]);
+        else if (
+          filter.kinds?.includes(30402) &&
+          filter.authors &&
+          mode.listingTimeout
+        )
+          return;
+        const candidates =
+          url === receiptRelay ? receipts : filter.authors ? fixtures : organic;
+        for (const event of candidates
+          .filter(
+            (event) =>
+              matchFilter(filter, event) &&
+              !(
+                url === ownRelay &&
+                event.kind === 30402 &&
+                mode.noResults.has(address(event))
+              ),
+          )
+          .sort(
+            (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id),
+          )
+          .slice(0, filter.limit ?? 100))
+          socket.send(JSON.stringify(["EVENT", id, event]));
+      }
+      socket.send(JSON.stringify(["EOSE", id]));
+    });
+  });
+  return {
+    organic,
+    fixtures,
+    receipts,
+    reads,
+    http,
+    callbacks,
+    mode,
+    now,
+    pump,
+    listingReads: (target: Event) =>
+      reads.filter(
+        ({ url, filter }) =>
+          url === ownRelay &&
+          filter.kinds?.includes(30402) &&
+          filter.authors?.includes(target.pubkey) &&
+          filter["#d"]?.includes(tag(target, "d")),
+      ).length,
+    connections: () => live.size,
+    async ads(count: number) {
+      await expect
+        .poll(async () => {
+          await pump();
+          return page.locator(".boost-advertising").count();
+        })
+        .toBe(count);
+    },
+    async advance(seconds: number) {
+      await page.clock.fastForward(seconds * 1000);
+      await pump();
+    },
+    async sendReceipt(event: Event) {
+      receipts.push(event);
+      live.forEach((send) => send(event));
+      await pump();
+    },
+    assertRouting() {
+      expect(
+        reads.some(
+          ({ url, filter }) =>
+            url === receiptRelay && filter.limit === 1 && filter.since === 0,
+        ),
+      ).toBe(true);
+      expect(
+        reads.some(
+          ({ url, filter }) =>
+            url === receiptRelay &&
+            filter.limit === 100 &&
+            filter.since === 0 &&
+            filter.until! >= epoch,
+        ),
+      ).toBe(true);
+      for (const { url, filter } of reads) {
+        if (filter.kinds?.some((kind) => [30402, 5].includes(kind)))
+          expect(url).toBe(ownRelay);
+        expect(
+          filter.kinds?.some((kind) => [21742, 21743, 30078].includes(kind)),
+        ).toBe(false);
+      }
+      expect(writes).toEqual([]);
+      expect(http).toHaveLength(callbacks.length * 2);
+      expect(
+        blocked.filter(
+          (url) => !url.startsWith("https://tiles.openfreemap.org/"),
+        ),
+      ).toEqual([]);
+    },
+  };
+}
+
+test("Home resolves paid stable addresses outside discovery, excludes invalid targets, and refreshes listing checks", async ({
+  page,
+}) => {
+  const older = listing("Paid old revision");
+  const edited = finalizeEvent(
+    {
+      ...older,
+      created_at: epoch - 5000,
+      tags: older.tags.map((t) =>
+        t[0] === "title" ? ["title", "Paid current revision"] : t,
+      ),
+    },
+    authorSecret,
+  );
+  const withdrawn = listing("Withdrawn", epoch - 90000, [
+    ["status", "withdrawn"],
+  ]);
+  const deleted = listing("Deleted", epoch - 90001);
+  const missing = listing("Missing", epoch - 90002);
+  const network = await mockNetwork(page, 3, [
+    older,
+    withdrawn,
+    deleted,
+    missing,
+  ]);
+  network.fixtures.splice(network.fixtures.indexOf(missing), 1);
+  network.fixtures.push(
+    edited,
+    finalizeEvent(
+      {
+        kind: 5,
+        created_at: epoch - 100,
+        content: "",
+        tags: [
+          ["e", deleted.id],
+          ["a", address(deleted)],
+        ],
+      },
+      authorSecret,
+    ),
+  );
+  await page.goto("/?lang=en");
+  await network.ads(2);
+  await expect(headings(page)).toHaveText([
+    title(edited),
+    ...network.organic.toReversed().map(title),
+  ]);
+  await expect(heroTitles(page).first()).toHaveText(title(edited));
+  await expect(page.locator(".boost-advertising")).toHaveText([
+    "Advertising",
+    "Advertising",
+  ]);
+  await expect(page.locator("#home-spotlight")).not.toContainText(
+    /Withdrawn|Deleted|Missing|Paid old revision/,
+  );
+  await expect(page.locator("#listing-grid .boost-button")).toHaveCount(4);
+  for (const target of [older, withdrawn, deleted, missing]) {
+    expect(
+      network.reads.some(
+        ({ url, filter }) =>
+          url === ownRelay &&
+          filter.kinds?.includes(30402) &&
+          filter.authors?.includes(target.pubkey) &&
+          filter["#d"]?.includes(tag(target, "d")),
+      ),
+    ).toBe(true);
+    if (target !== missing)
+      for (const [key, value] of [
+        ["#a", address(target)],
+        ["#e", target.id],
+      ])
+        expect(
+          network.reads.some(
+            ({ filter }) =>
+              filter.kinds?.includes(5) && filter[key as "#a"]?.includes(value),
+          ),
+        ).toBe(true);
+  }
+  network.mode.listingTimeout = true;
+  const checks = network.reads.filter(({ filter }) =>
+    filter["#d"]?.includes(tag(older, "d")),
+  ).length;
+  await network.advance(91);
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return network.reads.filter(({ filter }) =>
+        filter["#d"]?.includes(tag(older, "d")),
+      ).length;
+    })
+    .toBeGreaterThan(checks);
+  await network.ads(0);
+  await expect(
+    page.locator(`button[data-boost-address="${address(network.organic[0])}"]`),
+  ).toBeEnabled();
+  network.assertRouting();
+});
+
+test("An empty fresh address read never promotes or invoices a cached active listing", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  const target = network.organic[0];
+  await page.goto("/?lang=en");
+  await expect(headings(page)).toHaveText(
+    network.organic.toReversed().map(title),
+  );
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  network.mode.noResults.add(address(target));
+  await network.sendReceipt(paid(target));
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return network.listingReads(target);
+    })
+    .toBeGreaterThan(0);
+  await network.ads(0);
+  await expect(headings(page)).toHaveText(
+    network.organic.toReversed().map(title),
+  );
+  await expect(heroTitles(page)).toHaveText(
+    network.organic.toReversed().map(title),
+  );
+  // Let the paid hour end so the cached ordinary card can actually attempt checkout.
+  await network.advance(3600);
+  const cta = page.locator(`button[data-boost-address="${address(target)}"]`);
+  await expect(cta).toBeEnabled();
+  await cta.click();
+  const checks = network.listingReads(target);
+  await getInvoice(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "This listing is no longer active.",
+  );
+  expect(network.listingReads(target)).toBeGreaterThan(checks);
+  await expect(invoice(page)).toBeHidden();
+  await expect(
+    dialog(page).locator("[data-boost-invoice] a"),
+  ).not.toHaveAttribute("href");
+  expect(network.http).toEqual([]);
+  network.assertRouting();
+});
+
+test("A newer inactive relay revision overrides a cached active listing for quotes and paid placement", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  const target = network.organic[0];
+  await page.goto("/?lang=en");
+  await expect(headings(page)).toHaveText(
+    network.organic.toReversed().map(title),
+  );
+  const cta = page.locator(`button[data-boost-address="${address(target)}"]`);
+  await expect(cta).toBeEnabled();
+  await cta.click();
+  network.fixtures.splice(
+    network.fixtures.indexOf(target),
+    1,
+    finalizeEvent(
+      {
+        ...target,
+        created_at: epoch - 1,
+        tags: [...target.tags, ["status", "withdrawn"]],
+      },
+      authorSecret,
+    ),
+  );
+  await getInvoice(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "This listing is no longer active.",
+  );
+  await expect(invoice(page)).toBeHidden();
+  await dialog(page)
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  const checks = network.listingReads(target);
+  await network.sendReceipt(paid(target));
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return network.listingReads(target);
+    })
+    .toBeGreaterThan(checks);
+  await network.ads(0);
+  await expect(headings(page)).toHaveText(
+    network.organic
+      .toReversed()
+      .filter((e) => e.id !== target.id)
+      .map(title),
+  );
+  await expect(cta).toBeHidden();
+  expect(network.http).toEqual([]);
+  network.assertRouting();
+});
+
+test("Search applies boost priority before pagination while preserving organic sorts and filters", async ({
+  page,
+}) => {
+  const older = listing("Paid older");
+  const network = await mockNetwork(page, 25, [older]);
+  await page.goto("/search/?lang=en");
+  await network.ads(1);
+  await expect(headings(page)).toHaveText([
+    title(older),
+    ...network.organic.toReversed().slice(0, 23).map(title),
+  ]);
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(headings(page)).toHaveText(
+    network.organic.toReversed().slice(23).map(title),
+  );
+  await page
+    .getByRole("button", { name: "Previous page", exact: true })
+    .click();
+  await page.getByLabel("Sort", { exact: true }).selectOption("oldest");
+  await expect(headings(page)).toHaveText([
+    title(older),
+    ...network.organic.slice(0, 23).map(title),
+  ]);
+  await page.locator('#search-form [name="location"]').fill("Utrecht");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(headings(page)).toHaveText(
+    network.organic.slice(0, 24).map(title),
+  );
+  await network.ads(0);
+  await page.getByLabel("Sort", { exact: true }).selectOption("newest");
+  await expect(headings(page)).toHaveText(
+    network.organic.toReversed().slice(0, 24).map(title),
+  );
+  network.assertRouting();
+});
+
+test("Four receipt-backed advertisers rotate through three hero slots and reconnect after persisted pageshow", async ({
+  page,
+}) => {
+  const targets = Array.from({ length: 4 }, (_, i) =>
+    listing(`Paid ${i}`, epoch - 5000 + i),
+  );
+  const network = await mockNetwork(page, 3, targets);
+  await page.goto("/?lang=en");
+  await network.ads(7);
+  const exposures = new Map<string, number>();
+  for (let turn = 0; turn < 4; turn++) {
+    const offset = Math.floor((await network.now()) / 30) % targets.length;
+    const ordered = targets.toReversed();
+    const expected = [...ordered.slice(offset), ...ordered.slice(0, offset)]
+      .slice(0, 3)
+      .map(title);
+    await expect
+      .poll(async () => {
+        await network.pump();
+        return heroTitles(page).allTextContents();
+      })
+      .toEqual(expected);
+    expected.forEach((name) =>
+      exposures.set(name, (exposures.get(name) ?? 0) + 1),
+    );
+    if (turn < 3) await network.advance(30);
+  }
+  expect([...exposures.values()]).toEqual([3, 3, 3, 3]);
+  const before = network.reads.filter(
+    ({ filter }) => filter.kinds?.includes(9735) && filter.limit === 1,
+  ).length;
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    ),
+  );
+  await expect.poll(network.connections).toBe(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
+  await network.ads(7);
+  expect(
+    network.reads.filter(
+      ({ filter }) => filter.kinds?.includes(9735) && filter.limit === 1,
+    ).length,
+  ).toBeGreaterThan(before);
+  network.assertRouting();
+});
+
+for (const width of [1280, 320])
+  test(`${width}px guest checkout is explicit, resumable, and activated only by a paid receipt`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const network = await mockNetwork(page);
+    const target = network.organic[0];
+    await page.goto(detailURL(target));
+    const cta = page.locator(".listing-footer-actions .boost-button");
+    await expect(cta).toBeEnabled();
+    await expect(page.locator("#site-navigation [data-connect]")).toHaveText(
+      "Sign In",
+    );
+    await cta.click();
+    await expect(dialog(page)).toContainText(
+      "No payment is made automatically",
+    );
+    await expect(dialog(page)).toContainText(
+      "100 sats / 1 hour · Recipient: vastgoed@minibits.cash",
+    );
+    const fine = dialog(page).locator(".boost-fine-print").first();
+    await expect(fine).toHaveText(
+      "If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.",
+    );
+    await expect(fine).toBeVisible();
+    const style = await fine.evaluate((node) => {
+      const s = getComputedStyle(node);
+      const luminance = (color: string) =>
+        color
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number)
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const a = luminance(s.color),
+        b = luminance(
+          getComputedStyle(node.closest("dialog")!).backgroundColor,
+        );
+      return {
+        rem:
+          parseFloat(s.fontSize) /
+          parseFloat(getComputedStyle(document.documentElement).fontSize),
+        opacity: s.opacity,
+        contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+      };
+    });
+    expect(style.rem).toBeLessThanOrEqual(0.8);
+    expect(style.opacity).toBe("1");
+    expect(style.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(network.http).toEqual([]);
+    await expect(invoice(page)).toBeHidden();
+    await getInvoice(page).click();
+    await expect(invoice(page)).toBeVisible();
+    const rawInvoice = await invoice(page).inputValue();
+    expect(network.callbacks).toHaveLength(1);
+    const callback = network.callbacks[0];
+    const decoded = bolt11.decode(rawInvoice);
+    expect(decoded.millisatoshis).toBe("100000");
+    expect(
+      decoded.tags.find((t) => t.tagName === "purpose_commit_hash")?.data,
+    ).toBe(digest(callback.raw));
+    await expect(
+      dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+    ).toBeVisible();
+    await expect
+      .poll(() => dialog(page).locator("canvas").getAttribute("width"))
+      .toBe("256");
+    await expect(
+      dialog(page).getByRole("link", { name: "Open wallet" }),
+    ).toHaveAttribute("href", `lightning:${rawInvoice}`);
+    await dialog(page).getByRole("link", { name: "Open wallet" }).click();
+    await dialog(page).getByRole("button", { name: "Copy invoice" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      rawInvoice,
+    );
+    await expect(dialog(page)).toContainText(
+      "Opening a wallet or copying an invoice does not confirm payment",
+    );
+    await expect(cta).not.toContainText("Boost active");
+    expect(network.receipts).toEqual([]);
+    expect(
+      await dialog(page).evaluate(
+        (node) => node.scrollWidth - node.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await dialog(page)
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await expect(cta).toBeFocused();
+    await expect(cta).toHaveText("Resume boost payment");
+    const checks = network.listingReads(target);
+    await network.advance(91);
+    await expect(cta).toBeEnabled();
+    await cta.click();
+    await expect(invoice(page)).toHaveValue(rawInvoice);
+    expect(network.listingReads(target)).toBeGreaterThan(checks);
+    await expect(
+      dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+    ).toBeVisible();
+    expect(network.callbacks).toHaveLength(1);
+    await network.advance(5);
+    const paidAt = await network.now();
+    await network.sendReceipt(receipt(callback.raw, callback.pr, paidAt));
+    await expect(dialog(page)).toContainText("Payment confirmed. Boost:");
+    await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
+      await page.evaluate(
+        (at) =>
+          `Payment confirmed. Boost: ${new Date(at * 1000).toLocaleString()} to ${new Date((at + 3600) * 1000).toLocaleString()}.`,
+        paidAt,
+      ),
+    );
+    await expect(cta).toHaveText("Boost active · 60m remaining");
+    await expect(cta).toBeDisabled();
+    await expect(invoice(page)).toBeHidden();
+    await dialog(page)
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await network.advance(3599);
+    await expect(cta).toHaveText("Boost active · 1m remaining");
+    await network.advance(1);
+    await expect(cta).toBeEnabled();
+    await cta.click();
+    await getInvoice(page).click();
+    await expect(invoice(page)).toBeVisible();
+    expect(network.callbacks).toHaveLength(2);
+    expect(await invoice(page).inputValue()).not.toBe(rawInvoice);
+    network.assertRouting();
+  });
+
+for (const failure of ["empty", "timeout"] as const)
+  test(`Resuming a stale unpaid invoice fails closed on a fresh ${failure} listing read`, async ({
+    page,
+  }) => {
+    const network = await mockNetwork(page);
+    const target = network.organic[0];
+    await page.goto(detailURL(target));
+    const cta = page.locator(".listing-footer-actions .boost-button");
+    await expect(cta).toBeEnabled();
+    await cta.click();
+    await getInvoice(page).click();
+    await expect(invoice(page)).toBeVisible();
+    const saved = await invoice(page).inputValue();
+    await dialog(page)
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await network.advance(91);
+    if (failure === "empty") network.mode.noResults.add(address(target));
+    else network.mode.listingTimeout = true;
+    const checks = network.listingReads(target);
+    await expect(cta).toBeEnabled();
+    await cta.click();
+    await expect
+      .poll(() => network.listingReads(target))
+      .toBeGreaterThan(checks);
+    await expect(invoice(page)).toBeHidden();
+    if (failure === "timeout") await network.advance(11);
+    await expect(dialog(page)).toContainText(
+      "This listing is not eligible for payment until its current active status is verified.",
+    );
+    await expect(
+      dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+    ).toBeHidden();
+    await expect(
+      dialog(page).locator("[data-boost-invoice] a"),
+    ).not.toHaveAttribute("href");
+    expect(network.callbacks).toHaveLength(1);
+    if (failure === "timeout") {
+      network.mode.listingTimeout = false;
+      await dialog(page)
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+      await cta.click();
+      await expect(invoice(page)).toHaveValue(saved);
+      await expect(
+        dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+      ).toBeVisible();
+      expect(network.callbacks).toHaveLength(1);
+    }
+    network.assertRouting();
+  });
+
+test("An intervening payer wins the hour; a pending guest payment becomes a donation without extension", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  const target = network.organic[0];
+  await page.goto(detailURL(target));
+  const cta = page.locator(".listing-footer-actions .boost-button");
+  await expect(cta).toBeEnabled();
+  await cta.click();
+  await getInvoice(page).click();
+  await expect(invoice(page)).toBeVisible();
+  const own = network.callbacks[0];
+  await network.advance(5);
+  const winnerAt = await network.now();
+  await network.sendReceipt(paid(target, winnerAt));
+  await expect(cta).toContainText("Boost active");
+  await expect(dialog(page)).toContainText(
+    "This listing is already boosted. No early renewal is available.",
+  );
+  await expect(invoice(page)).toBeHidden();
+  await network.advance(10);
+  await network.sendReceipt(receipt(own.raw, own.pr, await network.now()));
+  await expect(dialog(page)).toContainText(
+    "Payment confirmed as a donation. Boost time was not extended.",
+  );
+  await network.advance(3589);
+  await expect(cta).toHaveText("Boost active · 1m remaining");
+  await network.advance(1);
+  await expect(cta).toBeEnabled();
+  network.assertRouting();
+});
+
+for (const failure of ["expired", "timeout", "closed", "invalid"] as const)
+  test(`${failure} receipts/history never establish advertising or an unsafe quote`, async ({
+    page,
+  }) => {
+    const target = listing("Untrusted paid target");
+    const valid = paid(
+      target,
+      failure === "expired" ? epoch - 3601 : epoch - 10,
+    );
+    const forged = { ...valid, sig: "0".repeat(128) };
+    const raw = zap(target, epoch - 11);
+    const wrongProvider = receipt(
+      raw,
+      makeInvoice(raw, epoch - 11),
+      epoch - 10,
+      new Uint8Array(32).fill(12),
+    );
+    const network = await mockNetwork(
+      page,
+      3,
+      [target],
+      failure === "invalid" ? [forged, wrongProvider] : [valid],
+    );
+    if (failure === "timeout" || failure === "closed")
+      network.mode.history = failure;
+    await page.goto("/?lang=en");
+    await expect
+      .poll(async () => {
+        await network.pump();
+        return network.reads.some(
+          ({ filter }) => filter.limit === 100 && filter.kinds?.includes(9735),
+        );
+      })
+      .toBe(true);
+    if (failure === "timeout") await network.advance(11);
+    if (failure === "expired" || failure === "invalid") {
+      await expect(
+        page.locator("#listing-grid .boost-button").first(),
+      ).toBeEnabled();
+      await network.sendReceipt(wrongProvider);
+      await network.sendReceipt(forged);
+    } else
+      await expect(
+        page.locator("#listing-grid .boost-button").first(),
+      ).toBeDisabled();
+    await network.ads(0);
+    await expect(headings(page)).toHaveText(
+      network.organic.toReversed().map(title),
+    );
+    expect(
+      network.reads.some(({ filter }) => filter["#d"]?.includes(title(target))),
+    ).toBe(false);
+    expect(network.http).toEqual([]);
+    network.assertRouting();
+  });
+
+test("A callback invoice missing the exact zap h commitment never exposes an invoice, QR or wallet link", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  network.mode.missingHash = true;
+  await page.goto(detailURL(network.organic[0]));
+  const cta = page.locator(".listing-footer-actions .boost-button");
+  await expect(cta).toBeEnabled();
+  await cta.click();
+  await getInvoice(page).click();
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "Unable to get a verified Lightning invoice. No invoice is shown.",
+  );
+  await expect(invoice(page)).toBeHidden();
+  await expect(
+    dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+  ).toBeHidden();
+  await expect(
+    dialog(page).locator("[data-boost-invoice] a"),
+  ).not.toHaveAttribute("href");
+  await expect(getInvoice(page)).toBeEnabled();
+  expect(network.callbacks).toHaveLength(1);
+  network.assertRouting();
+});
+
+test("Paused payments keep feed, detail and dashboard Boost buttons visible but disabled", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  await page.route("**/src/boosts.ts*", async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const expression = 'env.VITE_BOOST_PAYMENTS_ENABLED === "true"';
+    expect(source).toContain(expression);
+    await route.fulfill({
+      response,
+      body: source.replace(expression, "false"),
+    });
+  });
+  await page.goto("/?lang=en");
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return page.locator("#listing-grid .boost-button").count();
+    })
+    .toBe(3);
+  for (const cta of await page.locator("#listing-grid .boost-button").all()) {
+    await expect(cta).toBeVisible();
+    await expect(cta).toBeDisabled();
+    await expect(cta).toHaveText("Boost · 100 sats / hour");
+    await expect(cta).toHaveAttribute(
+      "title",
+      "Boost payments are not enabled yet.",
+    );
+  }
+  await page.goto(detailURL(network.organic[0]));
+  await expect(
+    page.locator(".listing-footer-actions .boost-button"),
+  ).toBeVisible();
+  await expect(
+    page.locator(".listing-footer-actions .boost-button"),
+  ).toBeDisabled();
+  await page.evaluate(
+    (pubkey) => sessionStorage.setItem("vastgoed-pubkey", pubkey),
+    getPublicKey(authorSecret),
+  );
+  await page.goto("/dashboard/?lang=en");
+  const dashboardButtons = page.locator(".client-property-row .boost-button");
+  await expect(dashboardButtons).toHaveCount(3);
+  for (const cta of await dashboardButtons.all()) {
+    await expect(cta).toBeVisible();
+    await expect(cta).toBeDisabled();
+    await expect(cta).toHaveText("Boost · 100 sats / hour");
+  }
+  expect(network.http).toEqual([]);
+  network.assertRouting();
+});

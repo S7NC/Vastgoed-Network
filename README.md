@@ -34,6 +34,35 @@ A Ghost theme and browser-only real estate client powered by Nostr. Ghost hosts 
 - The public newsletter signup is on How it works at `/guides/#newsletter`, before the articles, rather than below homepage results. It uses the native confirmed-email membership form. Signed-in members see account preferences, invitation-only/disabled memberships have appropriate alternate states, and local preview explicitly does not create subscriptions. Previous `/#newsletter` links redirect to the new location; dashboard membership access remains available separately.
 - Map code is loaded only for views that need it. Broken property photographs fall back to a clearly labeled placeholder rather than substituted sample properties.
 
+## Nostr Listing Boosts
+
+Anyone can sponsor an eligible listing for **100 sats / one hour**, paid to `vastgoed@minibits.cash` for `npub1vastg0edsr4jl4aajj3t6z7v3wm8z607erc3nwzpj5spt4y3jnhq4zd6g3`. The browser makes a direct NIP-57 zap request and verifies Minibits-signed kind `9735` receipts on existing Nostr relays. There is no separate backend, operator key, purchase reservation, payment database, REST API, or change to the listing relay. Invoice creation uses Minibits' HTTPS LNURL endpoint; settlement uses Lightning.
+
+- **Overlap is a donation.** The first qualifying payment starts a 3,600-second window at the provider's signed settlement timestamp. Qualifying payments inside that window are donations: no extension, queued time, or extra hero slot. A payment at or after expiry may start a new window. This rule appears as readable small print before requesting an invoice. There is no atomic checkout lock; two people can pay concurrently.
+- **Receipt-based accounting:** `src/boost-protocol.ts` rebuilds windows from chronologically ordered, verified payment history, with deterministic payment-hash ties and global payment-hash deduplication. Replays, arrival order, reloads and clock ticks do not buy another hour. An ordinary zap without the exact `vastgoed-boost/v1` request marker is not a boost purchase. The marker is an application convention, not a new standardized NIP.
+- **Direct checkout:** `src/boost-payments.ts` pins the Vastgoed recipient, Lightning endpoint and Minibits receipt signer separately. A temporary guest key signs only the zap request and is wiped immediately. No owner key is needed. The exact signed JSON is committed by the BOLT11 invoice description hash. Incorrect/missing commitments, wrong amounts, wrong recipients or untrusted signatures are rejected. Opening the dialog, copying an invoice or opening a wallet never confirms payment; requesting an invoice requires an explicit click. No payment or invoice request is retried automatically.
+- **Nostr history:** `src/boost-history.ts` queries only receipts on the configured zap relays, beginning with complete bounded history and preserving inclusive timestamp boundaries. The default is `wss://relay.minibits.cash`; `VITE_BOOST_RELAYS` may specify other verified receipt-retaining WSS relays. Full history is limited to 100 query pages, 10,000 returned events and 32 MiB. Saturated timestamp buckets, incomplete queries, disconnected sources or stale history fail closed. EOSE establishes that a relay finished answering, not that every receipt was ever delivered or retained. Late backfill can change an overlap classification. Receipt retention and delivery must be verified before launch; this browser-only model cannot guarantee availability across relay outages.
+- **Advertising:** Fresh, verified receipt windows prioritize matching feed results and rotate up to three shared hero slots every 30 seconds, with explicit **Advertising** labels. Filters still apply, and no impressions or exclusive slot are guaranteed. The current listing must independently pass a fresh own-relay read and deletion checks. Active edits retain the original paid window by stable address. Inactive, deleted, unresolved or stale listings receive no advertising. Expiry never pauses or restarts. Ordinary property discovery is independent and non-blocking.
+- **Browser privacy:** Invoice text stays in memory in the current tab and can be resumed unchanged until expiry. No private key or local "paid" flag is stored. Verified receipt history restores advertising after reload. Zap receipts and listing references are public Nostr data. The browser never publishes a custom entitlement or payment-state event.
+
+### Visible Buttons, Separate Payment Gate
+
+Boost buttons on active feed cards, listing details and dashboard rows are **visible by default**, including when payments are paused. `VITE_BOOSTS_ENABLED=false` explicitly hides the entire feature. No npub or private-key configuration is required: the recipient above is fixed in the application.
+
+Local builds default to invoice creation **off**. The production packaging workflow explicitly sets `VITE_BOOSTS_ENABLED=true`, `VITE_BOOST_PAYMENTS_ENABLED=true`, and `VITE_BOOST_RELAYS=wss://relay.minibits.cash` for the requested live acceptance test, alongside the existing photo-upload setting. Pushing this code to `main` therefore packages real checkout for all visitors, not an account-only sandbox. No `.env` file, private-key configuration, new service, or relay change is needed.
+
+Enabling production checkout does **not** establish Minibits interoperability. The description-hash binding, browser CORS, cross-author listing references, settlement timestamps and receipt delivery/retention still require live acceptance. No real invoice or payment was requested during development. Do not infer provider compatibility from mocked tests or `allowsNostr` alone. For a manually built payment-enabled theme:
+
+```sh
+VITE_BOOST_PAYMENTS_ENABLED=true npm run package
+```
+
+These are static build values, not runtime Ghost toggles; packaging rebuilds the assets. `.env.example` retains visible-but-paused local defaults. Enabling the flag cannot bypass invoice or receipt validation. To pause new production payments, set `VITE_BOOST_PAYMENTS_ENABLED` to `"false"` in the workflow's packaging step and redeploy. Valid, unexpired receipt-based placements remain eligible while new invoice creation is paused.
+
+For live acceptance, use one genuine active listing, verify the displayed recipient and 100-sat invoice before paying, and confirm the Advertising placement from a second browser session after the signed receipt arrives. If invoice validation fails, do not pay; if payment settles without placement, do not pay again to retry. Investigate delivery and pause new checkout if necessary. The theme upload action does not activate a previously inactive theme; activate it in Ghost Admin if this is its first deployment.
+
+Run offline tests with `npm test`; opt into DOM tests with `BOOST_BROWSER_TESTS=1 npx vitest run src/boosts.test.ts`. `npm run test:boosts` exercises the feature-enabled site with synthetic signed invoices/receipts and all external networking mocked. Install Playwright Chromium first. Production dependencies should remain free of reported advisories under `npm audit --omit=dev`.
+
 ## Local Preview
 
 ```sh

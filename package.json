@@ -23,6 +23,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src",
     "test:browser": "playwright test",
+    "test:boosts": "playwright test --config playwright.boost.config.ts",
     "check:theme": "gscan . --verbose",
     "generate:brand": "node scripts/generate-brand-assets.mjs",
     "generate:presskit": "node scripts/generate-presskit.mjs",
@@ -44,14 +45,18 @@
     }
   },
   "dependencies": {
+    "@atomiqlabs/bolt11": "^1.6.2",
     "@scure/bip39": "^2.0.1",
+    "buffer": "^6.0.3",
     "idb-keyval": "^6.2.1",
     "maplibre-gl": "^6.19.0",
-    "nostr-tools": "^2.15.0"
+    "nostr-tools": "^2.15.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.6",
     "archiver": "^8.0.0",
     "gscan": "^6.7.0",
     "handlebars": "^4.7.10",

@@ -1288,6 +1288,50 @@ const nl = {
   Keywords: "Trefwoorden",
   "Search listing text": "Advertentietekst doorzoeken",
   "All countries": "Alle landen",
+  "Boost active · {minutes}m remaining": "Boost actief · nog {minutes}m",
+  "Resume boost payment": "Boostbetaling hervatten",
+  "Boost · 100 sats / hour": "Boost · 100 sats / uur",
+  "Boost payments are not enabled yet.":
+    "Boostbetalingen zijn nog niet ingeschakeld.",
+  "Checking boost history...": "Boostgeschiedenis controleren...",
+  "Checking the current listing...": "De huidige advertentie controleren...",
+  "This listing is not eligible for payment until its current active status is verified.":
+    "Deze advertentie komt niet in aanmerking voor betaling totdat is bevestigd dat ze momenteel actief is.",
+  Advertising: "Advertentie",
+  "Featured listings": "Uitgelichte advertenties",
+  "Boost this listing": "Deze advertentie boosten",
+  "{sats} sats / {hours} hour · Recipient: {recipient}":
+    "{sats} sats / {hours} uur · Ontvanger: {recipient}",
+  "If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.":
+    "Als deze advertentie al geboost is wanneer je betaling wordt verwerkt, is je betaling een donatie en wordt er geen boosttijd toegevoegd.",
+  "Shared advertising, not exclusive placement. No guaranteed impressions. Zap receipts and listing references are public. Closing does not cancel a Lightning invoice. Invoices stay in this tab only; paid boosts are restored from receipt history after reload.":
+    "Gedeelde advertentieruimte, geen exclusieve plaatsing. Geen gegarandeerde weergaven. Zapbewijzen en advertentieverwijzingen zijn openbaar. Sluiten annuleert een Lightning-factuur niet. Facturen blijven alleen in dit tabblad; betaalde boosts worden na herladen hersteld uit de betaalbewijzen.",
+  "Choose Get Lightning invoice to begin. No payment is made automatically.":
+    "Kies Lightning-factuur ophalen om te beginnen. Er wordt niet automatisch betaald.",
+  "Boost history is incomplete. Payment is unconfirmed.":
+    "De boostgeschiedenis is onvolledig. De betaling is niet bevestigd.",
+  "Payment confirmed as a donation. Boost time was not extended.":
+    "Betaling bevestigd als donatie. De boosttijd is niet verlengd.",
+  "Payment confirmed. Boost: {start} to {end}.":
+    "Betaling bevestigd. Boost: {start} tot {end}.",
+  "This listing is already boosted. No early renewal is available.":
+    "Deze advertentie is al geboost. Vroegtijdig vernieuwen is niet mogelijk.",
+  "This listing is no longer active.": "Deze advertentie is niet meer actief.",
+  "Invoice expired. Payment is unconfirmed. You may explicitly request a new invoice after checking history.":
+    "Factuur verlopen. De betaling is niet bevestigd. Na controle van de geschiedenis kun je uitdrukkelijk een nieuwe factuur aanvragen.",
+  "Waiting for provider confirmation. Opening a wallet or copying an invoice does not confirm payment.":
+    "Wachten op bevestiging van de betalingsprovider. Een wallet openen of factuur kopiëren bevestigt geen betaling.",
+  "Invoice expires in {seconds}s.": "Factuur verloopt over {seconds}s.",
+  "Unable to get a verified Lightning invoice. No invoice is shown. You may try again explicitly.":
+    "Er kon geen geverifieerde Lightning-factuur worden opgehaald. Er wordt geen factuur getoond. Je kunt zelf opnieuw proberen.",
+  "Could not copy the invoice. Select and copy the invoice text.":
+    "De factuur kon niet worden gekopieerd. Selecteer en kopieer de factuurtekst.",
+  "Get Lightning invoice": "Lightning-factuur ophalen",
+  "Lightning invoice QR code": "QR-code voor Lightning-factuur",
+  "Lightning invoice": "Lightning-factuur",
+  "Copy invoice": "Factuur kopiëren",
+  "Open wallet": "Wallet openen",
+  Close: "Sluiten",
 } as const;
 
 export default nl;

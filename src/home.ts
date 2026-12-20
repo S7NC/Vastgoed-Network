@@ -1,4 +1,4 @@
-import { translate } from "./i18n";
+import { t, translate } from "./i18n";
 import { safeUrl, type Listing } from "./model";
 import { renderPrice } from "./price-view";
 
@@ -38,13 +38,32 @@ export function renderHomeSpotlight(
   listings: Listing[],
   options: {
     href: (listing: Listing) => string;
+    boosted?: (listing: Listing) => boolean;
   },
 ): void {
   const active = listings
     .filter((listing) => listing.status === "active")
     .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+  const promoted = active.filter((listing) => options.boosted?.(listing));
+  const offset =
+    promoted.length > 3 ? Math.floor(Date.now() / 30000) % promoted.length : 0;
+  const ordered = promoted.length
+    ? [
+        ...promoted.slice(offset),
+        ...promoted.slice(0, offset),
+        ...active.filter((listing) => !options.boosted?.(listing)),
+      ]
+    : active;
+  const heading = root
+    .closest(".home-intro-art")
+    ?.querySelector<HTMLElement>("#home-latest-title");
+  if (heading) {
+    const title = promoted.length ? "Featured listings" : "Latest listings";
+    heading.dataset.i18n = title;
+    heading.textContent = t(title);
+  }
   const cards: string[] = [];
-  for (const listing of active) {
+  for (const listing of ordered) {
     if (cards.length === 3) break;
     const href = options.href(listing).trim();
     // Resolve relative app routes too, but never allow executable URL schemes.
@@ -64,6 +83,7 @@ export function renderHomeSpotlight(
     cards.push(`<li><a class="home-spotlight-card" href="${escape(href)}" data-listing-id="${escape(listing.id)}">
       ${image ? `<img class="home-spotlight-image" src="${escape(image)}" alt="" referrerpolicy="no-referrer" loading="eager" decoding="async">` : `<svg class="home-spotlight-placeholder" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M12 65V31L40 13l28 18v34H12Z M30 65V46a10 10 0 0 1 20 0v19 M8 31 40 9l32 22"/></svg>`}
       <div class="home-spotlight-copy">
+        ${options.boosted?.(listing) ? '<span class="boost-advertising" data-i18n="Advertising">Advertising</span>' : ""}
         <span class="home-spotlight-kicker">${transaction}</span>
         <span class="home-spotlight-title" data-user-content>${escape(listing.title)}</span>
         <span class="home-spotlight-location" data-user-content>${escape([listing.location, listing.country].filter(Boolean).join(", "))}</span>
