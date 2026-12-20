@@ -351,6 +351,86 @@ it("reports true discovery failure without losing successful known-address refre
   });
 });
 
+it("delivers refreshed batches without waiting for unrelated address requests", async () => {
+  const ready = listing(1);
+  const delayed = listing(2, 101, "2".repeat(64));
+  const update = {
+    ...listing(3, 200),
+    tags: [
+      ["d", "home-1"],
+      ["status", "withdrawn"],
+    ],
+  };
+  fixtures.set(OWN_RELAY, [ready, delayed, update]);
+  const queryFixtures = respond.getMockImplementation()!;
+  let held: FakeWebSocket | undefined;
+  respond.mockImplementation((socket) => {
+    if (socket.filter.authors?.includes(delayed.pubkey)) held = socket;
+    else queryFixtures(socket);
+  });
+  const onBatch = vi.fn(async (_events: Event[]) => {});
+  let complete = false;
+  const pending = discover([], 150, [], onBatch).then((result) => {
+    complete = true;
+    return result;
+  });
+
+  await vi.waitFor(() => expect(onBatch).toHaveBeenCalledWith([ready, update]));
+  expect(complete).toBe(false);
+  expect(onBatch).toHaveBeenCalledTimes(1);
+  expect(held).toBeDefined();
+  queryFixtures(held!);
+  const result = await pending;
+  expect(onBatch).toHaveBeenCalledWith([delayed]);
+  expect(result.nextUntil).toBe(99);
+  expect(result.events).toEqual(
+    expect.arrayContaining([ready, delayed, update]),
+  );
+});
+
+it("shows fresh batches before cache restoration and reconciles late cached addresses", async () => {
+  const fresh = listing(1);
+  const cached = listing(2, 50);
+  const update = { ...listing(3, 200), tags: [["d", "home-2"]] };
+  fixtures.set(OWN_RELAY, [fresh, update]);
+  let restore!: (events: Event[]) => void;
+  const cache = new Promise<Event[]>((resolve) => {
+    restore = resolve;
+  });
+  const onBatch = vi.fn(async (_events: Event[]) => {});
+  const pending = discover([], 150, cache, onBatch);
+
+  await vi.waitFor(() => expect(onBatch).toHaveBeenCalledWith([fresh]));
+  expect(requests()).toHaveLength(2);
+  restore([cached, fresh]);
+  const result = await pending;
+  expect(onBatch).toHaveBeenCalledTimes(2);
+  expect(onBatch).toHaveBeenLastCalledWith([cached, update]);
+  expect(requests()).toHaveLength(3);
+  expect(result.events).toEqual([fresh, update]);
+  expect(result.nextUntil).toBe(99);
+});
+
+it("waits for batch consumers to finish their checks before completing discovery", async () => {
+  const event = listing(1);
+  fixtures.set(OWN_RELAY, [event]);
+  let release!: () => void;
+  const checked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const onBatch = vi.fn(() => checked);
+  let complete = false;
+  const pending = discover([], 150, [], onBatch).then(() => {
+    complete = true;
+  });
+
+  await vi.waitFor(() => expect(onBatch).toHaveBeenCalledWith([event]));
+  expect(complete).toBe(false);
+  release();
+  await pending;
+  expect(complete).toBe(true);
+});
+
 it("completes mixed timestamp pages before advancing, independently of refresh timestamps", async () => {
   const newer = Array.from({ length: 75 }, (_, i) => listing(i, 101));
   const bucket = Array.from({ length: 50 }, (_, i) => listing(100 + i, 100));

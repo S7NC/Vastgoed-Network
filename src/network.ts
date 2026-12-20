@@ -195,7 +195,8 @@ async function relayQuery(filter: Filter, maxLimit = 1000): Promise<Event[]> {
 export async function discover(
   relays: string[],
   until: number,
-  knownEvents: Event[] = [],
+  knownEvents: Event[] | Promise<Event[]> = [],
+  onBatch?: (events: Event[]) => Promise<void>,
 ): Promise<{
   events: Event[];
   reports: string[];
@@ -255,39 +256,72 @@ export async function discover(
   }
   // Follow addresses without the discovery tag filter so changed classifications and
   // inactive updates cannot leave an older tagged version in public results.
-  const addresses = new Map<string, string[]>();
-  for (const event of [...events, ...knownEvents]) {
-    if (event.kind !== 30402) continue;
-    const d = event.tags.find((t) => t[0] === "d")?.[1];
-    if (d !== undefined)
-      addresses.set(event.pubkey, [
-        ...new Set([...(addresses.get(event.pubkey) ?? []), d]),
-      ]);
-  }
-  const entries = [...addresses].flatMap(([author, identifiers]) => {
-    const chunks: [string, string[]][] = [];
-    for (let i = 0; i < identifiers.length; i += 10)
-      chunks.push([author, identifiers.slice(i, i + 10)]);
-    return chunks;
-  });
-  for (let i = 0; i < entries.length; i += 8) {
-    await Promise.all(
-      entries.slice(i, i + 8).map(async ([author, identifiers]) => {
-        try {
-          const updates = await relayQuery(
-            {
-              kinds: [30402],
-              authors: [author],
-              "#d": identifiers,
-              limit: PAGE_SIZE,
-            },
-            PAGE_SIZE,
-          );
-          events.push(...updates);
-        } catch {
-          reports.push(`${host}: address refresh failed for ${author}`);
-        }
-      }),
+  const processed = new Set<string>();
+  const refresh = async (candidates: Event[]) => {
+    const addresses = new Map<string, Map<string, Event[]>>();
+    for (const event of [...candidates].sort(
+      (a, b) => b.created_at - a.created_at,
+    )) {
+      if (event.kind !== 30402) continue;
+      const d = event.tags.find((t) => t[0] === "d")?.[1];
+      if (d === undefined) continue;
+      let identifiers = addresses.get(event.pubkey);
+      if (!identifiers) addresses.set(event.pubkey, (identifiers = new Map()));
+      identifiers.set(d, [...(identifiers.get(d) ?? []), event]);
+    }
+    const entries = [...addresses].flatMap(([author, identifiers]) => {
+      const values = [...identifiers];
+      const chunks: {
+        author: string;
+        identifiers: string[];
+        seeds: Event[];
+      }[] = [];
+      for (let i = 0; i < values.length; i += 10) {
+        const batch = values.slice(i, i + 10);
+        chunks.push({
+          author,
+          identifiers: batch.map(([identifier]) => identifier),
+          seeds: batch.flatMap(([, versions]) => versions),
+        });
+      }
+      return chunks;
+    });
+    for (let i = 0; i < entries.length; i += 8) {
+      await Promise.all(
+        entries.slice(i, i + 8).map(async ({ author, identifiers, seeds }) => {
+          let updates: Event[] = [];
+          try {
+            updates = await relayQuery(
+              {
+                kinds: [30402],
+                authors: [author],
+                "#d": identifiers,
+                limit: PAGE_SIZE,
+              },
+              PAGE_SIZE,
+            );
+            events.push(...updates);
+          } catch {
+            reports.push(`${host}: address refresh failed for ${author}`);
+          }
+          const batch = [
+            ...new Map(
+              [...seeds, ...updates].map((event) => [event.id, event]),
+            ).values(),
+          ];
+          await onBatch?.(batch);
+          for (const event of batch) processed.add(event.id);
+        }),
+      );
+    }
+  };
+  if (Array.isArray(knownEvents)) {
+    await refresh([...events, ...knownEvents]);
+  } else {
+    // Fresh results must not wait for IndexedDB; reconcile late cache entries next.
+    await refresh(events);
+    await refresh(
+      (await knownEvents).filter((event) => !processed.has(event.id)),
     );
   }
   return {

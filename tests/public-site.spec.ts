@@ -13,7 +13,10 @@ const imageOrigin = "https://property-images.example";
 const styleURL = "https://tiles.openfreemap.org/styles/positron";
 const architecture = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520"><rect width="800" height="520" fill="#dce6e4"/><path d="M0 390L800 350V520H0" fill="#8b9e88"/><path d="M140 380V190L420 90L660 200V380Z" fill="#eee7d6"/><path d="M120 200L420 70L680 200L660 220L420 110L140 220Z" fill="#455752"/><path d="M200 240H300V330H200ZM470 240H570V330H470Z" fill="#769b9c"/><path d="M350 250H420V380H350Z" fill="#596e60"/></svg>`;
 
-async function mockPublicNetwork(page: Page, hold = false) {
+async function mockPublicNetwork(
+  page: Page,
+  hold: boolean | ((filter: Filter) => boolean) = false,
+) {
   // A fixed test-only key and dates keep signatures, ordering and screenshots stable.
   const secret = new Uint8Array(32).fill(7);
   const homes = [
@@ -112,6 +115,7 @@ async function mockPublicNetwork(page: Page, hold = false) {
   const websocketMessages: string[] = [];
   const httpRequests: { url: string; body: string | null }[] = [];
   let styleRequests = 0;
+  let deletionChecksFailed = false;
   const pending: (() => void)[] = [];
 
   await page.route("**/*", async (route) => {
@@ -154,6 +158,19 @@ async function mockPublicNetwork(page: Page, hold = false) {
       if (type !== "REQ") return;
       requests.push(...(filters as Filter[]));
       const respond = () => {
+        if (
+          deletionChecksFailed &&
+          (filters as Filter[]).some((filter) => filter.kinds?.includes(5))
+        ) {
+          socket.send(
+            JSON.stringify([
+              "CLOSED",
+              subscription,
+              "error: deletion check failed",
+            ]),
+          );
+          return;
+        }
         const sent = new Set<string>();
         for (const filter of filters as Filter[]) {
           if (
@@ -184,7 +201,8 @@ async function mockPublicNetwork(page: Page, hold = false) {
         }
         socket.send(JSON.stringify(["EOSE", subscription]));
       };
-      if (hold) pending.push(respond);
+      if (typeof hold === "function" ? (filters as Filter[]).some(hold) : hold)
+        pending.push(respond);
       else respond();
     });
   });
@@ -197,6 +215,9 @@ async function mockPublicNetwork(page: Page, hold = false) {
     websocketMessages,
     get styleRequests() {
       return styleRequests;
+    },
+    failDeletionChecks() {
+      deletionChecksFailed = true;
     },
     release() {
       hold = false;
@@ -1003,6 +1024,247 @@ test("Search regression: disconnected relay reports incomplete results and Refre
   await expect(page.locator("#search-network-feedback")).toBeHidden();
 });
 
+test("Search regression: fresh listings render while the actual IndexedDB cache open is blocked", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  const blocker = await page.context().newPage();
+  try {
+    await blocker.route(`${origin}/__cache-blocker`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><html></html>",
+      }),
+    );
+    await blocker.goto(`${origin}/__cache-blocker`);
+    await expect(blocker.locator("script, #app")).toHaveCount(0);
+    expect(network.requests).toHaveLength(0);
+    await blocker.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("keyval-store", 1);
+        request.onupgradeneeded = () =>
+          request.result.createObjectStore("keyval");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      Reflect.set(window, "__releaseCacheBlocker", () => db.close());
+      Reflect.set(
+        window,
+        "__cacheUpgrade",
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open("keyval-store", 2);
+          request.onblocked = () =>
+            Reflect.set(window, "__cacheUpgradeBlocked", true);
+          request.onsuccess = () => {
+            request.result.close();
+            resolve();
+          };
+          request.onerror = () => reject(request.error);
+        }),
+      );
+    });
+    await blocker.waitForFunction(() =>
+      Reflect.get(window, "__cacheUpgradeBlocked"),
+    );
+    // Observe the real open request without replacing IndexedDB or its timing.
+    await page.addInitScript(() => {
+      const open = indexedDB.open.bind(indexedDB);
+      indexedDB.open = (name, version) => {
+        const request = open(name, version);
+        if (name === "keyval-store")
+          Reflect.set(window, "__cacheOpen", request);
+        return request;
+      };
+    });
+    await page.goto("/search/");
+    await page.waitForFunction(() => Reflect.has(window, "__cacheOpen"));
+    await expect(page.locator(".property-card")).toHaveCount(5);
+    await expect(page.locator("[data-loaded-count]")).toHaveText("5");
+    expect(
+      network.requests.some(
+        (filter) => filter.kinds?.includes(30402) && filter["#t"],
+      ),
+    ).toBe(true);
+    await expect(page.locator("#listing-grid")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(
+      await page.evaluate(() => Reflect.get(window, "__cacheOpen").readyState),
+    ).toBe("pending");
+    await blocker.evaluate(() =>
+      Reflect.get(window, "__releaseCacheBlocker")(),
+    );
+    await blocker.evaluate(() => Reflect.get(window, "__cacheUpgrade"));
+    await populated(page);
+    expect(
+      await page.evaluate(() => Reflect.get(window, "__cacheOpen").readyState),
+    ).toBe("done");
+  } finally {
+    await blocker.close();
+  }
+});
+
+for (const path of ["/", "/search/"]) {
+  for (const stage of [
+    "address refresh",
+    "address deletion",
+    "event deletion",
+  ]) {
+    test(`${path} progressively renders safe batches while ${stage} is pending and keeps filters interactive`, async ({
+      page,
+    }) => {
+      let heldAuthor = "";
+      const held = (filter: Filter) =>
+        Boolean(
+          filter.authors?.includes(heldAuthor) &&
+          (stage === "address refresh"
+            ? filter.kinds?.includes(30402) && filter["#d"]
+            : filter.kinds?.includes(5) &&
+              filter[stage === "address deletion" ? "#a" : "#e"]),
+        );
+      const network = await mockPublicNetwork(page, held);
+      const otherSecret = new Uint8Array(32).fill(8);
+      for (const index of [3, 4]) {
+        const original = network.fixtures[index];
+        network.fixtures[index] = finalizeEvent(
+          {
+            kind: original.kind,
+            created_at: original.created_at,
+            content: original.content,
+            tags: original.tags,
+          },
+          otherSecret,
+        );
+      }
+      heldAuthor = network.fixtures[3].pubkey;
+      expect(heldAuthor).not.toBe(network.fixtures[0].pubkey);
+
+      const suppressed = [
+        "Withdrawn property",
+        "Address-deleted property",
+        "Event-deleted property",
+      ];
+      for (const [index, title] of suppressed.entries()) {
+        const original = network.fixtures[index];
+        const listing = finalizeEvent(
+          {
+            kind: original.kind,
+            created_at: original.created_at + 1,
+            content: original.content,
+            tags: original.tags.map((tag) => {
+              if (tag[0] === "d") return ["d", `progressive-inactive-${index}`];
+              if (tag[0] === "title") return ["title", title];
+              return tag;
+            }),
+          },
+          network.secret,
+        );
+        network.fixtures.push(
+          listing,
+          finalizeEvent(
+            {
+              kind: index === 0 ? 30402 : 5,
+              created_at: listing.created_at + 1,
+              content: "Remove test listing",
+              tags:
+                index === 0
+                  ? [
+                      ...listing.tags.filter(([name]) => name !== "t"),
+                      ["status", "withdrawn"],
+                    ]
+                  : index === 1
+                    ? [
+                        [
+                          "a",
+                          `30402:${listing.pubkey}:progressive-inactive-${index}`,
+                        ],
+                      ]
+                    : [["e", listing.id]],
+            },
+            network.secret,
+          ),
+        );
+      }
+      network.fixtures.forEach((event) =>
+        expect(verifyEvent(event)).toBe(true),
+      );
+
+      // Record inserted headings, including cards removed before the next assertion.
+      await page.addInitScript(() => {
+        const titles: string[] = [];
+        Reflect.set(window, "__progressiveListingTitles", titles);
+        new MutationObserver((records) => {
+          for (const record of records) {
+            for (const node of record.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              if (node.matches(".property-card h3"))
+                titles.push(node.textContent!.trim());
+              for (const heading of node.querySelectorAll(".property-card h3"))
+                titles.push(heading.textContent!.trim());
+            }
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await page.goto(`${path}?lang=en`);
+      await expect.poll(() => network.requests.some(held)).toBe(true);
+      const grid = page.locator("#listing-grid");
+      const headings = grid.locator(".property-card h3");
+      await expect(headings).toHaveText([
+        "Dune cottage",
+        "Harbour apartment",
+        "Canal townhouse",
+      ]);
+      await expect(page.locator("[data-loaded-count]")).toHaveText("3");
+      await expect(grid).toHaveAttribute("aria-busy", "true");
+      for (const title of [
+        "Garden residence",
+        "Courtyard studio",
+        ...suppressed,
+      ])
+        await expect(
+          grid.locator(".property-card").filter({ hasText: title }),
+        ).toHaveCount(0);
+
+      await page.getByLabel("Sort", { exact: true }).selectOption("oldest");
+      const ready = ["Canal townhouse", "Harbour apartment", "Dune cottage"];
+      await expect(headings).toHaveText(ready);
+      const location = page.locator('#search-form [name="location"]');
+      await expect(location).toBeEnabled();
+      await location.fill("Utrecht");
+      if (path === "/search/") {
+        await page
+          .getByRole("button", { name: "Apply filters", exact: true })
+          .click();
+        await expect(headings).toHaveText(["Canal townhouse"]);
+        await expect(page.locator("[data-match-count]")).toHaveText("1");
+        await expect(page.locator("[data-loaded-count]")).toHaveText("3");
+        await location.fill("");
+        await page
+          .getByRole("button", { name: "Apply filters", exact: true })
+          .click();
+      }
+      await expect(headings).toHaveText(ready);
+      await location.fill("Rotterdam");
+      await expect(grid).toHaveAttribute("aria-busy", "true");
+
+      network.release();
+      await populated(page);
+      await expect(headings).toHaveText([
+        ...ready,
+        "Garden residence",
+        "Courtyard studio",
+      ]);
+      await expect(location).toHaveValue("Rotterdam");
+      const rendered = await page.evaluate(
+        () => Reflect.get(window, "__progressiveListingTitles") as string[],
+      );
+      for (const title of suppressed) expect(rendered).not.toContain(title);
+      expect(network.publications).toEqual([]);
+    });
+  }
+}
+
 test("Search regression: draft filters survive sort, currency events and network completion until applied", async ({
   page,
 }) => {
@@ -1188,6 +1450,82 @@ for (const action of ["refresh", "reload"]) {
     ).toHaveCount(0);
   });
 }
+
+test("Search regression: deletion-query failure preserves a fetched withdrawal but excludes unchecked new listings", async ({
+  page,
+}) => {
+  const network = await mockPublicNetwork(page);
+  await page.goto("/search/");
+  await populated(page);
+  const original = network.fixtures[0];
+  const withdrawn = finalizeEvent(
+    {
+      kind: original.kind,
+      created_at: original.created_at + 1,
+      content: original.content,
+      tags: [
+        ...original.tags.filter(([name]) => name !== "t"),
+        ["status", "withdrawn"],
+      ],
+    },
+    network.secret,
+  );
+  const unchecked = finalizeEvent(
+    {
+      kind: original.kind,
+      created_at: network.fixtures[4].created_at + 1,
+      content: original.content,
+      tags: original.tags.map((tag) => {
+        if (tag[0] === "d") return ["d", "unchecked-new-listing"];
+        if (tag[0] === "title") return ["title", "Unchecked new property"];
+        return tag;
+      }),
+    },
+    network.secret,
+  );
+  expect(verifyEvent(withdrawn)).toBe(true);
+  expect(verifyEvent(unchecked)).toBe(true);
+  network.fixtures[0] = withdrawn;
+  network.fixtures.push(unchecked);
+  network.failDeletionChecks();
+  await page.locator("#refresh").click();
+  for (const reload of [false, true]) {
+    if (reload) {
+      // No relay copy can repair a withdrawal missing from persisted state.
+      network.fixtures.splice(0);
+      await page.reload();
+    }
+    await expect(page.locator("#listing-grid")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    await expect(page.locator("[data-loaded-count]")).toHaveText("4");
+    await expect(page.locator(".property-card h3")).toHaveText([
+      "Courtyard studio",
+      "Garden residence",
+      "Dune cottage",
+      "Harbour apartment",
+    ]);
+    for (const title of ["Canal townhouse", "Unchecked new property"])
+      await expect(
+        page.locator(".property-card").filter({ hasText: title }),
+      ).toHaveCount(0);
+    await expect(page.locator("#search-network-feedback")).toBeVisible();
+    await expect(page.locator("#search-network-feedback")).toContainText(
+      "Results may be incomplete",
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(async (id) => {
+          const storageModule = "/src/storage.ts";
+          const { readLocal } = await import(storageModule);
+          const cached: Event[] = await readLocal("events", []);
+          return cached.some((event) => event.id === id);
+        }, withdrawn.id),
+      )
+      .toBe(true);
+  }
+});
 
 test("Search regression: untagged own-relay listings read on a profile do not leak into search", async ({
   page,

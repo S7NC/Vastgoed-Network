@@ -131,6 +131,7 @@ let bounds: MapLibre.LngLatBounds | undefined;
 let searchBusy = false;
 let searchExhausted = false;
 let searchReports: string[] = [];
+let searchCache: Promise<void> = Promise.resolve();
 let publishing = false;
 let identityGeneration = 0;
 let restoreAttempt = 0;
@@ -276,7 +277,7 @@ const publishingIdentity = createPublishingIdentity({
 });
 
 function merge(incoming: Event[]) {
-  if (!Array.isArray(incoming)) return;
+  if (!Array.isArray(incoming) || !incoming.length) return;
   const unique = new Map(events.map((event) => [event.id, event]));
   for (const event of incoming) {
     try {
@@ -315,10 +316,10 @@ function listings() {
   return latestListings(events).filter((listing) => !removed.has(listing.id));
 }
 
-async function loadDeletions(authors: string[]) {
+async function loadDeletions(authors: string[], source = events) {
   if (!authors.length) return;
   const authorSet = new Set(authors);
-  const candidates = events.filter(
+  const candidates = source.filter(
     (event) => event.kind === 30402 && authorSet.has(event.pubkey),
   );
   for (let i = 0; i < candidates.length; i += 10) {
@@ -939,30 +940,60 @@ async function loadSearch() {
   if (button) button.disabled = true;
   const refresh = document.querySelector<HTMLButtonElement>("#refresh");
   if (refresh) refresh.disabled = true;
+  let renderFrame = 0;
   try {
+    const batchReports = new Set<string>();
     const result = await discover(
       relays,
       until,
-      events.filter((event) => event.kind === 30402),
+      searchCache.then(() => events.filter((event) => event.kind === 30402)),
+      async (batch) => {
+        // Suppressing replacements are safe even if deletion checks are unavailable.
+        merge(
+          batch.filter(
+            (event) =>
+              parseListing(event)?.status !== "active" ||
+              !event.tags.some(
+                (tag) => tag[0] === "t" && DISCOVERY_TAGS.includes(tag[1]),
+              ),
+          ),
+        );
+        try {
+          // Keep unchecked listings out of shared state, including filter/price renders.
+          await loadDeletions(
+            batch.map((event) => event.pubkey),
+            batch,
+          );
+          merge(batch);
+        } catch {
+          batchReports.add("Deletion checks failed for some listings");
+        }
+        if (!renderFrame)
+          renderFrame = requestAnimationFrame(() => {
+            renderFrame = 0;
+            renderResults();
+          });
+      },
     );
-    merge(result.events);
-    searchReports = result.reports.filter((report) =>
-      /failed|limit/.test(report),
-    );
+    searchReports = [
+      ...result.reports.filter((report) => /failed|limit/.test(report)),
+      ...batchReports,
+    ];
     searchExhausted = result.nextUntil === null;
     if (result.nextUntil !== null) until = result.nextUntil;
-    await loadDeletions(
-      events
-        .filter((event) => event.kind === 30402)
-        .map((event) => event.pubkey),
+    void writeLocal("events", events).catch((error) =>
+      message(
+        error instanceof Error ? error.message : "Could not cache listings.",
+        true,
+      ),
     );
-    await writeLocal("events", events);
   } catch (error) {
     searchReports.push(
       "Could not finish refreshing listings. Results may be incomplete. Try Refresh latest.",
     );
     throw error;
   } finally {
+    cancelAnimationFrame(renderFrame);
     searchBusy = false;
     if (button) button.disabled = searchExhausted;
     if (refresh) refresh.disabled = false;
@@ -3597,6 +3628,20 @@ async function boot() {
   }
   if (!app) return;
   events = [];
+  if (page === "home" || page === "search") {
+    searchCache = readLocal<Event[]>("events", []).then((cached) => {
+      // Late cache entries must not evict fresh network results from the bounded store.
+      const fresh = events;
+      const freshIds = new Set(fresh.map((event) => event.id));
+      events = [];
+      merge(cached);
+      events = events.filter((event) => !freshIds.has(event.id));
+      merge(fresh);
+      renderResults();
+    });
+    initSearch();
+    return;
+  }
   merge(await readLocal<Event[]>("events", []));
   if (pubkey && page === "dashboard") {
     const key = pubkey;
@@ -3614,8 +3659,7 @@ async function boot() {
     }
   }
   updateIdentity();
-  if (page === "home" || page === "search") initSearch();
-  else if (page === "dashboard") {
+  if (page === "dashboard") {
     if (pubkey) await loadDashboard();
     else renderDashboard();
     if (location.hash === "#signin") openSignIn();
