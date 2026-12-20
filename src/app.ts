@@ -369,13 +369,12 @@ function card(listing: Listing) {
       <span class="card-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 18L18 6 M6 6h12v12"/></svg></span>
     </a>
     <div class="property-body">
-      ${(page === "home" || page === "search") && boostedAddresses.has(listing.address) ? '<span class="boost-advertising" data-i18n="Advertising">Advertising</span>' : ""}
+      ${(page === "home" || page === "search") && boostedAddresses.has(listing.address) ? '<span class="boost-advertising" data-i18n="Boosted" title="Paid placement">Boosted</span>' : ""}
       <p class="property-city">${escape(listing.location || "Location not supplied")}</p>
       <p class="price">${priceMarkup(listing)}</p>
       <h3><a href="${addressLink(listing)}">${escape(listing.title)}</a></h3>
       <ul class="property-facts">${listing.bedrooms !== null ? fact("M3 18v3 M21 18v3 M3 18h18V9H3z M3 13h18 M7 9V6h10v3", `${listing.bedrooms} ${listing.bedrooms === 1 ? "bed" : "beds"}`) : ""}${listing.bathrooms !== null ? fact("M3 12h18 M5 12V5a2 2 0 0 1 4 0 M4 12l1 7h14l1-7 M7 19v2 M17 19v2", `${listing.bathrooms} ${listing.bathrooms === 1 ? "bath" : "baths"}`) : ""}${listing.area !== null ? fact("M4 4h16v16H4z M8 16l8-8 M8 8h8v8", `${listing.area} m²`) : ""}</ul>
       <p class="property-footnote"><span>${escape(listing.propertyType || "Real estate")}</span><span>Published on Nostr</span></p>
-      ${page === "home" || page === "search" ? boostButton(listing) : ""}
     </div>
   </article>`;
 }
@@ -963,7 +962,7 @@ function renderResults() {
 async function startBoosts() {
   if (
     !boostFeatureEnabled ||
-    !["home", "search", "listing", "dashboard"].includes(page ?? "")
+    !["home", "search", "listing"].includes(page ?? "")
   )
     return;
   try {
@@ -984,6 +983,7 @@ async function startBoosts() {
 
 function boostButton(listing: Listing) {
   if (
+    page !== "listing" ||
     listing.status !== "active" ||
     listing.rawEvent.tags.some(
       (tag) =>
@@ -1993,7 +1993,6 @@ function renderDashboard() {
     );
     const info = row.querySelector(".client-property-info");
     if (item && info) {
-      boostListings.set(item.address, item);
       const priceLine = info.querySelector("p")!;
       priceLine.innerHTML = `<span data-user-content>${escape(item.location || t("Location not supplied"))}</span> · ${priceMarkup(item)}`;
       info.insertAdjacentHTML(
@@ -2004,7 +2003,7 @@ function renderDashboard() {
         .querySelector(".actions")
         ?.insertAdjacentHTML(
           "afterbegin",
-          `<a class="button-secondary button-small" href="${addressLink(item)}">View</a>${boostButton(item)}`,
+          `<a class="button-secondary button-small" href="${addressLink(item)}">View</a>`,
         );
     }
   });

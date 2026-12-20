@@ -190,9 +190,13 @@ async function mockNetwork(
     listingTimeout: false,
     noResults: new Set<string>(),
   };
-  const now = async () => page.evaluate(() => Math.floor(Date.now() / 1000));
+  // Socket handlers can outlive a document; mirror only explicit browser-clock advances.
+  let clockTime = epoch * 1000;
+  const now = () => Math.floor(clockTime / 1000);
   const pump = async () => {
+    clockTime += 16;
     await page.clock.runFor(16);
+    expect(await page.evaluate(() => Date.now())).toBe(clockTime);
   };
 
   await page.route("**/*", async (route) => {
@@ -292,7 +296,6 @@ async function mockNetwork(
         return;
       }
       expect(type).toBe("REQ");
-      await now(); // Synchronize every RPC with the paused browser clock, not a separate fixture clock.
       subscriptions.set(id, filters);
       for (const filter of filters as Filter[]) {
         reads.push({ url, filter });
@@ -369,11 +372,14 @@ async function mockNetwork(
         .toBe(count);
     },
     async advance(seconds: number) {
+      clockTime += seconds * 1000;
       await page.clock.fastForward(seconds * 1000);
       await pump();
     },
     async sendReceipt(event: Event) {
-      receipts.push(event);
+      // Relay history stores each ID once, even when live frames replay it.
+      if (!receipts.some((stored) => stored.id === event.id))
+        receipts.push(event);
       live.forEach((send) => send(event));
       await pump();
     },
@@ -460,13 +466,13 @@ test("Home resolves paid stable addresses outside discovery, excludes invalid ta
   ]);
   await expect(heroTitles(page).first()).toHaveText(title(edited));
   await expect(page.locator(".boost-advertising")).toHaveText([
-    "Advertising",
-    "Advertising",
+    "Boosted",
+    "Boosted",
   ]);
   await expect(page.locator("#home-spotlight")).not.toContainText(
     /Withdrawn|Deleted|Missing|Paid old revision/,
   );
-  await expect(page.locator("#listing-grid .boost-button")).toHaveCount(4);
+  await expect(page.locator(".boost-button")).toHaveCount(0);
   for (const target of [older, withdrawn, deleted, missing]) {
     expect(
       network.reads.some(
@@ -503,9 +509,7 @@ test("Home resolves paid stable addresses outside discovery, excludes invalid ta
     })
     .toBeGreaterThan(checks);
   await network.ads(0);
-  await expect(
-    page.locator(`button[data-boost-address="${address(network.organic[0])}"]`),
-  ).toBeEnabled();
+  await expect(page.locator(".boost-button")).toHaveCount(0);
   network.assertRouting();
 });
 
@@ -537,10 +541,18 @@ test("An empty fresh address read never promotes or invoices a cached active lis
   await expect(heroTitles(page)).toHaveText(
     network.organic.toReversed().map(title),
   );
-  // Let the paid hour end so the cached ordinary card can actually attempt checkout.
+  // Load a valid detail before making the fresh checkout read empty.
   await network.advance(3600);
-  const cta = page.locator(`button[data-boost-address="${address(target)}"]`);
-  await expect(cta).toBeEnabled();
+  network.mode.noResults.delete(address(target));
+  await page.goto(detailURL(target));
+  const cta = page.locator(".listing-footer-actions .boost-button");
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return cta.isEnabled();
+    })
+    .toBe(true);
+  network.mode.noResults.add(address(target));
   await cta.click();
   const checks = network.listingReads(target);
   await getInvoice(page).click();
@@ -565,7 +577,8 @@ test("A newer inactive relay revision overrides a cached active listing for quot
   await expect(headings(page)).toHaveText(
     network.organic.toReversed().map(title),
   );
-  const cta = page.locator(`button[data-boost-address="${address(target)}"]`);
+  await page.goto(detailURL(target));
+  const cta = page.locator(".listing-footer-actions .boost-button");
   await expect(cta).toBeEnabled();
   await cta.click();
   network.fixtures.splice(
@@ -588,6 +601,11 @@ test("A newer inactive relay revision overrides a cached active listing for quot
   await dialog(page)
     .getByRole("button", { name: "Close", exact: true })
     .click();
+  await page.goto("/?lang=en");
+  await expect(page.locator("#listing-grid")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   const checks = network.listingReads(target);
   await network.sendReceipt(paid(target));
   await expect
@@ -603,7 +621,7 @@ test("A newer inactive relay revision overrides a cached active listing for quot
       .filter((e) => e.id !== target.id)
       .map(title),
   );
-  await expect(cta).toBeHidden();
+  await expect(page.locator(".boost-button")).toHaveCount(0);
   expect(network.http).toEqual([]);
   network.assertRouting();
 });
@@ -619,6 +637,7 @@ test("Search applies boost priority before pagination while preserving organic s
     title(older),
     ...network.organic.toReversed().slice(0, 23).map(title),
   ]);
+  await expect(page.locator(".boost-button")).toHaveCount(0);
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(headings(page)).toHaveText(
     network.organic.toReversed().slice(23).map(title),
@@ -1003,22 +1022,44 @@ for (const failure of ["expired", "timeout", "closed", "invalid"] as const)
       .toBe(true);
     if (failure === "timeout") await network.advance(11);
     if (failure === "expired" || failure === "invalid") {
-      await expect(
-        page.locator("#listing-grid .boost-button").first(),
-      ).toBeEnabled();
       await network.sendReceipt(wrongProvider);
       await network.sendReceipt(forged);
-    } else
-      await expect(
-        page.locator("#listing-grid .boost-button").first(),
-      ).toBeDisabled();
+    }
     await network.ads(0);
+    await expect(page.locator(".boost-button")).toHaveCount(0);
     await expect(headings(page)).toHaveText(
       network.organic.toReversed().map(title),
     );
     expect(
       network.reads.some(({ filter }) => filter["#d"]?.includes(title(target))),
     ).toBe(false);
+    const before = network.reads.length;
+    await page.goto(detailURL(network.organic[0]));
+    const cta = page.locator(".listing-footer-actions .boost-button");
+    await expect(cta).toHaveCount(1);
+    await expect(cta).toBeVisible();
+    await expect
+      .poll(async () => {
+        await network.pump();
+        return network.reads
+          .slice(before)
+          .some(
+            ({ url, filter }) =>
+              url === receiptRelay &&
+              filter.limit === 100 &&
+              filter.kinds?.includes(9735),
+          );
+      })
+      .toBe(true);
+    if (failure === "timeout") await network.advance(11);
+    if (failure === "expired" || failure === "invalid")
+      await expect
+        .poll(async () => {
+          await network.pump();
+          return cta.isEnabled();
+        })
+        .toBe(true);
+    else await expect(cta).toBeDisabled();
     expect(network.http).toEqual([]);
     network.assertRouting();
   });
@@ -1052,55 +1093,53 @@ test("An unsupported plaintext invoice never exposes an invoice, QR or wallet li
   network.assertRouting();
 });
 
-test("Paused payments keep feed, detail and dashboard Boost buttons visible but disabled", async ({
-  page,
-}) => {
-  const network = await mockNetwork(page);
-  await page.route("**/src/boosts.ts*", async (route) => {
-    const response = await route.fetch();
-    const source = await response.text();
-    const expression = 'env.VITE_BOOST_PAYMENTS_ENABLED === "true"';
-    expect(source).toContain(expression);
-    await route.fulfill({
-      response,
-      body: source.replace(expression, "false"),
-    });
-  });
-  await page.goto("/?lang=en");
-  await expect
-    .poll(async () => {
-      await network.pump();
-      return page.locator("#listing-grid .boost-button").count();
-    })
-    .toBe(3);
-  for (const cta of await page.locator("#listing-grid .boost-button").all()) {
+for (const paymentsEnabled of [true, false])
+  test(`${paymentsEnabled ? "Enabled" : "Paused"} payments expose Boost only on individual published listings, never Home, Search or My Listings`, async ({
+    page,
+  }) => {
+    const network = await mockNetwork(page);
+    if (!paymentsEnabled)
+      await page.route("**/src/boosts.ts*", async (route) => {
+        const response = await route.fetch();
+        const source = await response.text();
+        const expression = 'env.VITE_BOOST_PAYMENTS_ENABLED === "true"';
+        expect(source).toContain(expression);
+        await route.fulfill({
+          response,
+          body: source.replace(expression, "false"),
+        });
+      });
+    for (const url of ["/?lang=en", "/search/?lang=en"]) {
+      await page.goto(url);
+      await expect(headings(page)).toHaveText(
+        network.organic.toReversed().map(title),
+      );
+      await expect(page.locator("#listing-grid")).toHaveAttribute(
+        "aria-busy",
+        "false",
+      );
+      await expect(page.locator(".boost-button")).toHaveCount(0);
+    }
+    await page.goto(detailURL(network.organic[0]));
+    await expect(page.locator(".boost-button")).toHaveCount(1);
+    const cta = page.locator(".listing-footer-actions .boost-button");
     await expect(cta).toBeVisible();
-    await expect(cta).toBeDisabled();
-    await expect(cta).toHaveText("Boost · 100 sats / hour");
-    await expect(cta).toHaveAttribute(
-      "title",
-      "Boost payments are not enabled yet.",
+    if (paymentsEnabled) await expect(cta).toBeEnabled();
+    else {
+      await expect(cta).toBeDisabled();
+      await expect(cta).toHaveText("Boost · 100 sats / hour");
+      await expect(cta).toHaveAttribute(
+        "title",
+        "Boost payments are not enabled yet.",
+      );
+    }
+    await page.evaluate(
+      (pubkey) => sessionStorage.setItem("vastgoed-pubkey", pubkey),
+      getPublicKey(authorSecret),
     );
-  }
-  await page.goto(detailURL(network.organic[0]));
-  await expect(
-    page.locator(".listing-footer-actions .boost-button"),
-  ).toBeVisible();
-  await expect(
-    page.locator(".listing-footer-actions .boost-button"),
-  ).toBeDisabled();
-  await page.evaluate(
-    (pubkey) => sessionStorage.setItem("vastgoed-pubkey", pubkey),
-    getPublicKey(authorSecret),
-  );
-  await page.goto("/dashboard/?lang=en");
-  const dashboardButtons = page.locator(".client-property-row .boost-button");
-  await expect(dashboardButtons).toHaveCount(3);
-  for (const cta of await dashboardButtons.all()) {
-    await expect(cta).toBeVisible();
-    await expect(cta).toBeDisabled();
-    await expect(cta).toHaveText("Boost · 100 sats / hour");
-  }
-  expect(network.http).toEqual([]);
-  network.assertRouting();
-});
+    await page.goto("/dashboard/?lang=en");
+    await expect(page.locator(".client-property-row")).toHaveCount(3);
+    await expect(page.locator(".boost-button")).toHaveCount(0);
+    expect(network.http).toEqual([]);
+    network.assertRouting();
+  });

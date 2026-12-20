@@ -83,7 +83,7 @@ export function renderHomeSpotlight(
     cards.push(`<li><a class="home-spotlight-card" href="${escape(href)}" data-listing-id="${escape(listing.id)}">
       ${image ? `<img class="home-spotlight-image" src="${escape(image)}" alt="" referrerpolicy="no-referrer" loading="eager" decoding="async">` : `<svg class="home-spotlight-placeholder" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M12 65V31L40 13l28 18v34H12Z M30 65V46a10 10 0 0 1 20 0v19 M8 31 40 9l32 22"/></svg>`}
       <div class="home-spotlight-copy">
-        ${options.boosted?.(listing) ? '<span class="boost-advertising" data-i18n="Advertising">Advertising</span>' : ""}
+        ${options.boosted?.(listing) ? '<span class="boost-advertising" data-i18n="Boosted" title="Paid placement">Boosted</span>' : ""}
         <span class="home-spotlight-kicker">${transaction}</span>
         <span class="home-spotlight-title" data-user-content>${escape(listing.title)}</span>
         <span class="home-spotlight-location" data-user-content>${escape([listing.location, listing.country].filter(Boolean).join(", "))}</span>
