@@ -16,6 +16,7 @@ import {
   BOOST_DEFAULT_RELAYS,
   BOOST_RECIPIENT,
   BOOST_RECIPIENT_NPUB,
+  type BoostPaymentErrorCode,
   type BoostPaymentResult,
   type BoostPlacement,
 } from "./boost-protocol";
@@ -89,12 +90,29 @@ const windowAt = (at = now()): BoostPlacement => ({
 const bolt11 = "lnbc1u1" + "q".repeat(200);
 const makeInvoice = (at = now()): BoostInvoice => ({
   bolt11,
+  binding: "invoice-hash",
   payment_hash: "f".repeat(64),
   expires_at: at + 600,
   raw_zap: "{}",
   zap_id: "1".repeat(64),
   address,
   listing_event_id: listing.id,
+});
+const makePaymentResult = (
+  invoice: BoostInvoice,
+  donation = false,
+  at = now(),
+): BoostPaymentResult => ({
+  donation,
+  payment: {
+    payment_hash: invoice.payment_hash,
+    address: invoice.address,
+    zap_id: invoice.zap_id,
+    listing_event_id: invoice.listing_event_id,
+    receipt_id: "3".repeat(64),
+    paid_at: at,
+  },
+  ...(donation ? {} : { starts_at: at, ends_at: at + 3600 }),
 });
 const source = readFileSync(new URL("./boosts.ts", import.meta.url), "utf8");
 
@@ -511,7 +529,13 @@ describe("direct boost configuration and receipt-backed view", () => {
     );
     keys.push(
       "Resume boost payment",
-      "Unable to get a verified Lightning invoice. No invoice is shown. You may try again explicitly.",
+      "Could not create an invoice. Try again.",
+      "Minibits is unavailable. Try again.",
+      "Minibits declined this invoice.",
+      "Minibits does not support this payment.",
+      "This invoice could not be verified.",
+      "Ends {time}",
+      "Ended {time}",
       "Could not copy the invoice. Select and copy the invoice text.",
     );
     for (const key of keys) {
@@ -561,6 +585,7 @@ type BrowserState = {
   loads: number;
   order: string[];
   reject: boolean;
+  errorCode?: BoostPaymentErrorCode;
   hold: boolean;
   aborted: boolean;
   resolve?: (invoice: BoostInvoice) => void;
@@ -617,13 +642,19 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
             }`;
               if (id === "\0boost-view-test/boost-payments")
                 return `
+            import { BoostPaymentError } from '/src/boost-protocol.ts';
             window.boostTest.loads++;
             export async function requestBoostInvoice(listing, relays, signal) {
               const s = window.boostTest;
               s.calls++; s.order.push('invoice');
               if (listing !== s.listing || relays[0] !== 'wss://relay.minibits.cash') throw new Error('Wrong context');
               signal.addEventListener('abort', () => { s.aborted = true; });
-              if (s.reject) throw new Error('Provider validation failed');
+              if (s.errorCode) {
+                const error = new BoostPaymentError(s.errorCode);
+                error.message = 'Private provider reason https://invoice.example/secret';
+                throw error;
+              }
+              if (s.reject) throw new Error('Private provider reason https://invoice.example/secret');
               if (s.hold) return new Promise(resolve => { s.resolve = resolve; });
               return s.invoice;
             }`;
@@ -727,6 +758,393 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       );
     }
 
+    async function expectInvalidInvoice() {
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector("[data-boost-error]")
+            ?.getAttribute("data-error-code") === "invoice-invalid",
+      );
+      expect(await page.locator("[data-boost-error]").textContent()).toBe(
+        "This invoice could not be verified.",
+      );
+      expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
+        false,
+      );
+      expect(await page.locator("canvas").isVisible()).toBe(false);
+      expect(await page.locator("[data-boost-copy]").isVisible()).toBe(false);
+      expect(await page.locator("textarea").inputValue()).toBe("");
+      expect(
+        await page.locator("[data-boost-invoice] a").getAttribute("href"),
+      ).toBeNull();
+      expect(
+        await page.locator("[data-boost-status]").textContent(),
+      ).not.toMatch(/Boost active|Thanks for your donation/);
+      expect(
+        await page.locator("[data-boost-status-detail]").textContent(),
+      ).toBe("");
+      expect(await page.locator("[data-boost-get]").isVisible()).toBe(true);
+      expect(await page.locator("[data-boost-get]").isEnabled()).toBe(true);
+    }
+
+    it.each(["address", "zap_id", "listing_event_id", "payment_hash"] as const)(
+      "rejects a returned native hash already credited to another %s before exposing it",
+      async (field) => {
+        const invoice = {
+          ...makeInvoice(),
+          binding: "provider-receipt" as const,
+        };
+        const result = makePaymentResult(invoice);
+        result.payment[field] =
+          field === "address" ? address + "-foreign" : "2".repeat(64);
+        await page.evaluate(
+          ({ invoice, result }) => {
+            const s = window.boostTest;
+            s.invoice = invoice;
+            s.results[invoice.payment_hash] = result;
+          },
+          { invoice, result },
+        );
+        await page.click("[data-boost-address]");
+        await page.click("[data-boost-get]");
+        await expectInvalidInvoice();
+        await page.clock.fastForward(20000);
+        expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+        expect(
+          await page.evaluate(() =>
+            window.boostTest.client.placement(
+              window.boostTest.listing!.address,
+            ),
+          ),
+        ).toBeNull();
+        await page.evaluate(() => {
+          const s = window.boostTest;
+          s.invoice = {
+            ...s.invoice,
+            payment_hash: "4".repeat(64),
+            zap_id: "5".repeat(64),
+          };
+        });
+        await page.click("[data-boost-get]");
+        await page.waitForFunction(
+          () =>
+            !document.querySelector<HTMLElement>("[data-boost-invoice]")!
+              .hidden,
+        );
+        expect(await page.locator("[data-boost-status]").textContent()).toBe(
+          "Waiting for payment",
+        );
+        expect(await page.locator("[data-boost-error]").textContent()).toBe("");
+        expect(await page.evaluate(() => window.boostTest.calls)).toBe(2);
+      },
+    );
+
+    for (const donation of [false, true])
+      it.each([
+        "address",
+        "zap_id",
+        "listing_event_id",
+        "payment_hash",
+      ] as const)(
+        `revokes a waiting native invoice on a foreign %s ${donation ? "donation" : "paid receipt"} without attributing it`,
+        async (field) => {
+          await page.evaluate(() => {
+            window.boostTest.invoice.binding = "provider-receipt";
+          });
+          await openInvoice();
+          const invoice = await page.evaluate(() => window.boostTest.invoice);
+          const result = makePaymentResult(invoice, donation);
+          result.payment[field] =
+            field === "address" ? address + "-foreign" : "2".repeat(64);
+          await page.evaluate((result) => {
+            const s = window.boostTest;
+            s.results[s.invoice.payment_hash] = result;
+            s.notify();
+          }, result);
+          await expectInvalidInvoice();
+          const actions = await page.evaluate(() => {
+            let copies = 0;
+            Object.defineProperty(navigator, "clipboard", {
+              configurable: true,
+              value: {
+                async writeText() {
+                  copies++;
+                },
+              },
+            });
+            document
+              .querySelector<HTMLButtonElement>("[data-boost-copy]")!
+              .click();
+            const walletAllowed = document
+              .querySelector("[data-boost-invoice] a")!
+              .dispatchEvent(new MouseEvent("click", { cancelable: true }));
+            return { copies, walletAllowed };
+          });
+          expect(actions).toEqual({ copies: 0, walletAllowed: false });
+          await page.clock.fastForward(20000);
+          expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+          await page.click("[data-boost-close]");
+          expect(
+            await page.locator("[data-boost-address]").textContent(),
+          ).not.toBe("Resume boost payment");
+          await page.click("[data-boost-address]");
+          await expectInvalidInvoice();
+          expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+          await page.evaluate(() => {
+            const s = window.boostTest;
+            s.invoice = {
+              ...s.invoice,
+              payment_hash: "4".repeat(64),
+              zap_id: "5".repeat(64),
+            };
+          });
+          await page.click("[data-boost-get]");
+          await page.waitForFunction(
+            () =>
+              !document.querySelector<HTMLElement>("[data-boost-invoice]")!
+                .hidden,
+          );
+          expect(await page.locator("textarea").inputValue()).toBe(bolt11);
+          expect(await page.locator("[data-boost-error]").textContent()).toBe(
+            "",
+          );
+          expect(await page.locator("[data-boost-status]").textContent()).toBe(
+            "Waiting for payment",
+          );
+          expect(await page.evaluate(() => window.boostTest.calls)).toBe(2);
+          expect(
+            await page.evaluate(() =>
+              window.boostTest.client.placement(
+                window.boostTest.listing!.address,
+              ),
+            ),
+          ).toBeNull();
+        },
+      );
+
+    it("blocks a hash shared with another pending local request and preserves the original invoice", async () => {
+      await page.evaluate(() => {
+        window.boostTest.invoice.binding = "provider-receipt";
+      });
+      await openInvoice();
+      const original = await page.evaluate(() => ({
+        listing: window.boostTest.listing!,
+        invoice: window.boostTest.invoice,
+      }));
+      await page.click("[data-boost-close]");
+      await page.evaluate(() => {
+        const s = window.boostTest;
+        s.listing = {
+          ...s.listing!,
+          address: s.listing!.address + "-other",
+          id: "2".repeat(64),
+        };
+        s.invoice = {
+          ...s.invoice,
+          address: s.listing.address,
+          listing_event_id: s.listing.id,
+          zap_id: "6".repeat(64),
+        };
+        document.querySelector("main")!.innerHTML = s.client.button(s.listing);
+      });
+      await page.click("[data-boost-address]");
+      await page.click("[data-boost-get]");
+      await expectInvalidInvoice();
+      expect(await page.evaluate(() => window.boostTest.results)).toEqual({});
+      expect(
+        await page.evaluate(() => window.boostTest.client.placements()),
+      ).toEqual([]);
+      await page.clock.fastForward(20000);
+      expect(await page.evaluate(() => window.boostTest.calls)).toBe(2);
+      await page.evaluate(() => {
+        const s = window.boostTest;
+        s.invoice = {
+          ...s.invoice,
+          payment_hash: "4".repeat(64),
+          zap_id: "5".repeat(64),
+        };
+      });
+      await page.click("[data-boost-get]");
+      await page.waitForFunction(
+        () =>
+          !document.querySelector<HTMLElement>("[data-boost-invoice]")!.hidden,
+      );
+      expect(await page.locator("[data-boost-status]").textContent()).toBe(
+        "Waiting for payment",
+      );
+      await page.click("[data-boost-close]");
+      await page.evaluate((original) => {
+        const s = window.boostTest;
+        s.listing = original.listing;
+        s.invoice = original.invoice;
+        document.querySelector("main")!.innerHTML = s.client.button(s.listing);
+      }, original);
+      expect(await page.locator("[data-boost-address]").textContent()).toBe(
+        "Resume boost payment",
+      );
+      await page.click("[data-boost-address]");
+      await page.waitForFunction(
+        () =>
+          !document.querySelector<HTMLElement>("[data-boost-invoice]")!.hidden,
+      );
+      expect(await page.locator("textarea").inputValue()).toBe(
+        original.invoice.bolt11,
+      );
+      expect(await page.locator("[data-boost-error]").textContent()).toBe("");
+      expect(await page.evaluate(() => window.boostTest.calls)).toBe(3);
+    });
+
+    it("does not recycle an expired but unconfirmed local hash for a new zap", async () => {
+      await page.evaluate(() => {
+        window.boostTest.invoice.binding = "provider-receipt";
+      });
+      await openInvoice();
+      await page.click("[data-boost-close]");
+      await page.clock.fastForward(601000);
+      await page.evaluate(() => {
+        const s = window.boostTest;
+        s.invoice = {
+          ...s.invoice,
+          zap_id: "2".repeat(64),
+          expires_at: Math.floor(Date.now() / 1000) + 600,
+        };
+      });
+      await page.click("[data-boost-address]");
+      await page.click("[data-boost-get]");
+      await expectInvalidInvoice();
+      expect(await page.evaluate(() => window.boostTest.results)).toEqual({});
+      expect(await page.evaluate(() => window.boostTest.calls)).toBe(2);
+    });
+
+    it("keeps an independent active listing window without attributing a foreign receipt to the invoice", async () => {
+      await openInvoice();
+      const invoice = await page.evaluate(() => window.boostTest.invoice);
+      const at = await page.evaluate(() => Math.floor(Date.now() / 1000));
+      const result = makePaymentResult(
+        { ...invoice, address: address + "-foreign" },
+        false,
+        at,
+      );
+      const active = windowAt(at - 2600);
+      await page.evaluate(
+        ({ result, active }) => {
+          const s = window.boostTest;
+          s.results[s.invoice.payment_hash] = result;
+          s.placements = [active];
+          s.notify();
+        },
+        { result, active },
+      );
+      expect(await page.locator("[data-boost-status]").textContent()).toBe(
+        "Boost active",
+      );
+      expect(
+        await page.locator("[data-boost-status-detail]").textContent(),
+      ).toBe(
+        await page.evaluate(
+          (end) =>
+            `Ends ${new Date(end * 1000).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`,
+          active.ends_at,
+        ),
+      );
+      expect(
+        await page
+          .locator("[data-boost-error]")
+          .getAttribute("data-error-code"),
+      ).toBe("invoice-invalid");
+      expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
+        false,
+      );
+      expect(await page.locator("[data-boost-get]").isVisible()).toBe(false);
+      expect(
+        await page.evaluate(() => window.boostTest.client.placements()),
+      ).toEqual([active]);
+    });
+
+    for (const binding of ["invoice-hash", "provider-receipt"] as const)
+      it.each([false, true])(
+        `${binding} confirms only its matching receipt, donation=%s, without extending on replays`,
+        async (donation) => {
+          await page.evaluate((binding) => {
+            window.boostTest.invoice.binding = binding;
+          }, binding);
+          await openInvoice();
+          const invoice = await page.evaluate(() => window.boostTest.invoice);
+          const at = await page.evaluate(() => Math.floor(Date.now() / 1000));
+          const own = makePaymentResult(invoice, donation, at).payment;
+          const prior = {
+            ...own,
+            payment_hash: "0".repeat(64),
+            zap_id: "2".repeat(64),
+            receipt_id: "6".repeat(64),
+            paid_at: at - 10,
+          };
+          const payments = donation ? [prior, own] : [own];
+          await page.evaluate(async (payments) => {
+            const { accountBoostPayments } = await new Function(
+              "return import('/src/boost-protocol.ts')",
+            )();
+            const s = window.boostTest;
+            const ledger = accountBoostPayments(
+              payments,
+              Math.floor(Date.now() / 1000),
+            );
+            s.results = Object.fromEntries(ledger.results);
+            s.placements = ledger.placements;
+            s.notify();
+          }, payments);
+          const status = await page
+            .locator("[data-boost-status]")
+            .textContent();
+          expect(status).toBe(
+            donation ? "Thanks for your donation" : "Boost active",
+          );
+          const end = await page
+            .locator("[data-boost-status-detail]")
+            .textContent();
+          const placements = await page.evaluate(() =>
+            window.boostTest.client.placements(),
+          );
+          expect(placements).toHaveLength(1);
+          expect(placements[0].ends_at).toBe(
+            (donation ? prior.paid_at : at) + 3600,
+          );
+          await page.clock.fastForward(10000);
+          await page.evaluate(async (payments) => {
+            const { accountBoostPayments } = await new Function(
+              "return import('/src/boost-protocol.ts')",
+            )();
+            const s = window.boostTest;
+            const ledger = accountBoostPayments(
+              [...payments, ...payments],
+              Math.floor(Date.now() / 1000),
+            );
+            s.results = Object.fromEntries(ledger.results);
+            s.placements = ledger.placements;
+            s.notify();
+          }, payments);
+          expect(await page.locator("[data-boost-status]").textContent()).toBe(
+            status,
+          );
+          expect(
+            await page.locator("[data-boost-status-detail]").textContent(),
+          ).toBe(end);
+          expect(await page.locator("[data-boost-error]").textContent()).toBe(
+            "",
+          );
+          expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
+            false,
+          );
+          expect(await page.locator("[data-boost-get]").isVisible()).toBe(
+            false,
+          );
+          expect(
+            await page.evaluate(() => window.boostTest.client.placements()),
+          ).toEqual(placements);
+          expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+        },
+      );
+
     it("shares one 1000-address snapshot across repeated card rendering and DOM button refreshes", async () => {
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       const result = await page.evaluate(() => {
@@ -775,7 +1193,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       });
     });
 
-    it("opens safely without an invoice, shows tiny donation terms before checkout, then resumes the same invoice", async () => {
+    it("opens a compact accessible card without an invoice, then resumes the same invoice", async () => {
       await page.click("[data-boost-address]");
       expect(
         await page.evaluate(() => [
@@ -788,12 +1206,37 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         listing.title,
       );
       expect(await page.locator("dialog img").count()).toBe(0);
-      expect(await page.locator("[data-boost-price]").textContent()).toContain(
-        "100 sats / 1 hour · Recipient: vastgoed@minibits.cash",
+      expect(await page.locator("[data-boost-price]").innerText()).toMatch(
+        /100\s+sats\s+1 hour/,
       );
+      expect(
+        await page
+          .getByRole("heading", { name: "Boost listing", exact: true })
+          .count(),
+      ).toBe(1);
+      expect(
+        await page.getByRole("button", { name: "Close", exact: true }).count(),
+      ).toBe(1);
+      expect(
+        await page.locator("[data-boost-close]").getAttribute("aria-label"),
+      ).toBe("Close");
+      expect(await page.locator("[data-boost-status]").textContent()).toBe("");
+      expect(await page.locator("[data-boost-status]").isVisible()).toBe(false);
+      expect(await page.locator("[data-boost-get]").textContent()).toBe(
+        "Boost for 100 sats",
+      );
+      const initialText = (await page.locator("dialog").innerText())
+        .replace(listing.title, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      expect(initialText.length).toBeLessThan(200);
+      expect(initialText).not.toMatch(
+        /Choose Get|No payment is made automatically|Shared advertising|No guaranteed|Recipient:/,
+      );
+      expect(await page.locator(".boost-details[open]").count()).toBe(0);
       const fine = page.locator(".boost-fine-print").first();
       expect(await fine.textContent()).toBe(
-        "If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.",
+        "Payments during an active boost are donations, not extensions.",
       );
       expect(
         await fine.evaluate(
@@ -803,15 +1246,10 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         ),
       ).toBeLessThanOrEqual(0.8);
       expect(
-        await fine.evaluate(
-          (element) =>
-            !!(
-              element.compareDocumentPosition(
-                document.querySelector("[data-boost-get]")!,
-              ) & Node.DOCUMENT_POSITION_FOLLOWING
-            ),
+        await fine.evaluate((element) =>
+          parseFloat(getComputedStyle(element).fontSize),
         ),
-      ).toBe(true);
+      ).toBeGreaterThanOrEqual(12);
       await page.click("[data-boost-get]");
       await page.waitForFunction(
         () =>
@@ -823,6 +1261,11 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         "invoice",
       ]);
       expect(await page.locator("textarea").inputValue()).toBe(bolt11);
+      expect(await page.locator("textarea").isVisible()).toBe(false);
+      await page.getByText("Invoice details", { exact: true }).click();
+      expect(
+        await page.getByLabel("Lightning invoice", { exact: true }).isVisible(),
+      ).toBe(true);
       expect(
         await page.locator("textarea").getAttribute("readonly"),
       ).not.toBeNull();
@@ -844,12 +1287,175 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       );
       await page.click("[data-boost-address]");
       expect(await page.locator("textarea").inputValue()).toBe(bolt11);
+      expect(await page.locator("textarea").isVisible()).toBe(false);
       expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
       expect(
         await page.evaluate(() =>
           Object.keys(localStorage).filter((key) => /boost/i.test(key)),
         ),
       ).toEqual([]);
+    });
+
+    it("closes with Escape and returns keyboard focus without requesting payment", async () => {
+      await page.focus("[data-boost-address]");
+      await page.keyboard.press("Enter");
+      await page.focus("[data-boost-close]");
+      expect(
+        await page
+          .locator("[data-boost-close]")
+          .evaluate((element) => getComputedStyle(element).outlineStyle),
+      ).toBe("solid");
+      const size = await page.locator("[data-boost-get]").boundingBox();
+      expect(size!.height).toBeGreaterThanOrEqual(44);
+      await page.keyboard.press("Escape");
+      expect(await page.locator("dialog").count()).toBe(0);
+      expect(
+        await page
+          .locator("[data-boost-address]")
+          .evaluate((element) => document.activeElement === element),
+      ).toBe(true);
+      await page.clock.fastForward(30000);
+      expect(
+        await page.evaluate(() => [
+          window.boostTest.loads,
+          window.boostTest.calls,
+        ]),
+      ).toEqual([0, 0]);
+    });
+
+    it("visually limits long publisher titles to two lines without changing their text", async () => {
+      const title = `${listing.title} ${"Long publisher title ".repeat(100)}`;
+      await page.evaluate((title) => {
+        window.boostTest.listing!.title = title;
+      }, title);
+      await page.click("[data-boost-address]");
+      expect(await page.locator("[data-boost-title]").textContent()).toBe(
+        title,
+      );
+      const layout = await page
+        .locator("[data-boost-title]")
+        .evaluate((element) => ({
+          height: element.getBoundingClientRect().height,
+          lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+          overflow:
+            element.closest("dialog")!.scrollWidth >
+            element.closest("dialog")!.clientWidth,
+        }));
+      expect(layout.height).toBeLessThanOrEqual(layout.lineHeight * 2 + 1);
+      expect(layout.overflow).toBe(false);
+      expect(await page.locator("dialog img").count()).toBe(0);
+      expect(await page.evaluate(() => window.boostTest.calls)).toBe(0);
+    });
+
+    it.each([
+      ["provider-unavailable", "Minibits is unavailable. Try again."],
+      ["provider-rejected", "Minibits declined this invoice."],
+      ["provider-incompatible", "Minibits does not support this payment."],
+      ["invoice-invalid", "This invoice could not be verified."],
+      [undefined, "Could not create an invoice. Try again."],
+    ] as const)(
+      "shows a safe %s error until the next explicit attempt",
+      async (code, message) => {
+        await page.evaluate((code) => {
+          window.boostTest.errorCode = code;
+          window.boostTest.reject = true;
+        }, code);
+        await page.click("[data-boost-address]");
+        await page.click("[data-boost-get]");
+        await page.waitForFunction(
+          () => !!document.querySelector("[data-boost-error]")!.textContent,
+        );
+        const alert = page.getByRole("alert", { includeHidden: true });
+        expect(await alert.textContent()).toBe(message);
+        expect(await alert.getAttribute("data-error-code")).toBe(code ?? null);
+        expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
+          false,
+        );
+        expect(await page.locator("textarea").inputValue()).toBe("");
+        expect(
+          await page.locator("[data-boost-invoice] a").getAttribute("href"),
+        ).toBeNull();
+        expect(await page.locator("dialog").textContent()).not.toMatch(
+          /Private provider|invoice\.example|secret/,
+        );
+        await page.clock.fastForward(30000);
+        await page.evaluate(() => window.boostTest.notify());
+        expect(await alert.textContent()).toBe(message);
+        expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+        await page.evaluate(() => {
+          window.boostTest.errorCode = undefined;
+          window.boostTest.reject = false;
+          window.boostTest.hold = true;
+        });
+        await page.click("[data-boost-get]");
+        await page.waitForFunction(() => window.boostTest.calls === 2);
+        expect(await alert.textContent()).toBe("");
+        expect(await alert.getAttribute("data-error-code")).toBeNull();
+        expect(await page.locator("[data-boost-get]").textContent()).toBe(
+          "Creating invoice...",
+        );
+        expect(await page.locator("[data-boost-get]").isDisabled()).toBe(true);
+        await page.evaluate(() =>
+          window.boostTest.resolve!(window.boostTest.invoice),
+        );
+        await page.waitForFunction(
+          () =>
+            !document.querySelector<HTMLElement>("[data-boost-invoice]")!
+              .hidden,
+        );
+        expect(await page.locator("[data-boost-status]").textContent()).toBe(
+          "Waiting for payment",
+        );
+        expect(
+          await page.evaluate(() => window.boostTest.client.placements()),
+        ).toEqual([]);
+      },
+    );
+
+    it("updates all three locales without translating publisher content or replacing an invoice", async () => {
+      await page.evaluate(() => {
+        window.boostTest.listing!.title = "Boost listing";
+      });
+      await openInvoice();
+      for (const [language, dictionary] of [
+        ["nl", nl],
+        ["fr", fr],
+        ["de", de],
+      ] as const) {
+        await page.evaluate(async (language) => {
+          const { setLanguage } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          setLanguage(language);
+        }, language);
+        expect(await page.locator("h2").textContent()).toBe(
+          dictionary["Boost listing"],
+        );
+        expect(
+          await page.locator("[data-boost-close]").getAttribute("aria-label"),
+        ).toBe(dictionary.Close);
+        expect(await page.locator("[data-boost-status]").textContent()).toBe(
+          dictionary["Waiting for payment"],
+        );
+        expect(await page.locator(".boost-period").textContent()).toBe(
+          dictionary["{hours} hour"].replace("{hours}", "1"),
+        );
+        expect(await page.locator("[data-boost-title]").textContent()).toBe(
+          "Boost listing",
+        );
+        expect(
+          await page
+            .locator("[data-boost-title]")
+            .getAttribute("data-user-content"),
+        ).not.toBeNull();
+        expect(await page.locator("textarea").inputValue()).toBe(bolt11);
+        expect(
+          await page
+            .locator("dialog")
+            .evaluate((element) => element.scrollWidth <= element.clientWidth),
+        ).toBe(true);
+        expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+      }
     });
 
     it("revalidates the current listing on resume after 91 seconds and restores the same saved invoice", async () => {
@@ -867,7 +1473,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       await page.click("[data-boost-address]");
       await page.waitForFunction(() => window.boostTest.checks === 2);
       expect(await page.locator("[data-boost-status]").textContent()).toBe(
-        "Checking the current listing...",
+        "Checking listing...",
       );
       expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
         false,
@@ -959,12 +1565,12 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         await page.waitForFunction(() =>
           document
             .querySelector("[data-boost-status]")!
-            .textContent!.includes("not eligible for payment"),
+            .textContent!.includes("Listing could not be verified."),
         );
         await page.clock.fastForward(30000);
-        expect(
-          await page.locator("[data-boost-status]").textContent(),
-        ).toContain("not eligible for payment");
+        expect(await page.locator("[data-boost-status]").textContent()).toBe(
+          "Listing could not be verified.",
+        );
         expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
           false,
         );
@@ -1035,9 +1641,9 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         });
         if (action === "reopen") {
           expect(await page.locator("textarea").inputValue()).toBe(bolt11);
-          expect(
-            await page.locator("[data-boost-status]").textContent(),
-          ).toContain("Waiting for provider confirmation");
+          expect(await page.locator("[data-boost-status]").textContent()).toBe(
+            "Waiting for payment",
+          );
           expect(await page.locator("[data-boost-error]").textContent()).toBe(
             "",
           );
@@ -1170,7 +1776,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         await page.locator("[data-boost-invoice] a").getAttribute("href"),
       ).toBeNull();
       expect(await page.locator("[data-boost-status]").textContent()).toContain(
-        "already boosted",
+        "Boost active",
       );
       expect(await page.evaluate(() => window.boostTest.placementReads)).toBe(
         reads + 1,
@@ -1179,12 +1785,19 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         const s = window.boostTest;
         s.results[s.invoice.payment_hash] = {
           donation: true,
-          payment: { payment_hash: s.invoice.payment_hash },
-        } as BoostPaymentResult;
+          payment: {
+            payment_hash: s.invoice.payment_hash,
+            address: s.invoice.address,
+            zap_id: s.invoice.zap_id,
+            listing_event_id: s.invoice.listing_event_id,
+            receipt_id: "3".repeat(64),
+            paid_at: Math.floor(Date.now() / 1000),
+          },
+        };
         s.notify();
       });
       expect(await page.locator("[data-boost-status]").textContent()).toBe(
-        "Payment confirmed as a donation. Boost time was not extended.",
+        "Thanks for your donation",
       );
       expect(
         await page.evaluate(() => window.boostTest.client.placements()),
@@ -1209,20 +1822,34 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
           donation: false,
           starts_at: paid.starts_at,
           ends_at: paid.ends_at,
-          payment: { payment_hash: s.invoice.payment_hash },
-        } as BoostPaymentResult;
+          payment: {
+            payment_hash: s.invoice.payment_hash,
+            address: s.invoice.address,
+            zap_id: s.invoice.zap_id,
+            listing_event_id: s.invoice.listing_event_id,
+            receipt_id: paid.receipt_id,
+            paid_at: paid.starts_at,
+          },
+        };
         s.notify();
       }, paid);
       const confirmed = await page.locator("[data-boost-status]").textContent();
-      expect(confirmed).toMatch(/^Payment confirmed\. Boost:/);
+      expect(confirmed).toBe("Boost active");
+      const end = await page
+        .locator("[data-boost-status-detail]")
+        .textContent();
+      expect(end).toMatch(/^Ends /);
       expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
         false,
       );
       expect(await page.locator("[data-boost-get]").isVisible()).toBe(false);
       await page.clock.fastForward(3601000);
       expect(await page.locator("[data-boost-status]").textContent()).toBe(
-        confirmed,
+        "Boost ended",
       );
+      expect(
+        await page.locator("[data-boost-status-detail]").textContent(),
+      ).toBe(end!.replace(/^Ends /, "Ended "));
       expect(await page.locator("[data-boost-get]").isVisible()).toBe(true);
       expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
       await page.evaluate(() => {
@@ -1243,7 +1870,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         window.boostTest.notify();
       });
       expect(await page.locator("[data-boost-status]").textContent()).toContain(
-        "unconfirmed",
+        "Checking payments...",
       );
       expect(await page.locator("[data-boost-invoice]").isVisible()).toBe(
         false,
@@ -1255,7 +1882,10 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         window.boostTest.notify();
       });
       expect(await page.locator("[data-boost-status]").textContent()).toContain(
-        "Invoice expired. Payment is unconfirmed.",
+        "Invoice expired",
+      );
+      expect(await page.locator("[data-boost-get]").textContent()).toBe(
+        "New invoice",
       );
       await page.evaluate(() => {
         window.boostTest.invoice = {
@@ -1275,6 +1905,14 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       await page.click("[data-boost-address]");
       await page.click("[data-boost-get]");
       await page.waitForFunction(() => window.boostTest.calls === 1);
+      expect(await page.locator("[data-boost-get]").textContent()).toBe(
+        "Creating invoice...",
+      );
+      expect(await page.locator("[data-boost-get]").isDisabled()).toBe(true);
+      expect(
+        await page.locator("[data-boost-get]").getAttribute("aria-busy"),
+      ).toBe("true");
+      expect(await page.locator(".boost-spinner").isVisible()).toBe(true);
       await page.evaluate(() =>
         document
           .querySelector<HTMLButtonElement>("[data-boost-get]")!

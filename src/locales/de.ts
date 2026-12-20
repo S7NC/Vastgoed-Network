@@ -1309,39 +1309,44 @@ const de = {
   "Boost payments are not enabled yet.":
     "Boost-Zahlungen sind noch nicht aktiviert.",
   "Checking boost history...": "Boost-Verlauf wird geprüft...",
-  "Checking the current listing...": "Das aktuelle Inserat wird geprüft...",
-  "This listing is not eligible for payment until its current active status is verified.":
-    "Dieses Inserat ist erst zur Zahlung berechtigt, wenn sein aktueller aktiver Status verifiziert wurde.",
+  "Checking listing...": "Inserat wird geprüft...",
+  "Checking payments...": "Zahlungen werden geprüft...",
+  "Listing could not be verified.": "Inserat konnte nicht verifiziert werden.",
   Advertising: "Werbung",
   "Featured listings": "Hervorgehobene Inserate",
-  "Boost this listing": "Dieses Inserat boosten",
-  "{sats} sats / {hours} hour · Recipient: {recipient}":
-    "{sats} Sats / {hours} Stunde · Empfänger: {recipient}",
-  "If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.":
-    "Wenn dieses Inserat beim Zahlungseingang bereits geboostet ist, gilt Ihre Zahlung als Spende und fügt keine Boost-Zeit hinzu.",
-  "Shared advertising, not exclusive placement. No guaranteed impressions. Zap receipts and listing references are public. Closing does not cancel a Lightning invoice. Invoices stay in this tab only; paid boosts are restored from receipt history after reload.":
-    "Geteilte Werbung, keine exklusive Platzierung. Keine garantierten Aufrufe. Zap-Belege und Inseratsverweise sind öffentlich. Schließen storniert keine Lightning-Rechnung. Rechnungen bleiben nur in diesem Tab; bezahlte Boosts werden nach dem Neuladen aus dem Belegverlauf wiederhergestellt.",
-  "Choose Get Lightning invoice to begin. No payment is made automatically.":
-    "Wählen Sie Lightning-Rechnung anfordern. Es wird nicht automatisch bezahlt.",
-  "Boost history is incomplete. Payment is unconfirmed.":
-    "Der Boost-Verlauf ist unvollständig. Die Zahlung ist unbestätigt.",
-  "Payment confirmed as a donation. Boost time was not extended.":
-    "Zahlung als Spende bestätigt. Die Boost-Zeit wurde nicht verlängert.",
-  "Payment confirmed. Boost: {start} to {end}.":
-    "Zahlung bestätigt. Boost: {start} bis {end}.",
-  "This listing is already boosted. No early renewal is available.":
-    "Dieses Inserat ist bereits geboostet. Eine vorzeitige Erneuerung ist nicht möglich.",
+  "Boost listing": "Inserat boosten",
+  "{hours} hour": "{hours} Stunde",
+  "Featured in search and on the homepage.":
+    "In der Suche und auf der Startseite hervorgehoben.",
+  "Payments during an active boost are donations, not extensions.":
+    "Zahlungen während eines aktiven Boosts sind Spenden, keine Verlängerungen.",
+  "Public Nostr receipt.": "Öffentlicher Nostr-Beleg.",
+  "Payment details": "Zahlungsdetails",
+  "Invoice details": "Rechnungsdetails",
+  Recipient: "Empfänger",
+  "Thanks for your donation": "Vielen Dank für Ihre Spende",
+  "Boost active": "Boost aktiv",
+  "Boost ended": "Boost beendet",
+  "Ends {time}": "Bis {time}",
+  "Ended {time}": "Beendet am {time}",
   "This listing is no longer active.": "Dieses Inserat ist nicht mehr aktiv.",
-  "Invoice expired. Payment is unconfirmed. You may explicitly request a new invoice after checking history.":
-    "Rechnung abgelaufen. Die Zahlung ist unbestätigt. Nach Prüfung des Verlaufs können Sie ausdrücklich eine neue Rechnung anfordern.",
-  "Waiting for provider confirmation. Opening a wallet or copying an invoice does not confirm payment.":
-    "Warten auf Bestätigung des Zahlungsanbieters. Das Öffnen einer Wallet oder Kopieren einer Rechnung bestätigt keine Zahlung.",
+  "Invoice expired": "Rechnung abgelaufen",
+  "Waiting for payment": "Warten auf Zahlung",
   "Invoice expires in {seconds}s.": "Rechnung läuft in {seconds} s ab.",
-  "Unable to get a verified Lightning invoice. No invoice is shown. You may try again explicitly.":
-    "Keine verifizierte Lightning-Rechnung erhalten. Es wird keine Rechnung angezeigt. Sie können es ausdrücklich erneut versuchen.",
+  "Could not create an invoice. Try again.":
+    "Rechnung konnte nicht erstellt werden. Erneut versuchen.",
+  "Minibits is unavailable. Try again.":
+    "Minibits ist nicht verfügbar. Erneut versuchen.",
+  "Minibits declined this invoice.": "Minibits hat diese Rechnung abgelehnt.",
+  "Minibits does not support this payment.":
+    "Minibits unterstützt diese Zahlung nicht.",
+  "This invoice could not be verified.":
+    "Diese Rechnung konnte nicht verifiziert werden.",
   "Could not copy the invoice. Select and copy the invoice text.":
     "Die Rechnung konnte nicht kopiert werden. Markieren und kopieren Sie den Rechnungstext.",
-  "Get Lightning invoice": "Lightning-Rechnung anfordern",
+  "Boost for 100 sats": "Boosten für 100 Sats",
+  "Creating invoice...": "Rechnung wird erstellt...",
+  "New invoice": "Neue Rechnung",
   "Lightning invoice QR code": "QR-Code der Lightning-Rechnung",
   "Lightning invoice": "Lightning-Rechnung",
   "Copy invoice": "Rechnung kopieren",

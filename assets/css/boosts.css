@@ -25,35 +25,112 @@
   cursor: not-allowed;
 }
 .boost-dialog {
+  --forest: #173e35;
+  --brass: #a68b54;
   box-sizing: border-box;
-  width: min(460px, calc(100vw - 24px));
+  width: min(400px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
   overflow: auto;
-  padding: clamp(16px, 5vw, 28px);
+  padding: clamp(20px, 5vw, 28px);
   border: 1px solid var(--brass, #a68b54);
-  border-radius: 6px;
-  background: var(--surface, #fffefa);
-  color: var(--forest, #173e35);
+  border-radius: 12px;
+  background: #fffefa;
+  color: var(--forest);
+  box-shadow: 0 24px 80px #102e2840;
+  font-family: var(--sans, sans-serif);
+  font-size: 0.875rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .boost-dialog::backdrop {
   background: #173e3599;
 }
-.boost-dialog h2 {
-  font-size: 1.6rem;
-  margin-top: 0;
+.boost-dialog .boost-header {
+  position: relative;
+  padding-right: 36px;
 }
-.boost-dialog p {
-  line-height: 1.5;
+.boost-dialog .boost-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.boost-kicker svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--brass);
+}
+.boost-dialog .boost-header h2 {
+  display: block;
+  margin: 0 0 12px;
+  font-family: var(--serif, Georgia, serif);
+  font-size: 1.875rem;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.boost-dialog .boost-listing {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0 0 12px;
+  color: #52635b;
+  font-size: 0.8125rem;
+}
+.boost-price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-top: 20px;
+  border-top: 1px solid #e6e5db;
+}
+.boost-price strong {
+  font-size: 3rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.06em;
+}
+.boost-price .boost-period {
+  align-self: center;
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid #ddd6c3;
+  border-radius: 20px;
+  background: #f5efdf;
+  font-size: 0.75rem;
+}
+.boost-dialog .boost-benefit {
+  margin: 12px 0 20px;
+  color: #52635b;
+  font-size: 0.8125rem;
 }
 .boost-dialog .boost-fine-print {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: #35534b;
-  margin: 8px 0;
+  margin: 16px 0 10px;
+}
+.boost-dialog [data-boost-status] {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.boost-dialog [data-boost-status-detail] {
+  margin: 0 0 12px;
+  color: #52635b;
+  font-size: 0.75rem;
+}
+.boost-dialog [data-boost-error] {
+  margin: 0 0 12px;
+  color: #8e3026;
 }
 .boost-dialog [data-boost-status]:empty,
+.boost-dialog [data-boost-status-detail]:empty,
 .boost-dialog [data-boost-error]:empty,
 .boost-dialog [data-boost-countdown]:empty {
   display: none;
@@ -61,9 +138,13 @@
 .boost-dialog button,
 .boost-dialog a {
   box-sizing: border-box;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   max-width: 100%;
-  margin: 6px 0;
+  min-height: 44px;
+  margin: 0;
   padding: 10px 14px;
   border: 1px solid var(--brass, #a68b54);
   border-radius: 4px;
@@ -71,13 +152,68 @@
   color: inherit;
   font: inherit;
   white-space: normal;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.boost-dialog .boost-primary {
+  width: 100%;
+  border-color: var(--brass);
+  background: var(--forest);
+  color: #fffefa;
+  font-weight: 600;
+}
+.boost-dialog .boost-primary:hover:not(:disabled) {
+  background: #245448;
+}
+.boost-dialog [data-boost-close] {
+  position: absolute;
+  top: -10px;
+  right: -14px;
+  width: 44px;
+  padding: 10px;
+  border-color: transparent;
+  border-radius: 50%;
+}
+.boost-dialog [data-boost-close]:hover {
+  background: #f5efdf;
+}
+.boost-dialog [data-boost-close] svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 .boost-dialog button:disabled {
-  opacity: 0.55;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.boost-spinner {
+  display: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fffefa66;
+  border-top-color: #fffefa;
+  border-radius: 50%;
+  animation: boost-spin 0.8s linear infinite;
+}
+[data-boost-get][aria-busy="true"] .boost-spinner {
+  display: inline-block;
+}
+@keyframes boost-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boost-spinner {
+    animation: none;
+  }
 }
 .boost-dialog :focus-visible,
 .boost-button:focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--brass, #a68b54);
   outline-offset: 3px;
 }
 .boost-dialog canvas {
@@ -85,25 +221,58 @@
   width: 256px !important;
   height: auto !important;
   max-width: 100%;
-  margin: 16px auto;
+  margin: 12px auto;
 }
 .boost-dialog label {
   display: block;
+  font-size: 0.75rem;
 }
 .boost-dialog textarea {
   box-sizing: border-box;
   display: block;
   width: 100%;
   min-width: 0;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #a68b54;
+  border-radius: 4px;
+  background: #fffefa;
+  color: var(--forest);
   resize: vertical;
   font: 12px monospace;
   overflow-wrap: anywhere;
   word-break: break-all;
 }
-.boost-actions {
+.boost-invoice-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 8px 0;
+  font-size: 0.75rem;
+}
+.boost-dialog [data-boost-copy] {
+  padding: 6px 10px;
+  font-size: 0.75rem;
+}
+.boost-details {
+  margin-top: 8px;
+  color: #35534b;
+  font-size: 0.75rem;
+}
+.boost-details summary {
+  width: fit-content;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.boost-details p {
+  margin: 6px 0;
+}
+.boost-recipient {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .boost-dialog [hidden],
 .boost-button[hidden] {

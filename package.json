@@ -24,6 +24,7 @@
     "test": "vitest run src",
     "test:browser": "playwright test",
     "test:boosts": "playwright test --config playwright.boost.config.ts",
+    "test:boosts:production": "playwright test --config playwright.boost-production.config.ts",
     "check:theme": "gscan . --verbose",
     "generate:brand": "node scripts/generate-brand-assets.mjs",
     "generate:presskit": "node scripts/generate-presskit.mjs",

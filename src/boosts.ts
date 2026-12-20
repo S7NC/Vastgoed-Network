@@ -3,13 +3,15 @@ import {
   BOOST_DEFAULT_RELAYS,
   BOOST_DURATION,
   BOOST_RECIPIENT,
+  BoostPaymentError,
   boostAddress,
+  type BoostPaymentErrorCode,
   type BoostPlacement,
 } from "./boost-protocol";
 import { createBoostHistory, type BoostHistory } from "./boost-history";
 import type { BoostInvoice } from "./boost-payments";
 import type { Listing } from "./model";
-import { t, translate } from "./i18n";
+import { getLocale, t, translate } from "./i18n";
 import "../assets/css/boosts.css";
 
 export type { BoostPlacement } from "./boost-protocol";
@@ -39,6 +41,12 @@ const escape = (value: string) =>
   );
 const label = (source: string) =>
   `<span data-i18n="${escape(source)}">${escape(t(source))}</span>`;
+const paymentErrors: Record<BoostPaymentErrorCode, string> = {
+  "provider-unavailable": "Minibits is unavailable. Try again.",
+  "provider-rejected": "Minibits declined this invoice.",
+  "provider-incompatible": "Minibits does not support this payment.",
+  "invoice-invalid": "This invoice could not be verified.",
+};
 
 function relayURL(value: string): string {
   const url = new URL(value);
@@ -98,6 +106,15 @@ const invoiceShape = (value: string) =>
   value.length >= 40 &&
   value.length <= 12000 &&
   /^lnbc[0-9]+[munp]?1[02-9ac-hj-np-z]+$/.test(value);
+type InvoiceContext = Pick<
+  BoostInvoice,
+  "payment_hash" | "address" | "zap_id" | "listing_event_id"
+>;
+const samePaymentContext = (invoice: InvoiceContext, other: InvoiceContext) =>
+  invoice.payment_hash === other.payment_hash &&
+  invoice.address === other.address &&
+  invoice.zap_id === other.zap_id &&
+  invoice.listing_event_id === other.listing_event_id;
 
 export function createBoosts(options: {
   onChange: () => void;
@@ -108,6 +125,8 @@ export function createBoosts(options: {
 }): BoostClient {
   const config = checkedConfig(options.config ?? getBoostConfig());
   const invoices = new Map<string, BoostInvoice>();
+  const invoiceContexts = new Map<string, InvoiceContext>();
+  const unusableInvoices = new WeakSet<BoostInvoice>();
   let history: BoostHistory | undefined;
   let started = false;
   let disposed = false;
@@ -125,6 +144,7 @@ export function createBoosts(options: {
   let dialog: HTMLDialogElement | undefined;
   let dialogAddress = "";
   let error = "";
+  let errorCode: BoostPaymentErrorCode | undefined;
   let returnFocus: HTMLElement | null = null;
   let lastRotation = 0;
   let lastView = JSON.stringify([false, [], []]);
@@ -168,8 +188,23 @@ export function createBoosts(options: {
   const placements = (): BoostPlacement[] =>
     [...activeWindows().values()].map((item) => ({ ...item }));
   const activeWindow = (address: string) => activeWindows().get(address);
+  function conflictingInvoice(invoice: BoostInvoice): boolean {
+    if (unusableInvoices.has(invoice)) return true;
+    const result = ready() ? history!.payment(invoice.payment_hash) : undefined;
+    const local = invoiceContexts.get(invoice.payment_hash);
+    if (
+      (result && !samePaymentContext(invoice, result.payment)) ||
+      (local && !samePaymentContext(invoice, local))
+    ) {
+      unusableInvoices.add(invoice);
+      return true;
+    }
+    return false;
+  }
   const payment = (invoice?: BoostInvoice) =>
-    ready() && invoice ? history!.payment(invoice.payment_hash) : undefined;
+    ready() && invoice && !conflictingInvoice(invoice)
+      ? history!.payment(invoice.payment_hash)
+      : undefined;
   function payable(address: string, invoice?: BoostInvoice): boolean {
     const listing = options.findListing(address);
     return (
@@ -177,6 +212,7 @@ export function createBoosts(options: {
       ready() &&
       listingStatus === undefined &&
       !!invoice &&
+      !conflictingInvoice(invoice) &&
       invoice.expires_at > unix() &&
       !payment(invoice) &&
       !activeWindow(address) &&
@@ -220,7 +256,10 @@ export function createBoosts(options: {
     const invoice = invoices.get(address);
     return {
       text: t(
-        invoice && invoice.expires_at > unix() && !payment(invoice)
+        invoice &&
+          !conflictingInvoice(invoice) &&
+          invoice.expires_at > unix() &&
+          !payment(invoice)
           ? "Resume boost payment"
           : "Boost · 100 sats / hour",
       ),
@@ -323,45 +362,32 @@ export function createBoosts(options: {
   }
 
   function statusText(invoice?: BoostInvoice): string {
-    if (!ready())
-      return t("Boost history is incomplete. Payment is unconfirmed.");
+    if (!ready()) return t("Checking payments...");
     const result = payment(invoice);
-    if (result?.donation)
-      return t("Payment confirmed as a donation. Boost time was not extended.");
+    if (result?.donation) return t("Thanks for your donation");
     if (result)
-      return t("Payment confirmed. Boost: {start} to {end}.", {
-        start: new Date(result.starts_at! * 1000).toLocaleString(),
-        end: new Date(result.ends_at! * 1000).toLocaleString(),
-      });
-    if (activeWindow(dialogAddress))
-      return t(
-        "This listing is already boosted. No early renewal is available.",
-      );
-    if (listingStatus === "checking")
-      return t("Checking the current listing...");
+      return result.ends_at! > unix() ? t("Boost active") : t("Boost ended");
+    if (activeWindow(dialogAddress)) return t("Boost active");
+    if (invoice && conflictingInvoice(invoice)) return "";
+    if (listingStatus === "checking") return t("Checking listing...");
     if (listingStatus === "ineligible")
-      return t(
-        "This listing is not eligible for payment until its current active status is verified.",
-      );
+      return t("Listing could not be verified.");
     const listing = options.findListing(dialogAddress);
     if (!listing || !activeListing(listing))
       return t("This listing is no longer active.");
-    if (invoice && invoice.expires_at <= unix())
-      return t(
-        "Invoice expired. Payment is unconfirmed. You may explicitly request a new invoice after checking history.",
-      );
-    if (invoice)
-      return t(
-        "Waiting for provider confirmation. Opening a wallet or copying an invoice does not confirm payment.",
-      );
-    return t(
-      "Choose Get Lightning invoice to begin. No payment is made automatically.",
-    );
+    if (invoice && invoice.expires_at <= unix()) return t("Invoice expired");
+    if (invoice) return t("Waiting for payment");
+    return "";
   }
 
   function renderDialog(): void {
     if (!dialog || disposed) return;
     const invoice = invoices.get(dialogAddress);
+    const conflict = !!invoice && conflictingInvoice(invoice);
+    if (conflict && !request) {
+      errorCode = "invoice-invalid";
+      error = paymentErrors[errorCode];
+    }
     const result = payment(invoice);
     const listing = options.findListing(dialogAddress);
     const active = activeWindow(dialogAddress);
@@ -370,18 +396,42 @@ export function createBoosts(options: {
       if (element.textContent !== text) element.textContent = text;
     };
     setText("[data-boost-status]", statusText(invoice));
+    const end =
+      ready() && !result?.donation && (result?.ends_at ?? active?.ends_at);
+    setText(
+      "[data-boost-status-detail]",
+      end
+        ? t(end > unix() ? "Ends {time}" : "Ended {time}", {
+            time: new Date(end * 1000).toLocaleString(getLocale(), {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          })
+        : "",
+    );
     setText("[data-boost-error]", t(error));
     setText(
-      "[data-boost-price]",
-      t("{sats} sats / {hours} hour · Recipient: {recipient}", {
-        sats: BOOST_AMOUNT_MSAT / 1000,
-        hours: BOOST_DURATION / 3600,
-        recipient: BOOST_RECIPIENT,
-      }),
+      ".boost-period",
+      t("{hours} hour", { hours: BOOST_DURATION / 3600 }),
     );
+    const alert = dialog.querySelector<HTMLElement>("[data-boost-error]")!;
+    if (errorCode) alert.dataset.errorCode = errorCode;
+    else delete alert.dataset.errorCode;
     const get = dialog.querySelector<HTMLButtonElement>("[data-boost-get]")!;
+    setText(
+      "[data-boost-get-label]",
+      request
+        ? t("Creating invoice...")
+        : invoice && !result && (conflict || invoice.expires_at <= unix())
+          ? t("New invoice")
+          : t("Boost for 100 sats"),
+    );
+    get.setAttribute("aria-busy", String(!!request));
     get.hidden =
-      !!active || !!(invoice && !result && invoice.expires_at > unix());
+      !!active ||
+      !!(invoice && !conflict && !result && invoice.expires_at > unix());
     get.disabled =
       !!request ||
       !!refreshing ||
@@ -448,12 +498,17 @@ export function createBoosts(options: {
     const known = invoices.get(address);
     if (
       activeWindow(address) ||
-      (known && !payment(known) && known.expires_at > unix())
+      (known &&
+        !conflictingInvoice(known) &&
+        !payment(known) &&
+        known.expires_at > unix())
     )
       return;
     const controller = new AbortController();
     request = controller;
+    if (known && conflictingInvoice(known)) invoices.delete(address);
     error = "";
+    errorCode = undefined;
     renderDialog();
     try {
       if (!(await history.refresh()) || !ready()) throw new Error();
@@ -501,12 +556,24 @@ export function createBoosts(options: {
         invoice.expires_at <= unix()
       )
         throw new Error();
+      if (conflictingInvoice(invoice))
+        throw new BoostPaymentError("invoice-invalid");
       invoices.set(address, invoice);
+      // Retain hash ownership even after expiry: a missing receipt is not nonpayment.
+      invoiceContexts.set(invoice.payment_hash, {
+        payment_hash: invoice.payment_hash,
+        address: invoice.address,
+        zap_id: invoice.zap_id,
+        listing_event_id: invoice.listing_event_id,
+      });
       refreshAt = Date.now() + 5000;
-    } catch {
-      if (!disposed && !controller.signal.aborted && dialog === current)
-        error =
-          "Unable to get a verified Lightning invoice. No invoice is shown. You may try again explicitly.";
+    } catch (cause) {
+      if (!disposed && !controller.signal.aborted && dialog === current) {
+        errorCode = cause instanceof BoostPaymentError ? cause.code : undefined;
+        error = errorCode
+          ? paymentErrors[errorCode]
+          : "Could not create an invoice. Try again.";
+      }
     } finally {
       if (request === controller) request = undefined;
       if (!disposed) changed();
@@ -520,6 +587,7 @@ export function createBoosts(options: {
     refreshing = undefined;
     listingStatus = undefined;
     error = "";
+    errorCode = undefined;
     current?.remove();
     returnFocus?.focus();
     returnFocus = null;
@@ -533,20 +601,31 @@ export function createBoosts(options: {
     dialog = document.createElement("dialog");
     dialog.className = "boost-dialog";
     dialog.setAttribute("aria-labelledby", "boost-dialog-title");
-    dialog.innerHTML = `<h2 id="boost-dialog-title">${label("Boost this listing")}</h2>
-      <p data-boost-title data-user-content></p><p data-boost-price></p>
-      <p class="boost-fine-print">${label("If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.")}</p>
-      <p class="boost-fine-print">${label("Shared advertising, not exclusive placement. No guaranteed impressions. Zap receipts and listing references are public. Closing does not cancel a Lightning invoice. Invoices stay in this tab only; paid boosts are restored from receipt history after reload.")}</p>
+    dialog.innerHTML = `<header class="boost-header">
+        <p class="boost-kicker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-8z"/></svg>Vastgoed</p>
+        <button type="button" data-boost-close aria-label="${escape(t("Close"))}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        <h2 id="boost-dialog-title">${label("Boost listing")}</h2>
+      </header>
+      <p class="boost-listing" data-boost-title data-user-content></p>
+      <div class="boost-price" data-boost-price><strong>${BOOST_AMOUNT_MSAT / 1000}</strong> <span>sats</span><span class="boost-period"></span></div>
+      <p class="boost-benefit">${label("Featured in search and on the homepage.")}</p>
       <p data-boost-status role="status" aria-live="polite"></p>
-      <p data-boost-countdown></p><p data-boost-error role="alert"></p>
-      <button type="button" data-boost-get>${label("Get Lightning invoice")}</button>
+      <p data-boost-status-detail></p>
+      <p data-boost-error role="alert"></p>
+      <button type="button" class="boost-primary" data-boost-get><span class="boost-spinner" aria-hidden="true"></span><span data-boost-get-label></span></button>
       <div data-boost-invoice hidden>
         <canvas role="img" aria-label="${escape(t("Lightning invoice QR code"))}" hidden></canvas>
-        <label>${label("Lightning invoice")}<textarea readonly spellcheck="false" rows="3"></textarea></label>
-        <div class="boost-actions"><button type="button" data-boost-copy>${label("Copy invoice")}</button>
-        <a>${label("Open wallet")}</a></div>
+        <a class="boost-primary">${label("Open wallet")}</a>
+        <div class="boost-invoice-tools"><button type="button" data-boost-copy>${label("Copy invoice")}</button><span data-boost-countdown></span></div>
+        <details class="boost-details"><summary>${label("Invoice details")}</summary>
+          <label>${label("Lightning invoice")}<textarea readonly spellcheck="false" rows="3"></textarea></label>
+        </details>
       </div>
-      <button type="button" data-boost-close>${label("Close")}</button>`;
+      <p class="boost-fine-print">${label("Payments during an active boost are donations, not extensions.")}</p>
+      <details class="boost-details"><summary>${label("Payment details")}</summary>
+        <p class="boost-recipient">${label("Recipient")} <span data-user-content>${BOOST_RECIPIENT}</span></p>
+        <p>${label("Public Nostr receipt.")}</p>
+      </details>`;
     dialog.querySelector<HTMLElement>("[data-boost-title]")!.textContent =
       listing.title;
     dialog.querySelector("[data-boost-get]")!.addEventListener("click", () => {
@@ -565,6 +644,7 @@ export function createBoosts(options: {
           await navigator.clipboard.writeText(invoice!.bolt11);
         } catch {
           if (dialog === current) {
+            errorCode = undefined;
             error =
               "Could not copy the invoice. Select and copy the invoice text.";
             renderDialog();
@@ -610,6 +690,9 @@ export function createBoosts(options: {
       dialog
         .querySelector("canvas")!
         .setAttribute("aria-label", t("Lightning invoice QR code"));
+      dialog
+        .querySelector("[data-boost-close]")!
+        .setAttribute("aria-label", t("Close"));
     }
     refreshButtons();
     renderDialog();
@@ -626,6 +709,7 @@ export function createBoosts(options: {
     snapshot.windows.clear();
     closeDialog();
     invoices.clear();
+    invoiceContexts.clear();
     if (typeof document !== "undefined")
       document.removeEventListener("click", click);
     if (typeof window !== "undefined") {

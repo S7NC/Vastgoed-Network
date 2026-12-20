@@ -43,14 +43,17 @@ const headings = (page: Page) =>
 const heroTitles = (page: Page) =>
   page.locator("#home-spotlight .home-spotlight-title");
 const dialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Boost this listing", exact: true });
+  page.getByRole("dialog", { name: "Boost listing", exact: true });
 const invoice = (page: Page) =>
-  dialog(page).getByLabel("Lightning invoice", { exact: true });
-const getInvoice = (page: Page) =>
-  dialog(page).getByRole("button", {
-    name: "Get Lightning invoice",
-    exact: true,
-  });
+  dialog(page).locator("[data-boost-invoice] textarea");
+const getInvoice = (page: Page) => dialog(page).locator("[data-boost-get]");
+async function expandInvoice(page: Page) {
+  await expect(dialog(page).locator("[data-boost-invoice]")).toBeVisible();
+  await dialog(page).getByText("Invoice details", { exact: true }).click();
+  await expect(
+    dialog(page).getByLabel("Lightning invoice", { exact: true }),
+  ).toBeVisible();
+}
 const detailURL = (event: Event) =>
   `/listing/?lang=en&address=${nip19.naddrEncode({ kind: 30402, pubkey: event.pubkey, identifier: tag(event, "d") })}`;
 
@@ -104,7 +107,12 @@ function zap(target: Event, at: number): string {
   );
 }
 
-function makeInvoice(raw: string, at: number, missingHash = false): string {
+function makeInvoice(
+  raw: string,
+  at: number,
+  missingHash = false,
+  binding: "invoice-hash" | "provider-receipt" = "invoice-hash",
+): string {
   return bolt11.sign(
     bolt11.encode({
       millisatoshis: "100000",
@@ -115,10 +123,12 @@ function makeInvoice(raw: string, at: number, missingHash = false): string {
           ? [
               {
                 tagName: "description" as const,
-                data: "Invalid: missing h commitment",
+                data: "Unsupported plaintext description",
               },
             ]
-          : [{ tagName: "purpose_commit_hash" as const, data: digest(raw) }]),
+          : binding === "provider-receipt"
+            ? [{ tagName: "description" as const, data: "" }]
+            : [{ tagName: "purpose_commit_hash" as const, data: digest(raw) }]),
         { tagName: "expire_time", data: 600 },
       ],
     }),
@@ -176,6 +186,7 @@ async function mockNetwork(
   const mode = {
     history: "ok" as "ok" | "timeout" | "closed",
     missingHash: false,
+    binding: "invoice-hash" as "invoice-hash" | "provider-receipt",
     listingTimeout: false,
     noResults: new Set<string>(),
   };
@@ -232,7 +243,7 @@ async function mockNetwork(
     ]);
     expect(url.searchParams.get("amount")).toBe("100000");
     expect(url.searchParams.get("lnurl")).toBe(lnurl);
-    const pr = makeInvoice(raw, at, mode.missingHash);
+    const pr = makeInvoice(raw, at, mode.missingHash, mode.binding);
     callbacks.push({ raw, pr, at });
     return route.fulfill({ json: { pr } });
   });
@@ -687,141 +698,194 @@ test("Four receipt-backed advertisers rotate through three hero slots and reconn
 });
 
 for (const width of [1280, 320])
-  test(`${width}px guest checkout is explicit, resumable, and activated only by a paid receipt`, async ({
-    page,
-    context,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    const network = await mockNetwork(page);
-    const target = network.organic[0];
-    await page.goto(detailURL(target));
-    const cta = page.locator(".listing-footer-actions .boost-button");
-    await expect(cta).toBeEnabled();
-    await expect(page.locator("#site-navigation [data-connect]")).toHaveText(
-      "Sign In",
-    );
-    await cta.click();
-    await expect(dialog(page)).toContainText(
-      "No payment is made automatically",
-    );
-    await expect(dialog(page)).toContainText(
-      "100 sats / 1 hour · Recipient: vastgoed@minibits.cash",
-    );
-    const fine = dialog(page).locator(".boost-fine-print").first();
-    await expect(fine).toHaveText(
-      "If this listing is already boosted when your payment settles, your payment is a donation and adds no boost time.",
-    );
-    await expect(fine).toBeVisible();
-    const style = await fine.evaluate((node) => {
-      const s = getComputedStyle(node);
-      const luminance = (color: string) =>
-        color
-          .match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map(Number)
-          .map((v) => v / 255)
-          .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-      const a = luminance(s.color),
-        b = luminance(
-          getComputedStyle(node.closest("dialog")!).backgroundColor,
-        );
-      return {
-        rem:
-          parseFloat(s.fontSize) /
-          parseFloat(getComputedStyle(document.documentElement).fontSize),
-        opacity: s.opacity,
-        contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
-      };
+  for (const binding of ["invoice-hash", "provider-receipt"] as const)
+    test(`${width}px ${binding} guest checkout is explicit, resumable, and activated only by a paid receipt`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const network = await mockNetwork(page);
+      network.mode.binding = binding;
+      const target = network.organic[0];
+      await page.goto(detailURL(target));
+      const cta = page.locator(".listing-footer-actions .boost-button");
+      await expect(cta).toBeEnabled();
+      await expect(page.locator("#site-navigation [data-connect]")).toHaveText(
+        "Sign In",
+      );
+      await cta.click();
+      await expect(dialog(page).locator("[data-boost-status]")).toBeEmpty();
+      await expect(dialog(page).locator("[data-boost-status]")).toBeHidden();
+      await expect(getInvoice(page)).toHaveText("Boost for 100 sats");
+      await expect(dialog(page).locator("[data-boost-price]")).toHaveText(
+        /100\s+sats\s*1 hour/,
+      );
+      await expect(
+        dialog(page).getByRole("button", { name: "Close", exact: true }),
+      ).toHaveCount(1);
+      await expect(dialog(page).locator("[data-boost-close]")).toHaveAttribute(
+        "aria-label",
+        "Close",
+      );
+      const initialText = (await dialog(page).innerText())
+        .replace(/\s+/g, " ")
+        .trim();
+      expect(initialText.length).toBeLessThan(200);
+      expect(initialText).not.toMatch(
+        /Choose Get|No payment is made automatically|Shared advertising|No guaranteed|Recipient:/,
+      );
+      await expect(dialog(page).locator("details[open]")).toHaveCount(0);
+      const layout = await dialog(page).evaluate((node) => {
+        const heading = node.querySelector("h2")!.getBoundingClientRect();
+        const listing = node
+          .querySelector("[data-boost-title]")!
+          .getBoundingClientRect();
+        const close = node
+          .querySelector("[data-boost-close]")!
+          .getBoundingClientRect();
+        return {
+          width: node.getBoundingClientRect().width,
+          separated: listing.top >= heading.bottom,
+          closeTop: close.top < heading.bottom,
+        };
+      });
+      expect(layout.width).toBeLessThanOrEqual(400);
+      expect(layout.separated).toBe(true);
+      expect(layout.closeTop).toBe(true);
+      const fine = dialog(page).locator(".boost-fine-print").first();
+      await expect(fine).toHaveText(
+        "Payments during an active boost are donations, not extensions.",
+      );
+      await expect(fine).toBeVisible();
+      const style = await fine.evaluate((node) => {
+        const s = getComputedStyle(node);
+        const luminance = (color: string) =>
+          color
+            .match(/[\d.]+/g)!
+            .slice(0, 3)
+            .map(Number)
+            .map((v) => v / 255)
+            .map((v) =>
+              v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+            )
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const a = luminance(s.color),
+          b = luminance(
+            getComputedStyle(node.closest("dialog")!).backgroundColor,
+          );
+        return {
+          rem:
+            parseFloat(s.fontSize) /
+            parseFloat(getComputedStyle(document.documentElement).fontSize),
+          opacity: s.opacity,
+          contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+        };
+      });
+      expect(style.rem).toBeLessThanOrEqual(0.8);
+      expect(style.rem).toBeGreaterThanOrEqual(0.75);
+      expect(style.opacity).toBe("1");
+      expect(style.contrast).toBeGreaterThanOrEqual(4.5);
+      expect(network.http).toEqual([]);
+      await expect(invoice(page)).toBeHidden();
+      await getInvoice(page).click();
+      await expect(dialog(page).locator("[data-boost-invoice]")).toBeVisible();
+      await expect(invoice(page)).toBeHidden();
+      await expandInvoice(page);
+      const rawInvoice = await invoice(page).inputValue();
+      expect(network.callbacks).toHaveLength(1);
+      const callback = network.callbacks[0];
+      const decoded = bolt11.decode(rawInvoice);
+      expect(decoded.millisatoshis).toBe("100000");
+      if (binding === "invoice-hash")
+        expect(
+          decoded.tags.find((t) => t.tagName === "purpose_commit_hash")?.data,
+        ).toBe(digest(callback.raw));
+      else {
+        expect(
+          decoded.tags.filter((t) => t.tagName === "purpose_commit_hash"),
+        ).toEqual([]);
+        expect(
+          decoded.tags.find((t) => t.tagName === "description")?.data,
+        ).toBe("");
+      }
+      await expect(
+        dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+      ).toBeVisible();
+      await expect
+        .poll(() => dialog(page).locator("canvas").getAttribute("width"))
+        .toBe("256");
+      await expect(
+        dialog(page).getByRole("link", { name: "Open wallet" }),
+      ).toHaveAttribute("href", `lightning:${rawInvoice}`);
+      await dialog(page).getByRole("link", { name: "Open wallet" }).click();
+      await dialog(page).getByRole("button", { name: "Copy invoice" }).click();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        rawInvoice,
+      );
+      await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
+        "Waiting for payment",
+      );
+      await expect(cta).not.toContainText("Boost active");
+      expect(network.receipts).toEqual([]);
+      expect(
+        await dialog(page).evaluate(
+          (node) => node.scrollWidth - node.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+      await dialog(page)
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+      await expect(cta).toBeFocused();
+      await expect(cta).toHaveText("Resume boost payment");
+      const checks = network.listingReads(target);
+      await network.advance(91);
+      await expect(cta).toBeEnabled();
+      await cta.click();
+      await expect(invoice(page)).toHaveValue(rawInvoice);
+      await expect(invoice(page)).toBeHidden();
+      expect(network.listingReads(target)).toBeGreaterThan(checks);
+      await expect(
+        dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
+      ).toBeVisible();
+      expect(network.callbacks).toHaveLength(1);
+      await network.advance(5);
+      const paidAt = await network.now();
+      await network.sendReceipt(receipt(callback.raw, callback.pr, paidAt));
+      await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
+        "Boost active",
+      );
+      await expect(
+        dialog(page).locator("[data-boost-status-detail]"),
+      ).toHaveText(
+        await page.evaluate(
+          (at) =>
+            `Ends ${new Date((at + 3600) * 1000).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`,
+          paidAt,
+        ),
+      );
+      await expect(cta).toHaveText("Boost active · 60m remaining");
+      await expect(cta).toBeDisabled();
+      await expect(invoice(page)).toBeHidden();
+      await dialog(page)
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+      await network.advance(3599);
+      await expect(cta).toHaveText("Boost active · 1m remaining");
+      await network.advance(1);
+      await expect(cta).toBeEnabled();
+      await cta.click();
+      await getInvoice(page).click();
+      await expandInvoice(page);
+      expect(network.callbacks).toHaveLength(2);
+      expect(await invoice(page).inputValue()).not.toBe(rawInvoice);
+      network.assertRouting();
     });
-    expect(style.rem).toBeLessThanOrEqual(0.8);
-    expect(style.opacity).toBe("1");
-    expect(style.contrast).toBeGreaterThanOrEqual(4.5);
-    expect(network.http).toEqual([]);
-    await expect(invoice(page)).toBeHidden();
-    await getInvoice(page).click();
-    await expect(invoice(page)).toBeVisible();
-    const rawInvoice = await invoice(page).inputValue();
-    expect(network.callbacks).toHaveLength(1);
-    const callback = network.callbacks[0];
-    const decoded = bolt11.decode(rawInvoice);
-    expect(decoded.millisatoshis).toBe("100000");
-    expect(
-      decoded.tags.find((t) => t.tagName === "purpose_commit_hash")?.data,
-    ).toBe(digest(callback.raw));
-    await expect(
-      dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
-    ).toBeVisible();
-    await expect
-      .poll(() => dialog(page).locator("canvas").getAttribute("width"))
-      .toBe("256");
-    await expect(
-      dialog(page).getByRole("link", { name: "Open wallet" }),
-    ).toHaveAttribute("href", `lightning:${rawInvoice}`);
-    await dialog(page).getByRole("link", { name: "Open wallet" }).click();
-    await dialog(page).getByRole("button", { name: "Copy invoice" }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      rawInvoice,
-    );
-    await expect(dialog(page)).toContainText(
-      "Opening a wallet or copying an invoice does not confirm payment",
-    );
-    await expect(cta).not.toContainText("Boost active");
-    expect(network.receipts).toEqual([]);
-    expect(
-      await dialog(page).evaluate(
-        (node) => node.scrollWidth - node.clientWidth,
-      ),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth - innerWidth,
-      ),
-    ).toBeLessThanOrEqual(1);
-    await dialog(page)
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
-    await expect(cta).toBeFocused();
-    await expect(cta).toHaveText("Resume boost payment");
-    const checks = network.listingReads(target);
-    await network.advance(91);
-    await expect(cta).toBeEnabled();
-    await cta.click();
-    await expect(invoice(page)).toHaveValue(rawInvoice);
-    expect(network.listingReads(target)).toBeGreaterThan(checks);
-    await expect(
-      dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
-    ).toBeVisible();
-    expect(network.callbacks).toHaveLength(1);
-    await network.advance(5);
-    const paidAt = await network.now();
-    await network.sendReceipt(receipt(callback.raw, callback.pr, paidAt));
-    await expect(dialog(page)).toContainText("Payment confirmed. Boost:");
-    await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
-      await page.evaluate(
-        (at) =>
-          `Payment confirmed. Boost: ${new Date(at * 1000).toLocaleString()} to ${new Date((at + 3600) * 1000).toLocaleString()}.`,
-        paidAt,
-      ),
-    );
-    await expect(cta).toHaveText("Boost active · 60m remaining");
-    await expect(cta).toBeDisabled();
-    await expect(invoice(page)).toBeHidden();
-    await dialog(page)
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
-    await network.advance(3599);
-    await expect(cta).toHaveText("Boost active · 1m remaining");
-    await network.advance(1);
-    await expect(cta).toBeEnabled();
-    await cta.click();
-    await getInvoice(page).click();
-    await expect(invoice(page)).toBeVisible();
-    expect(network.callbacks).toHaveLength(2);
-    expect(await invoice(page).inputValue()).not.toBe(rawInvoice);
-    network.assertRouting();
-  });
 
 for (const failure of ["empty", "timeout"] as const)
   test(`Resuming a stale unpaid invoice fails closed on a fresh ${failure} listing read`, async ({
@@ -834,7 +898,7 @@ for (const failure of ["empty", "timeout"] as const)
     await expect(cta).toBeEnabled();
     await cta.click();
     await getInvoice(page).click();
-    await expect(invoice(page)).toBeVisible();
+    await expandInvoice(page);
     const saved = await invoice(page).inputValue();
     await dialog(page)
       .getByRole("button", { name: "Close", exact: true })
@@ -850,9 +914,7 @@ for (const failure of ["empty", "timeout"] as const)
       .toBeGreaterThan(checks);
     await expect(invoice(page)).toBeHidden();
     if (failure === "timeout") await network.advance(11);
-    await expect(dialog(page)).toContainText(
-      "This listing is not eligible for payment until its current active status is verified.",
-    );
+    await expect(dialog(page)).toContainText("Listing could not be verified.");
     await expect(
       dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
     ).toBeHidden();
@@ -885,21 +947,19 @@ test("An intervening payer wins the hour; a pending guest payment becomes a dona
   await expect(cta).toBeEnabled();
   await cta.click();
   await getInvoice(page).click();
-  await expect(invoice(page)).toBeVisible();
+  await expandInvoice(page);
   const own = network.callbacks[0];
   await network.advance(5);
   const winnerAt = await network.now();
   await network.sendReceipt(paid(target, winnerAt));
   await expect(cta).toContainText("Boost active");
-  await expect(dialog(page)).toContainText(
-    "This listing is already boosted. No early renewal is available.",
+  await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
+    "Boost active",
   );
   await expect(invoice(page)).toBeHidden();
   await network.advance(10);
   await network.sendReceipt(receipt(own.raw, own.pr, await network.now()));
-  await expect(dialog(page)).toContainText(
-    "Payment confirmed as a donation. Boost time was not extended.",
-  );
+  await expect(dialog(page)).toContainText("Thanks for your donation");
   await network.advance(3589);
   await expect(cta).toHaveText("Boost active · 1m remaining");
   await network.advance(1);
@@ -963,7 +1023,7 @@ for (const failure of ["expired", "timeout", "closed", "invalid"] as const)
     network.assertRouting();
   });
 
-test("A callback invoice missing the exact zap h commitment never exposes an invoice, QR or wallet link", async ({
+test("An unsupported plaintext invoice never exposes an invoice, QR or wallet link", async ({
   page,
 }) => {
   const network = await mockNetwork(page);
@@ -974,7 +1034,11 @@ test("A callback invoice missing the exact zap h commitment never exposes an inv
   await cta.click();
   await getInvoice(page).click();
   await expect(dialog(page).getByRole("alert")).toContainText(
-    "Unable to get a verified Lightning invoice. No invoice is shown.",
+    "This invoice could not be verified.",
+  );
+  await expect(dialog(page).getByRole("alert")).toHaveAttribute(
+    "data-error-code",
+    "invoice-invalid",
   );
   await expect(invoice(page)).toBeHidden();
   await expect(

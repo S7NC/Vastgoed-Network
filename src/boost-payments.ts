@@ -7,6 +7,7 @@ import {
   BOOST_PROVIDER_PUBKEY,
   BOOST_RECIPIENT,
   BOOST_RECIPIENT_PUBKEY,
+  BoostPaymentError,
   boostAddress,
   verifiedBoostEvent,
   type BoostPayment,
@@ -15,6 +16,7 @@ import type { Listing } from "./model";
 
 export interface BoostInvoice {
   bolt11: string;
+  binding: "invoice-hash" | "provider-receipt";
   payment_hash: string;
   expires_at: number;
   raw_zap: string;
@@ -37,23 +39,27 @@ const hash = async (bytes: Uint8Array): Promise<string> =>
   ).join("");
 
 function checkedRelays(relays: string[]): string[] {
-  if (!Array.isArray(relays) || relays.length < 1 || relays.length > 8)
-    throw new Error("Invalid boost relays");
-  return relays.map((value) => {
-    if (typeof value !== "string" || value.length > 512)
-      throw new Error("Invalid boost relay");
-    const url = new URL(value);
-    if (
-      url.protocol !== "wss:" ||
-      !url.hostname ||
-      url.username ||
-      url.password ||
-      url.hash ||
-      url.hostname.toLowerCase().replace(/\.$/, "") === "relay.vastgoed.net"
-    )
-      throw new Error("Invalid boost relay");
-    return url.href.replace(/\/$/, "");
-  });
+  try {
+    if (!Array.isArray(relays) || relays.length < 1 || relays.length > 8)
+      throw new Error("Invalid boost relays");
+    return relays.map((value) => {
+      if (typeof value !== "string" || value.length > 512)
+        throw new Error("Invalid boost relay");
+      const url = new URL(value);
+      if (
+        url.protocol !== "wss:" ||
+        !url.hostname ||
+        url.username ||
+        url.password ||
+        url.hash ||
+        url.hostname.toLowerCase().replace(/\.$/, "") === "relay.vastgoed.net"
+      )
+        throw new Error("Invalid boost relay");
+      return url.href.replace(/\/$/, "");
+    });
+  } catch {
+    throw new BoostPaymentError("invoice-invalid");
+  }
 }
 
 async function boundedJSON(
@@ -66,6 +72,8 @@ async function boundedJSON(
   signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(abort, 10000);
   try {
+    if (controller.signal.aborted)
+      throw new BoostPaymentError("provider-unavailable");
     const response = await fetch(url, {
       signal: controller.signal,
       redirect: "error",
@@ -73,12 +81,11 @@ async function boundedJSON(
       headers: { accept: "application/json" },
     });
     if (
-      !response.ok ||
       response.redirected ||
       !response.body ||
       Number(response.headers.get("content-length")) > 32768
     )
-      throw new Error("Provider unavailable");
+      throw new BoostPaymentError("provider-unavailable");
     const reader = response.body.getReader();
     const bytes = new Uint8Array(32768);
     let size = 0;
@@ -87,16 +94,32 @@ async function boundedJSON(
         const { done, value } = await reader.read();
         if (done) break;
         if (size + value.byteLength > bytes.length)
-          throw new Error("Provider response too large");
+          throw new BoostPaymentError("provider-unavailable");
         bytes.set(value, size);
         size += value.byteLength;
       }
     } finally {
       await reader.cancel().catch(() => undefined);
     }
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)),
-    );
+    let data: unknown;
+    try {
+      data = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          bytes.subarray(0, size),
+        ),
+      );
+    } catch {
+      throw new BoostPaymentError(
+        response.ok ? "provider-incompatible" : "provider-unavailable",
+      );
+    }
+    if (record(data) && (data.status === "ERROR" || "error" in data))
+      throw new BoostPaymentError("provider-rejected");
+    if (!response.ok) throw new BoostPaymentError("provider-unavailable");
+    return data;
+  } catch (error) {
+    if (error instanceof BoostPaymentError) throw error;
+    throw new BoostPaymentError("provider-unavailable");
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -108,63 +131,98 @@ export async function validateBoostInvoice(
   rawZap: string,
   now: number,
   issuing = true,
+  bindingPolicy: "invoice-hash" | "minibits-receipt" = "invoice-hash",
 ) {
-  if (
-    typeof invoice !== "string" ||
-    invoice.length > 12000 ||
-    !/^lnbc[0-9]/.test(invoice) ||
-    typeof rawZap !== "string" ||
-    encoder.encode(rawZap).length > 16384
-  )
-    throw new Error("Invalid mainnet invoice");
-  // The maintained decoder recovers the signer and checks an explicit payee key, if present.
-  const decoded = bolt11.decode(invoice);
-  const unique = (name: string) => {
-    const tags = decoded.tags.filter((tag) => tag.tagName === name);
-    if (tags.length !== 1)
-      throw new Error("Missing or duplicate invoice commitment");
-    return tags[0].data;
-  };
-  const paymentHash = unique("payment_hash");
-  const commitment = unique("purpose_commit_hash");
-  const expiryTags = decoded.tags.filter(
-    (tag) => tag.tagName === "expire_time",
-  );
-  const lifetime = expiryTags.length ? expiryTags[0].data : 3600;
-  const issued = decoded.timestamp;
-  if (
-    expiryTags.length > 1 ||
-    decoded.tags.filter((tag) => tag.tagName === "payee_node_key").length > 1 ||
-    decoded.tags.some((tag) => tag.tagName === "description") ||
-    decoded.network?.bech32 !== "bc" ||
-    decoded.millisatoshis !== String(BOOST_AMOUNT_MSAT) ||
-    typeof paymentHash !== "string" ||
-    !hex.test(paymentHash) ||
-    commitment !== (await hash(encoder.encode(rawZap))) ||
-    !/^[a-f0-9]{128}$/.test(decoded.signature ?? "") ||
-    !/^(02|03)[a-f0-9]{64}$/.test(decoded.payeeNodeKey ?? "") ||
-    !Number.isSafeInteger(issued) ||
-    issued! < 0 ||
-    issued! > now + 30 ||
-    typeof lifetime !== "number" ||
-    !Number.isSafeInteger(lifetime) ||
-    lifetime <= 0 ||
-    lifetime > 86400
-  )
-    throw new Error("Invoice failed payment/description commitment validation");
-  const expires = issued! + lifetime;
-  if (
-    !Number.isSafeInteger(expires) ||
-    (issuing &&
-      (issued! < now - 30 || expires < now + 30 || expires > now + 86400))
-  )
-    throw new Error("Invalid invoice expiry");
-  return {
-    bolt11: invoice,
-    payment_hash: paymentHash,
-    expires_at: expires,
-    issued_at: issued!,
-  };
+  try {
+    if (
+      typeof invoice !== "string" ||
+      invoice.length > 12000 ||
+      !/^lnbc[0-9]/.test(invoice) ||
+      typeof rawZap !== "string" ||
+      encoder.encode(rawZap).length > 16384 ||
+      !Number.isSafeInteger(now) ||
+      now < 0
+    )
+      throw new Error("Invalid mainnet invoice");
+    // The maintained decoder recovers the signer and checks an explicit payee key, if present.
+    const decoded = bolt11.decode(invoice);
+    const unique = (name: string) => {
+      const tags = decoded.tags.filter((tag) => tag.tagName === name);
+      if (tags.length !== 1)
+        throw new Error("Missing or duplicate invoice commitment");
+      return tags[0].data;
+    };
+    const paymentHash = unique("payment_hash");
+    const commitments = decoded.tags.filter(
+      (tag) => tag.tagName === "purpose_commit_hash",
+    );
+    const descriptions = decoded.tags.filter(
+      (tag) => tag.tagName === "description",
+    );
+    let binding: BoostInvoice["binding"];
+    if (commitments.length) {
+      if (
+        commitments.length !== 1 ||
+        descriptions.length !== 0 ||
+        commitments[0].data !== (await hash(encoder.encode(rawZap)))
+      )
+        throw new Error("Invalid invoice commitment");
+      binding = "invoice-hash";
+    } else if (
+      bindingPolicy === "minibits-receipt" &&
+      descriptions.length === 1 &&
+      descriptions[0].data === ""
+    ) {
+      // This profile needs a pinned provider's paid receipt, not an invoice-hash commitment.
+      binding = "provider-receipt";
+    } else {
+      throw new Error("Missing invoice commitment");
+    }
+    const expiryTags = decoded.tags.filter(
+      (tag) => tag.tagName === "expire_time",
+    );
+    const lifetime = expiryTags.length ? expiryTags[0].data : 3600;
+    const issued = decoded.timestamp;
+    if (
+      expiryTags.length > 1 ||
+      decoded.tags.filter((tag) => tag.tagName === "payee_node_key").length >
+        1 ||
+      decoded.network?.bech32 !== "bc" ||
+      decoded.millisatoshis !== String(BOOST_AMOUNT_MSAT) ||
+      typeof paymentHash !== "string" ||
+      !hex.test(paymentHash) ||
+      !/^[a-f0-9]{128}$/.test(decoded.signature ?? "") ||
+      !/^(02|03)[a-f0-9]{64}$/.test(decoded.payeeNodeKey ?? "") ||
+      !Number.isSafeInteger(issued) ||
+      issued! < 0 ||
+      issued! > now + 30 ||
+      typeof lifetime !== "number" ||
+      !Number.isSafeInteger(lifetime) ||
+      lifetime <= 0 ||
+      lifetime > 86400
+    )
+      throw new Error(
+        "Invoice failed payment/description commitment validation",
+      );
+    const expires = issued! + lifetime;
+    if (
+      !Number.isSafeInteger(expires) ||
+      (issuing &&
+        ((binding === "invoice-hash" && issued! < now - 30) ||
+          expires < now + 30 ||
+          expires > now + 86400))
+    )
+      throw new Error("Invalid invoice expiry");
+    return {
+      bolt11: invoice,
+      binding,
+      payment_hash: paymentHash,
+      expires_at: expires,
+      issued_at: issued!,
+    };
+  } catch {
+    throw new BoostPaymentError("invoice-invalid");
+  }
 }
 
 export async function requestBoostInvoice(
@@ -179,7 +237,7 @@ export async function requestBoostInvoice(
     address.identifier !== listing.identifier ||
     !hex.test(listing.id)
   )
-    throw new Error("Invalid listing target");
+    throw new BoostPaymentError("invoice-invalid");
   const routes = checkedRelays(relays);
   const data = await boundedJSON(BOOST_LNURL_URL, signal);
   if (
@@ -189,16 +247,23 @@ export async function requestBoostInvoice(
     data.nostrPubkey !== BOOST_PROVIDER_PUBKEY ||
     !Number.isSafeInteger(data.minSendable) ||
     !Number.isSafeInteger(data.maxSendable) ||
-    Number(data.minSendable) < 0 ||
+    Number(data.minSendable) < 1 ||
     Number(data.minSendable) > BOOST_AMOUNT_MSAT ||
     Number(data.maxSendable) < BOOST_AMOUNT_MSAT ||
     typeof data.callback !== "string" ||
     typeof data.metadata !== "string" ||
     data.metadata.length > 16000
   )
-    throw new Error("Pinned provider is not NIP-57 ready");
+    throw new BoostPaymentError("provider-incompatible");
   const endpoint = new URL(BOOST_LNURL_URL);
-  const callback = new URL(data.callback);
+  let callback: URL;
+  let metadata: unknown;
+  try {
+    callback = new URL(data.callback);
+    metadata = JSON.parse(data.metadata);
+  } catch {
+    throw new BoostPaymentError("provider-incompatible");
+  }
   if (
     callback.origin !== endpoint.origin ||
     callback.pathname !== endpoint.pathname ||
@@ -207,8 +272,7 @@ export async function requestBoostInvoice(
     callback.hash ||
     callback.search
   )
-    throw new Error("Provider callback pin mismatch");
-  const metadata: unknown = JSON.parse(data.metadata);
+    throw new BoostPaymentError("provider-incompatible");
   if (
     !Array.isArray(metadata) ||
     metadata.some(
@@ -222,7 +286,7 @@ export async function requestBoostInvoice(
       (entry) => entry[0] === "text/identifier" && entry[1] === BOOST_RECIPIENT,
     )
   )
-    throw new Error("Provider recipient metadata mismatch");
+    throw new BoostPaymentError("provider-incompatible");
   const secret = generateSecretKey();
   let zap: Event;
   try {
@@ -262,14 +326,18 @@ export async function requestBoostInvoice(
   callback.searchParams.set("lnurl", lnurl);
   const response = await boundedJSON(callback.href, signal);
   if (!record(response) || typeof response.pr !== "string")
-    throw new Error("Provider did not return an invoice");
+    throw new BoostPaymentError("provider-incompatible");
+  // The metadata pins authorize the native invoice profile, not a paid entitlement.
   const invoice = await validateBoostInvoice(
     response.pr,
     rawZap,
     Math.floor(Date.now() / 1000),
+    true,
+    "minibits-receipt",
   );
   return {
     bolt11: invoice.bolt11,
+    binding: invoice.binding,
     payment_hash: invoice.payment_hash,
     expires_at: invoice.expires_at,
     raw_zap: rawZap,
@@ -355,9 +423,7 @@ export async function validateBoostReceipt(
       tag(inner, "amount") !== String(BOOST_AMOUNT_MSAT) ||
       tag(inner, "lnurl") !== lnurl ||
       tag(inner, "vastgoed-boost") !== "v1" ||
-      tag(event, "p") !== BOOST_RECIPIENT_PUBKEY ||
-      tag(event, "a") !== address ||
-      tag(event, "e") !== revision
+      tag(event, "p") !== BOOST_RECIPIENT_PUBKEY
     )
       return null;
     const relayTags = inner.tags.filter((entry) => entry[0] === "relays");
@@ -373,18 +439,30 @@ export async function validateBoostReceipt(
       const value = tag(event, name, false);
       if (value !== undefined && value !== expected) return null;
     }
+    const outerAddress = tag(event, "a", false);
+    const outerRevision = tag(event, "e", false);
+    if (
+      (outerAddress !== undefined && outerAddress !== address) ||
+      (outerRevision !== undefined && outerRevision !== revision)
+    )
+      return null;
+    // The verified provider signature covers both this exact description and invoice.
     const invoice = await validateBoostInvoice(
       tag(event, "bolt11")!,
       raw,
       now,
       false,
+      "minibits-receipt",
     );
     if (
+      (invoice.binding === "invoice-hash" &&
+        (outerAddress !== address || outerRevision !== revision)) ||
       event.created_at < invoice.issued_at - 30 ||
       event.created_at > invoice.expires_at + 30 ||
       event.created_at < inner.created_at - 30 ||
-      invoice.issued_at < inner.created_at - 30 ||
-      invoice.issued_at > inner.created_at + 30
+      (invoice.binding === "invoice-hash" &&
+        (invoice.issued_at < inner.created_at - 30 ||
+          invoice.issued_at > inner.created_at + 30))
     )
       return null;
     const preimage = tag(event, "preimage", false);

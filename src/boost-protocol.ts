@@ -14,6 +14,19 @@ export const BOOST_LNURL_URL =
   "https://minibits.cash/.well-known/lnurlp/vastgoed";
 export const BOOST_DEFAULT_RELAYS = ["wss://relay.minibits.cash"];
 
+export type BoostPaymentErrorCode =
+  | "provider-unavailable"
+  | "provider-rejected"
+  | "provider-incompatible"
+  | "invoice-invalid";
+
+export class BoostPaymentError extends Error {
+  constructor(readonly code: BoostPaymentErrorCode) {
+    super(code);
+    this.name = "BoostPaymentError";
+  }
+}
+
 export interface BoostPayment {
   address: string;
   listing_event_id: string;

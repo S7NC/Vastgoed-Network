@@ -5,6 +5,7 @@ dist/
 coverage/
 test-results/
 test-results-boosts/
+test-results-boost-production/
 playwright-report/
 .env
 .env.*
