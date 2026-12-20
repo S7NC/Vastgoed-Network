@@ -1304,6 +1304,8 @@ const de = {
   "Search listing text": "Inseratstext durchsuchen",
   "All countries": "Alle Länder",
   "Boost active · {minutes}m remaining": "Boost aktiv · noch {minutes} Min.",
+  "Boost active · {hours}h remaining": "Boost aktiv · noch {hours} Std.",
+  "Boost active · {days}d remaining": "Boost aktiv · noch {days} T.",
   "Resume boost payment": "Boost-Zahlung fortsetzen",
   "Boost · 100 sats / hour": "Boost · 100 Sats / Stunde",
   "Boost payments are not enabled yet.":
@@ -1316,7 +1318,10 @@ const de = {
   "Paid placement": "Bezahlte Platzierung",
   "Featured listings": "Hervorgehobene Inserate",
   "Boost listing": "Inserat boosten",
-  "{hours} hour": "{hours} Stunde",
+  "Boost duration": "Boost-Dauer",
+  "1 hour": "1 Stunde",
+  "1 day": "1 Tag",
+  "1 week": "1 Woche",
   "Featured in search and on the homepage.":
     "In der Suche und auf der Startseite hervorgehoben.",
   "Payments during an active boost are donations, not extensions.":
@@ -1345,7 +1350,7 @@ const de = {
     "Diese Rechnung konnte nicht verifiziert werden.",
   "Could not copy the invoice. Select and copy the invoice text.":
     "Die Rechnung konnte nicht kopiert werden. Markieren und kopieren Sie den Rechnungstext.",
-  "Boost for 100 sats": "Boosten für 100 Sats",
+  "Create invoice": "Rechnung erstellen",
   "Creating invoice...": "Rechnung wird erstellt...",
   "New invoice": "Neue Rechnung",
   "Lightning invoice QR code": "QR-Code der Lightning-Rechnung",

@@ -278,7 +278,8 @@ export function createBoostHistory(opts: {
         previous.listing_event_id !== payment.listing_event_id ||
         previous.payment_hash !== payment.payment_hash ||
         previous.zap_id !== payment.zap_id ||
-        previous.paid_at !== payment.paid_at
+        previous.paid_at !== payment.paid_at ||
+        previous.duration_seconds !== payment.duration_seconds
       ) {
         payments.set(payment.receipt_id, payment);
         paymentRevision++;

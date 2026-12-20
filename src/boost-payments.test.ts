@@ -18,6 +18,7 @@ import {
   BOOST_RECIPIENT_PUBKEY,
   BoostPaymentError,
   accountBoostPayments,
+  type BoostHours,
 } from "./boost-protocol";
 import {
   requestBoostInvoice,
@@ -78,6 +79,21 @@ function zap(extra: Partial<EventTemplate> = {}): Event {
     },
     payer,
   );
+}
+const plans = [
+  { hours: 1, amount_msat: 100000, duration_seconds: 3600 },
+  { hours: 24, amount_msat: 2400000, duration_seconds: 86400 },
+  { hours: 168, amount_msat: 16800000, duration_seconds: 604800 },
+] as const;
+function plannedZap(hours: BoostHours): Event {
+  return zap({
+    tags: zap().tags.map((tag) => {
+      if (tag[0] === "amount") return ["amount", String(hours * 100000)];
+      if (tag[0] === "vastgoed-boost")
+        return ["vastgoed-boost", "v2", String(hours)];
+      return tag;
+    }),
+  });
 }
 type InvoiceOptions = {
   h?: boolean;
@@ -201,6 +217,122 @@ afterEach(() => {
 });
 
 describe("direct invoice request", () => {
+  describe.each(plans)("$hours-hour preset", (plan) => {
+    it.each([{}, native])(
+      "binds the signed marker, callback and invoice to the selected plan: %j",
+      async (options) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(time * 1000);
+        const fetcher = vi.fn(async (url: string) => {
+          if (fetcher.mock.calls.length === 1)
+            return json(
+              metadata({
+                minSendable: plan.amount_msat,
+                maxSendable: plan.amount_msat,
+              }),
+            );
+          const callback = new URL(url);
+          expect(callback.searchParams.get("amount")).toBe(
+            String(plan.amount_msat),
+          );
+          const raw = callback.searchParams.get("nostr")!;
+          const inner = JSON.parse(raw);
+          expect(verifyEvent(inner)).toBe(true);
+          expect(inner.tags).toEqual(plannedZap(plan.hours).tags);
+          expect(inner.tags).toHaveLength(8);
+          return json({
+            pr: await invoice(raw, { ...options, amount: plan.amount_msat }),
+            hours: 2,
+            amount_msat: 1,
+            duration_seconds: 1,
+          });
+        });
+        vi.stubGlobal("fetch", fetcher);
+        const result = await requestBoostInvoice(
+          listing,
+          ["wss://general.example"],
+          plan.hours,
+        );
+        expect(result).toMatchObject({
+          ...plan,
+          binding: options === native ? "provider-receipt" : "invoice-hash",
+          payment_hash: paymentHash,
+          expires_at: time + 600,
+        });
+        expect(bolt11.decode(result.bolt11).millisatoshis).toBe(
+          String(plan.amount_msat),
+        );
+        expect(fetcher).toHaveBeenCalledTimes(2);
+      },
+    );
+    it.each(["minSendable", "maxSendable"])(
+      "rejects metadata whose %s excludes the selected price before the callback",
+      async (bound) => {
+        const fetcher = vi.fn(async () =>
+          json(
+            metadata({
+              [bound]: plan.amount_msat + (bound === "minSendable" ? 1 : -1),
+            }),
+          ),
+        );
+        vi.stubGlobal("fetch", fetcher);
+        await expect(
+          requestBoostInvoice(listing, ["wss://general.example"], plan.hours),
+        ).rejects.toMatchObject({ code: "provider-incompatible" });
+        expect(fetcher).toHaveBeenCalledTimes(1);
+      },
+    );
+    it.each([{}, native])(
+      "rejects callback invoices priced for another duration: %j",
+      async (options) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(time * 1000);
+        const fetcher = vi.fn(async (url: string) =>
+          fetcher.mock.calls.length === 1
+            ? json(metadata())
+            : json({
+                pr: await invoice(new URL(url).searchParams.get("nostr")!, {
+                  ...options,
+                  amount: plan.hours === 1 ? 2400000 : 100000,
+                }),
+              }),
+        );
+        vi.stubGlobal("fetch", fetcher);
+        await expect(
+          requestBoostInvoice(listing, ["wss://general.example"], plan.hours),
+        ).rejects.toMatchObject({ code: "invoice-invalid" });
+        expect(fetcher).toHaveBeenCalledTimes(2);
+      },
+    );
+  });
+  it.each([
+    0,
+    -1,
+    2,
+    23,
+    25,
+    167,
+    169,
+    1.5,
+    24.5,
+    NaN,
+    Infinity,
+    "1",
+    "24",
+    "168",
+    null,
+    false,
+    {},
+  ])("rejects unsupported hours before HTTP: %j", async (hours) => {
+    await expect(
+      requestBoostInvoice(
+        listing,
+        ["wss://general.example"],
+        hours as BoostHours,
+      ),
+    ).rejects.toMatchObject({ code: "invoice-invalid" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("uses the fixed recipient, guest signature, exact raw JSON commitment and callback parameters without publishing", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(time * 1000);
@@ -233,7 +365,11 @@ describe("direct invoice request", () => {
         "content",
         "sig",
       ]);
-      expect(inner.tags).toEqual(zap().tags);
+      expect(inner.tags).toEqual(
+        zap().tags.map((tag) =>
+          tag[0] === "vastgoed-boost" ? ["vastgoed-boost", "v2", "1"] : tag,
+        ),
+      );
       expect(BOOST_RECIPIENT_PUBKEY).toBe(
         "6760b43f2d80eb2fd7bd94a2bd0bcc8bb67169fec8f119b841952015d49194ee",
       );
@@ -251,6 +387,9 @@ describe("direct invoice request", () => {
       address,
       listing_event_id: revision,
       expires_at: time + 600,
+      hours: 1,
+      amount_msat: 100000,
+      duration_seconds: 3600,
     });
     expect(result.zap_id).toBe(JSON.parse(raw).id);
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -280,6 +419,9 @@ describe("direct invoice request", () => {
       binding: "provider-receipt",
       payment_hash: paymentHash,
       expires_at: time + 300,
+      hours: 1,
+      amount_msat: 100000,
+      duration_seconds: 3600,
       address,
       listing_event_id: revision,
     });
@@ -375,6 +517,7 @@ describe("direct invoice request", () => {
     const aborted = requestBoostInvoice(
       listing,
       ["wss://general.example"],
+      1,
       controller.signal,
     );
     const checkAbort = expect(aborted).rejects.toMatchObject({
@@ -537,6 +680,7 @@ describe("direct invoice request", () => {
       requestBoostInvoice(
         listing,
         ["wss://general.example"],
+        1,
         controller.signal,
       ),
     ).rejects.toBeInstanceOf(BoostPaymentError);
@@ -545,6 +689,63 @@ describe("direct invoice request", () => {
 });
 
 describe("invoice validation", () => {
+  it.each(plans)(
+    "derives the $hours-hour plan from the raw request for both invoice profiles without requiring a request signature",
+    async (plan) => {
+      const raw = JSON.stringify({
+        ...plannedZap(plan.hours),
+        sig: "00".repeat(64),
+      });
+      for (const options of [{}, native]) {
+        await expect(
+          validateBoostInvoice(
+            await invoice(raw, { ...options, amount: plan.amount_msat }),
+            raw,
+            time,
+            true,
+            "minibits-receipt",
+          ),
+        ).resolves.toMatchObject(plan);
+      }
+    },
+  );
+  it.each([{}, native])(
+    "keeps the week boost separate from the maximum 24-hour invoice validity: %j",
+    async (options) => {
+      const raw = JSON.stringify(plannedZap(168));
+      await expect(
+        validateBoostInvoice(
+          await invoice(raw, { ...options, amount: 16800000, expiry: 86400 }),
+          raw,
+          time,
+          true,
+          "minibits-receipt",
+        ),
+      ).resolves.toMatchObject({
+        duration_seconds: 604800,
+        expires_at: time + 86400,
+      });
+      for (const expiry of [86401, 604800]) {
+        await expect(
+          validateBoostInvoice(
+            await invoice(raw, { ...options, amount: 16800000, expiry }),
+            raw,
+            time,
+            true,
+            "minibits-receipt",
+          ),
+        ).rejects.toMatchObject({ code: "invoice-invalid" });
+      }
+    },
+  );
+  it.each(["not JSON", "null", "[]", "{}", '{"tags":null}', '{"tags":[null]}'])(
+    "rejects malformed raw requests: %s",
+    async (raw) => {
+      await expect(
+        validateBoostInvoice(await invoice(raw), raw, time),
+      ).rejects.toMatchObject({ code: "invoice-invalid" });
+    },
+  );
   it("keeps empty-d invoices strict by default and labels native authorization as a receipt dependency", async () => {
     const raw = JSON.stringify(zap());
     const pr = await invoice(raw, native);
@@ -705,7 +906,335 @@ describe("invoice validation", () => {
   });
 });
 
+describe.each([{}, native])(
+  "strict request plans for invoices and receipts: %j",
+  (options) => {
+    it.each(
+      [
+        [],
+        ["vastgoed-boost"],
+        ["vastgoed-boost", "v1", "1"],
+        ["vastgoed-boost", "v0"],
+        ["vastgoed-boost", "v3", "1"],
+        ["vastgoed-boost", "v2"],
+        ["vastgoed-boost", "v2", "1", "extra"],
+        ...[
+          "",
+          "0",
+          "2",
+          "23",
+          "25",
+          "167",
+          "169",
+          "01",
+          "024",
+          "0168",
+          "1.0",
+          "24.0",
+          "1.5",
+          "168.1",
+          "1e0",
+          "+1",
+          " 1",
+          "1 ",
+          "NaN",
+          "Infinity",
+        ].map((hours) => ["vastgoed-boost", "v2", hours]),
+      ].map((marker) => ({ marker })),
+    )(
+      "rejects malformed or unsupported markers: $marker",
+      async ({ marker }) => {
+        const tags = zap().tags.filter(([name]) => name !== "vastgoed-boost");
+        if (marker.length) tags.push(marker);
+        const inner = zap({ tags });
+        const raw = JSON.stringify(inner);
+        await expect(
+          validateBoostInvoice(
+            await invoice(raw, options),
+            raw,
+            time,
+            true,
+            "minibits-receipt",
+          ),
+        ).rejects.toMatchObject({ code: "invoice-invalid" });
+        expect(
+          await validateBoostReceipt(await receipt(inner, options), time + 1),
+        ).toBeNull();
+      },
+    );
+    it.each(
+      [
+        [
+          ["vastgoed-boost", "v1"],
+          ["vastgoed-boost", "v1"],
+        ],
+        [
+          ["vastgoed-boost", "v2", "1"],
+          ["vastgoed-boost", "v2", "1"],
+        ],
+        [
+          ["vastgoed-boost", "v1"],
+          ["vastgoed-boost", "v2", "1"],
+        ],
+        [
+          ["vastgoed-boost", "v2", "1"],
+          ["vastgoed-boost", "v2", "168"],
+        ],
+      ].map((markers) => ({ markers })),
+    )(
+      "rejects duplicate or conflicting inner markers: $markers",
+      async ({ markers }) => {
+        const inner = zap({
+          tags: [
+            ...zap().tags.filter(([name]) => name !== "vastgoed-boost"),
+            ...markers,
+          ],
+        });
+        const raw = JSON.stringify(inner);
+        await expect(
+          validateBoostInvoice(
+            await invoice(raw, options),
+            raw,
+            time,
+            true,
+            "minibits-receipt",
+          ),
+        ).rejects.toMatchObject({ code: "invoice-invalid" });
+        expect(
+          await validateBoostReceipt(await receipt(inner, options), time + 1),
+        ).toBeNull();
+      },
+    );
+    it.each(
+      [
+        [],
+        [
+          ["amount", "2400000"],
+          ["amount", "2400000"],
+        ],
+        [["amount", "2400000", "extra"]],
+        ...[
+          "100000",
+          "200000",
+          "16800000",
+          "02400000",
+          "2400000.0",
+          "2.4e6",
+          "+2400000",
+          " 2400000",
+          "2400000 ",
+        ].map((amount) => [["amount", amount]]),
+      ].map((amounts) => ({ amounts })),
+    )(
+      "requires exactly one canonical amount matching the day plan: $amounts",
+      async ({ amounts }) => {
+        const inner = zap({
+          tags: [
+            ...plannedZap(24).tags.filter(([name]) => name !== "amount"),
+            ...amounts,
+          ],
+        });
+        const raw = JSON.stringify(inner);
+        const priced = { ...options, amount: 2400000 };
+        await expect(
+          validateBoostInvoice(
+            await invoice(raw, priced),
+            raw,
+            time,
+            true,
+            "minibits-receipt",
+          ),
+        ).rejects.toMatchObject({ code: "invoice-invalid" });
+        expect(
+          await validateBoostReceipt(await receipt(inner, priced), time + 1),
+        ).toBeNull();
+      },
+    );
+  },
+);
+
 describe("receipt verification", () => {
+  describe.each(plans)("$hours-hour signed entitlement", (plan) => {
+    it.each([{}, native])(
+      "uses the verified duration, including after invoice expiry, with optional exact outer tags: %j",
+      async (options) => {
+        const inner = plannedZap(plan.hours);
+        const good = await receipt(inner, {
+          ...options,
+          amount: plan.amount_msat,
+        });
+        for (const tags of [
+          good.tags,
+          [
+            ...good.tags,
+            ["vastgoed-boost", "v2", String(plan.hours)],
+            ["amount", String(plan.amount_msat)],
+          ],
+          [...good.tags, ["duration_seconds", "1"], ["hours", "2"]],
+        ]) {
+          const event = finalizeEvent({ ...good, tags }, provider);
+          const payment = await validateBoostReceipt(event, time + 90000);
+          expect(payment).toEqual({
+            address,
+            listing_event_id: revision,
+            payment_hash: paymentHash,
+            receipt_id: event.id,
+            zap_id: inner.id,
+            paid_at: time + 1,
+            duration_seconds: plan.duration_seconds,
+          });
+          const result = accountBoostPayments([payment!], time + 1);
+          expect(result.placements[0]).toMatchObject({
+            starts_at: time + 1,
+            ends_at: time + 1 + plan.duration_seconds,
+          });
+          expect(
+            accountBoostPayments([payment!], time + 1 + plan.duration_seconds)
+              .placements,
+          ).toEqual([]);
+        }
+      },
+    );
+    it.each([{}, native])(
+      "rejects conflicting and duplicate optional outer markers/amounts: %j",
+      async (options) => {
+        const good = await receipt(plannedZap(plan.hours), {
+          ...options,
+          amount: plan.amount_msat,
+        });
+        const marker = ["vastgoed-boost", "v2", String(plan.hours)];
+        for (const extra of [
+          [["vastgoed-boost", "v1"]],
+          [["vastgoed-boost", "v2", String(plan.hours === 24 ? 168 : 24)]],
+          [["vastgoed-boost", "v3", String(plan.hours)]],
+          [["vastgoed-boost", "v2", String(plan.hours), "extra"]],
+          [marker, marker],
+          [marker, ["vastgoed-boost", "v1"]],
+          [["amount", String(plan.amount_msat + 1)]],
+          [
+            ["amount", String(plan.amount_msat)],
+            ["amount", String(plan.amount_msat)],
+          ],
+        ]) {
+          expect(
+            await validateBoostReceipt(
+              finalizeEvent(
+                { ...good, tags: [...good.tags, ...extra] },
+                provider,
+              ),
+              time + 1,
+            ),
+          ).toBeNull();
+        }
+      },
+    );
+  });
+  it.each([{}, native])(
+    "does not trust modified signed hours even if the event was previously verified: %j",
+    async (options) => {
+      const inner = plannedZap(168);
+      expect(verifyEvent(inner)).toBe(true);
+      inner.tags.find(([name]) => name === "vastgoed-boost")![2] = "24";
+      inner.tags.find(([name]) => name === "amount")![1] = "2400000";
+      expect(
+        await validateBoostReceipt(
+          await receipt(inner, { ...options, amount: 2400000 }),
+          time + 1,
+        ),
+      ).toBeNull();
+      const good = await receipt(plannedZap(168), {
+        ...options,
+        amount: 16800000,
+      });
+      expect(verifyEvent(good)).toBe(true);
+      good.tags.push(["vastgoed-boost", "v2", "24"]);
+      expect(await validateBoostReceipt(good, time + 1)).toBeNull();
+    },
+  );
+  it.each([{}, native])(
+    "rejects a week request paid at the one-hour or one-day price: %j",
+    async (options) => {
+      for (const amount of [100000, 2400000]) {
+        expect(
+          await validateBoostReceipt(
+            await receipt(plannedZap(168), { ...options, amount }),
+            time + 1,
+          ),
+        ).toBeNull();
+      }
+      expect(
+        await validateBoostReceipt(
+          await receipt(plannedZap(24), { ...options, amount: 16800000 }),
+          time + 1,
+        ),
+      ).toBeNull();
+    },
+  );
+  it.each([{}, native])(
+    "retains exactly one hour for published v1 receipts and requires an exact optional v1 outer marker: %j",
+    async (options) => {
+      const good = await receipt(zap(), options);
+      const event = finalizeEvent(
+        { ...good, tags: [...good.tags, ["vastgoed-boost", "v1"]] },
+        provider,
+      );
+      const payment = await validateBoostReceipt(event, time + 1);
+      expect(payment?.duration_seconds).toBe(3600);
+      expect(
+        accountBoostPayments([payment!], time + 3600).placements[0].ends_at,
+      ).toBe(time + 3601);
+      expect(accountBoostPayments([payment!], time + 3601).placements).toEqual(
+        [],
+      );
+      for (const extra of [
+        [["vastgoed-boost", "v2", "1"]],
+        [
+          ["vastgoed-boost", "v1"],
+          ["vastgoed-boost", "v1"],
+        ],
+      ]) {
+        expect(
+          await validateBoostReceipt(
+            finalizeEvent(
+              { ...good, tags: [...good.tags, ...extra] },
+              provider,
+            ),
+            time + 1,
+          ),
+        ).toBeNull();
+      }
+    },
+  );
+  it.each([{}, native])(
+    "never renews or extends a boost for a duplicate payment hash with a later, longer receipt: %j",
+    async (options) => {
+      const first = await validateBoostReceipt(
+        await receipt(zap(), options),
+        time + 1,
+      );
+      const laterInner = zap({
+        ...plannedZap(168),
+        created_at: time + 3601,
+      });
+      const later = await validateBoostReceipt(
+        await receipt(
+          laterInner,
+          { ...options, amount: 16800000, timestamp: time + 3601 },
+          { created_at: time + 3602 },
+        ),
+        time + 3602,
+      );
+      expect(first).not.toBeNull();
+      expect(later).not.toBeNull();
+      const result = accountBoostPayments([later!, first!], time + 3602);
+      expect(result.placements).toEqual([]);
+      expect(result.results.size).toBe(1);
+      expect(result.results.get(paymentHash)).toMatchObject({
+        payment: first,
+        ends_at: time + 3601,
+      });
+    },
+  );
   it("accepts a pinned, committed receipt from an unrelated payer without requiring a preimage", async () => {
     const inner = zap();
     const event = await receipt(inner);
@@ -716,6 +1245,7 @@ describe("receipt verification", () => {
       receipt_id: event.id,
       zap_id: inner.id,
       paid_at: time + 1,
+      duration_seconds: 3600,
     });
     expect(await validateBoostReceipt(event, time + 90000)).not.toBeNull();
   });
@@ -809,7 +1339,7 @@ describe("receipt verification", () => {
       }
     },
   );
-  it("requires an exact two-field marker, empty request content, and provider signature", async () => {
+  it("requires an exact legacy marker, empty request content, and provider signature", async () => {
     const tags = zap().tags.map((t) =>
       t[0] === "vastgoed-boost" ? [...t, "extra"] : t,
     );
@@ -941,6 +1471,7 @@ describe("pinned Minibits native receipts", () => {
         receipt_id: event.id,
         zap_id: inner.id,
         paid_at: time + 1,
+        duration_seconds: 3600,
       });
       expect(await validateBoostReceipt(event, time + 90000)).not.toBeNull();
     }

@@ -16,6 +16,9 @@ import {
   BOOST_DEFAULT_RELAYS,
   BOOST_RECIPIENT,
   BOOST_RECIPIENT_NPUB,
+  BOOST_OPTIONS,
+  boostPlan,
+  type BoostHours,
   type BoostPaymentErrorCode,
   type BoostPaymentResult,
   type BoostPlacement,
@@ -88,7 +91,8 @@ const windowAt = (at = now()): BoostPlacement => ({
   ends_at: at + 3600,
 });
 const bolt11 = "lnbc1u1" + "q".repeat(200);
-const makeInvoice = (at = now()): BoostInvoice => ({
+const makeInvoice = (at = now(), hours: BoostHours = 1): BoostInvoice => ({
+  ...boostPlan(hours)!,
   bolt11,
   binding: "invoice-hash",
   payment_hash: "f".repeat(64),
@@ -111,8 +115,11 @@ const makePaymentResult = (
     listing_event_id: invoice.listing_event_id,
     receipt_id: "3".repeat(64),
     paid_at: at,
+    duration_seconds: invoice.duration_seconds,
   },
-  ...(donation ? {} : { starts_at: at, ends_at: at + 3600 }),
+  ...(donation
+    ? {}
+    : { starts_at: at, ends_at: at + invoice.duration_seconds }),
 });
 const source = readFileSync(new URL("./boosts.ts", import.meta.url), "utf8");
 
@@ -189,6 +196,42 @@ describe("direct boost configuration and receipt-backed view", () => {
       onChange: expect.any(Function),
     });
     expect(checkListing).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [1, "1 hour", 100, 3600],
+    [24, "1 day", 2400, 86400],
+    [168, "1 week", 16800, 604800],
+  ] as const)(
+    "uses fixed terms for %s hours",
+    (hours, label, sats, seconds) => {
+      expect(boostPlan(hours)).toEqual({
+        hours,
+        label,
+        amount_msat: sats * 1000,
+        duration_seconds: seconds,
+      });
+      const invoice = makeInvoice(now(), hours);
+      const result = makePaymentResult(invoice);
+      expect(result.payment.duration_seconds).toBe(seconds);
+      expect(result.ends_at! - result.starts_at!).toBe(seconds);
+    },
+  );
+
+  it.each([0, 2, 169, 10080, -1, 1.5, "24", NaN, undefined])(
+    "has no custom or longer-than-week plan for %s",
+    (hours) => expect(boostPlan(hours)).toBeNull(),
+  );
+
+  it.each([
+    [86400, "1d"],
+    [604800, "7d"],
+    [90000, "2d"],
+    [82800, "23h"],
+  ])("uses compact countdowns for %s seconds", (seconds, remaining) => {
+    mock.ready = true;
+    mock.placements = [{ ...windowAt(), ends_at: now() + Number(seconds) }];
+    expect(start().button(listing)).toContain(`${remaining} remaining`);
   });
 
   it("enables direct boost checkout in the packaged production artifact without an env file", () => {
@@ -321,7 +364,7 @@ describe("direct boost configuration and receipt-backed view", () => {
     const client = start();
     expect(target.listing_event_id).not.toBe(listing.id);
     expect(client.placement(address)).toEqual(target);
-    expect(client.button(listing)).toContain("Boost active · 60m remaining");
+    expect(client.button(listing)).toContain("Boost active · 1h remaining");
     expect(client.button(listing)).toContain(" disabled");
     verified = false;
     expect(client.placement(address)).toBeNull();
@@ -482,6 +525,7 @@ describe("direct boost configuration and receipt-backed view", () => {
         receipt_id: "3".repeat(64),
         zap_id: invoice.zap_id,
         paid_at: now(),
+        duration_seconds: 3600,
       },
     });
     const client = start();
@@ -537,6 +581,7 @@ describe("direct boost configuration and receipt-backed view", () => {
       "Ends {time}",
       "Ended {time}",
       "Could not copy the invoice. Select and copy the invoice text.",
+      ...BOOST_OPTIONS.map((option) => option.label),
     );
     for (const key of keys) {
       for (const dictionary of [nl, fr, de]) {
@@ -582,6 +627,7 @@ type BrowserState = {
   placementReads: number;
   checks: number;
   calls: number;
+  requestedHours: BoostHours[];
   loads: number;
   order: string[];
   reject: boolean;
@@ -644,9 +690,10 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
                 return `
             import { BoostPaymentError } from '/src/boost-protocol.ts';
             window.boostTest.loads++;
-            export async function requestBoostInvoice(listing, relays, signal) {
+            export async function requestBoostInvoice(listing, relays, hours, signal) {
               const s = window.boostTest;
               s.calls++; s.order.push('invoice');
+              s.requestedHours.push(hours);
               if (listing !== s.listing || relays[0] !== 'wss://relay.minibits.cash') throw new Error('Wrong context');
               signal.addEventListener('abort', () => { s.aborted = true; });
               if (s.errorCode) {
@@ -710,6 +757,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
             placementReads: 0,
             checks: 0,
             calls: 0,
+            requestedHours: [],
             loads: 0,
             order: [],
             reject: false,
@@ -749,8 +797,9 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       expect(external).toEqual([]);
     });
 
-    async function openInvoice() {
+    async function openInvoice(hours: BoostHours = 1) {
       await page.click("[data-boost-address]");
+      if (hours !== 1) await page.click(`[data-boost-hours="${hours}"]`);
       await page.click("[data-boost-get]");
       await page.waitForFunction(
         () =>
@@ -787,7 +836,288 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       expect(await page.locator("[data-boost-get]").isEnabled()).toBe(true);
     }
 
-    it.each(["address", "zap_id", "listing_event_id", "payment_hash"] as const)(
+    it("offers exactly three accessible fixed-duration buttons with instant totals", async () => {
+      await page.click("[data-boost-address]");
+      expect(
+        await page.getByRole("group", { name: "Boost duration" }).count(),
+      ).toBe(1);
+      const buttons = page.locator("[data-boost-hours]");
+      expect(await buttons.count()).toBe(3);
+      expect(await buttons.allTextContents()).toEqual([
+        "1 hour",
+        "1 day",
+        "1 week",
+      ]);
+      expect(
+        await page
+          .locator('[aria-pressed="true"]')
+          .getAttribute("data-boost-hours"),
+      ).toBe("1");
+      expect(await page.locator("dialog select, dialog input").count()).toBe(0);
+      expect(
+        await page
+          .getByRole("button", { name: "Create invoice", exact: true })
+          .count(),
+      ).toBe(1);
+      for (const option of BOOST_OPTIONS) {
+        const button = page.locator(`[data-boost-hours="${option.hours}"]`);
+        await button.click();
+        expect(await button.getAttribute("aria-pressed")).toBe("true");
+        expect(
+          await page.locator('[data-boost-hours][aria-pressed="true"]').count(),
+        ).toBe(1);
+        expect(
+          await page.locator("[data-boost-price] strong").textContent(),
+        ).toBe(new Intl.NumberFormat("en-GB").format(option.hours * 100));
+        expect(await page.locator(".boost-period").textContent()).toBe(
+          option.label,
+        );
+        const size = await button.boundingBox();
+        expect(size!.height).toBeGreaterThanOrEqual(44);
+        expect(size!.width).toBeGreaterThanOrEqual(44);
+      }
+      expect(
+        await page.evaluate(() => [
+          window.boostTest.loads,
+          window.boostTest.calls,
+        ]),
+      ).toEqual([0, 0]);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      expect(
+        await page
+          .locator("dialog")
+          .evaluate((element) => element.scrollWidth <= element.clientWidth),
+      ).toBe(true);
+    });
+
+    it.each(BOOST_OPTIONS)(
+      "captures $hours hours before async checks and resumes its exact invoice terms",
+      async (option) => {
+        const invoice = makeInvoice(now(), option.hours);
+        await page.evaluate((invoice) => {
+          const s = window.boostTest;
+          s.invoice = invoice;
+          s.hold = true;
+          s.onCheck = () =>
+            new Promise((resolve) => {
+              s.resolveCheck = resolve;
+            });
+        }, invoice);
+        await page.click("[data-boost-address]");
+        await page.click(`[data-boost-hours="${option.hours}"]`);
+        await page.click("[data-boost-get]");
+        await page.waitForFunction(() => !!window.boostTest.resolveCheck);
+        expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(
+          3,
+        );
+        await page.evaluate(() => {
+          document.querySelectorAll("[data-boost-hours]").forEach((button) => {
+            button.dispatchEvent(new MouseEvent("click"));
+          });
+          window.boostTest.resolveCheck!(window.boostTest.listing);
+        });
+        await page.waitForFunction(() => window.boostTest.calls === 1);
+        expect(
+          await page.evaluate(() => window.boostTest.requestedHours),
+        ).toEqual([option.hours]);
+        expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(
+          3,
+        );
+        expect(await page.locator("[data-boost-get]").textContent()).toBe(
+          "Creating invoice...",
+        );
+        expect(await page.locator(".boost-spinner").isVisible()).toBe(true);
+        await page.evaluate(async () => {
+          const { setLanguage } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          setLanguage("fr");
+        });
+        expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(
+          3,
+        );
+        expect(await page.locator(".boost-period").textContent()).toBe(
+          fr[option.label],
+        );
+        expect(await page.locator("[data-boost-get]").textContent()).toBe(
+          fr["Creating invoice..."],
+        );
+        await page.evaluate(async () => {
+          const { setLanguage } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          setLanguage("en");
+        });
+        await page.click("[data-boost-close]");
+        await page.click("[data-boost-address]");
+        expect(
+          await page
+            .locator('[data-boost-hours][aria-pressed="true"]')
+            .getAttribute("data-boost-hours"),
+        ).toBe(String(option.hours));
+        await page.evaluate(() =>
+          window.boostTest.resolve!(window.boostTest.invoice),
+        );
+        await page.waitForFunction(
+          () =>
+            !document.querySelector<HTMLElement>("[data-boost-invoice]")!
+              .hidden,
+        );
+        await page.click("[data-boost-close]");
+        await page.evaluate(() => {
+          window.boostTest.onCheck = undefined;
+        });
+        await page.click("[data-boost-address]");
+        await page.waitForFunction(
+          () =>
+            !document.querySelector<HTMLElement>("[data-boost-invoice]")!
+              .hidden,
+        );
+        expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(
+          3,
+        );
+        expect(
+          await page.locator("[data-boost-price] strong").textContent(),
+        ).toBe(
+          new Intl.NumberFormat("en-GB").format(invoice.amount_msat / 1000),
+        );
+        expect(await page.locator(".boost-period").textContent()).toBe(
+          option.label,
+        );
+        expect(await page.locator("textarea").inputValue()).toBe(
+          invoice.bolt11,
+        );
+        await page.evaluate(() => {
+          document.querySelectorAll("[data-boost-hours]").forEach((button) => {
+            button.dispatchEvent(new MouseEvent("click"));
+          });
+          document
+            .querySelector("[data-boost-get]")!
+            .dispatchEvent(new MouseEvent("click"));
+        });
+        expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
+        expect(
+          await page
+            .locator('[data-boost-hours][aria-pressed="true"]')
+            .getAttribute("data-boost-hours"),
+        ).toBe(String(option.hours));
+        const at = await page.evaluate(() => Math.floor(Date.now() / 1000));
+        const result = makePaymentResult(invoice, false, at);
+        await page.evaluate(async (payment) => {
+          const { accountBoostPayments } = await new Function(
+            "return import('/src/boost-protocol.ts')",
+          )();
+          const s = window.boostTest;
+          const ledger = accountBoostPayments(
+            [payment],
+            Math.floor(Date.now() / 1000),
+          );
+          s.results = Object.fromEntries(ledger.results);
+          s.placements = ledger.placements;
+          s.notify();
+        }, result.payment);
+        expect(await page.locator("[data-boost-status]").textContent()).toBe(
+          "Boost active",
+        );
+        const placements = await page.evaluate(() =>
+          window.boostTest.client.placements(),
+        );
+        expect(placements[0].ends_at - placements[0].starts_at).toBe(
+          invoice.duration_seconds,
+        );
+        expect(await page.locator("[data-boost-get]").isVisible()).toBe(false);
+        expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(
+          3,
+        );
+      },
+    );
+
+    it.each(["hours", "amount_msat", "duration_seconds"] as const)(
+      "rejects altered returned %s before exposing an invoice",
+      async (field) => {
+        const invoice = makeInvoice(now(), 24);
+        await page.evaluate(
+          ({ invoice, field }) => {
+            window.boostTest.invoice = {
+              ...invoice,
+              [field]: field === "hours" ? 168 : invoice[field] + 1,
+            };
+          },
+          { invoice, field },
+        );
+        await page.click("[data-boost-address]");
+        await page.click('[data-boost-hours="24"]');
+        await page.click("[data-boost-get]");
+        await expectInvalidInvoice();
+        expect(await page.locator("[data-boost-hours]:enabled").count()).toBe(
+          3,
+        );
+        await page.clock.fastForward(20000);
+        expect(
+          await page.evaluate(() => window.boostTest.requestedHours),
+        ).toEqual([24]);
+      },
+    );
+
+    it.each(["169", "10080", "0", "1.5", "024", "invalid"])(
+      "ignores a tampered duration %s without requesting an invoice",
+      async (value) => {
+        await page.click("[data-boost-address]");
+        await page
+          .locator('[data-boost-hours="168"]')
+          .evaluate((button, value) => {
+            button.setAttribute("data-boost-hours", value);
+            button.dispatchEvent(new MouseEvent("click"));
+          }, value);
+        expect(
+          await page
+            .locator('[data-boost-hours][aria-pressed="true"]')
+            .getAttribute("data-boost-hours"),
+        ).toBe("1");
+        expect(
+          await page.locator("[data-boost-price] strong").textContent(),
+        ).toBe("100");
+        await page.clock.fastForward(20000);
+        expect(
+          await page.evaluate(() => [
+            window.boostTest.loads,
+            window.boostTest.calls,
+          ]),
+        ).toEqual([0, 0]);
+        await page.click("[data-boost-get]");
+        await page.waitForFunction(() => window.boostTest.calls === 1);
+        expect(
+          await page.evaluate(() => window.boostTest.requestedHours),
+        ).toEqual([1]);
+      },
+    );
+
+    it("does not reuse a local hash for a different duration even with identical payer fields", async () => {
+      await openInvoice();
+      await page.click("[data-boost-close]");
+      await page.clock.fastForward(601000);
+      await page.evaluate(
+        (invoice) => {
+          window.boostTest.invoice = invoice;
+        },
+        makeInvoice(now() + 601, 24),
+      );
+      await page.click("[data-boost-address]");
+      await page.click('[data-boost-hours="24"]');
+      await page.click("[data-boost-get]");
+      await expectInvalidInvoice();
+      expect(
+        await page.evaluate(() => window.boostTest.requestedHours),
+      ).toEqual([1, 24]);
+    });
+
+    it.each([
+      "address",
+      "zap_id",
+      "listing_event_id",
+      "payment_hash",
+      "duration_seconds",
+    ] as const)(
       "rejects a returned native hash already credited to another %s before exposing it",
       async (field) => {
         const invoice = {
@@ -795,8 +1125,11 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
           binding: "provider-receipt" as const,
         };
         const result = makePaymentResult(invoice);
-        result.payment[field] =
-          field === "address" ? address + "-foreign" : "2".repeat(64);
+        if (field === "duration_seconds")
+          result.payment.duration_seconds = 86400;
+        else
+          result.payment[field] =
+            field === "address" ? address + "-foreign" : "2".repeat(64);
         await page.evaluate(
           ({ invoice, result }) => {
             const s = window.boostTest;
@@ -845,6 +1178,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         "zap_id",
         "listing_event_id",
         "payment_hash",
+        "duration_seconds",
       ] as const)(
         `revokes a waiting native invoice on a foreign %s ${donation ? "donation" : "paid receipt"} without attributing it`,
         async (field) => {
@@ -854,8 +1188,11 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
           await openInvoice();
           const invoice = await page.evaluate(() => window.boostTest.invoice);
           const result = makePaymentResult(invoice, donation);
-          result.payment[field] =
-            field === "address" ? address + "-foreign" : "2".repeat(64);
+          if (field === "duration_seconds")
+            result.payment.duration_seconds = 86400;
+          else
+            result.payment[field] =
+              field === "address" ? address + "-foreign" : "2".repeat(64);
           await page.evaluate((result) => {
             const s = window.boostTest;
             s.results[s.invoice.payment_hash] = result;
@@ -1223,13 +1560,13 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       expect(await page.locator("[data-boost-status]").textContent()).toBe("");
       expect(await page.locator("[data-boost-status]").isVisible()).toBe(false);
       expect(await page.locator("[data-boost-get]").textContent()).toBe(
-        "Boost for 100 sats",
+        "Create invoice",
       );
       const initialText = (await page.locator("dialog").innerText())
         .replace(listing.title, "")
         .replace(/\s+/g, " ")
         .trim();
-      expect(initialText.length).toBeLessThan(200);
+      expect(initialText.length).toBeLessThan(225);
       expect(initialText).not.toMatch(
         /Choose Get|No payment is made automatically|Shared advertising|No guaranteed|Recipient:/,
       );
@@ -1413,10 +1750,14 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
     );
 
     it("updates all three locales without translating publisher content or replacing an invoice", async () => {
-      await page.evaluate(() => {
-        window.boostTest.listing!.title = "Boost listing";
-      });
-      await openInvoice();
+      await page.evaluate(
+        (invoice) => {
+          window.boostTest.listing!.title = "Boost listing";
+          window.boostTest.invoice = invoice;
+        },
+        makeInvoice(now(), 168),
+      );
+      await openInvoice(168);
       for (const [language, dictionary] of [
         ["nl", nl],
         ["fr", fr],
@@ -1438,7 +1779,30 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
           dictionary["Waiting for payment"],
         );
         expect(await page.locator(".boost-period").textContent()).toBe(
-          dictionary["{hours} hour"].replace("{hours}", "1"),
+          dictionary["1 week"],
+        );
+        expect(
+          await page
+            .locator("[data-boost-duration]")
+            .getAttribute("aria-label"),
+        ).toBe(dictionary["Boost duration"]);
+        expect(
+          await page.locator("[data-boost-hours]").allTextContents(),
+        ).toEqual(BOOST_OPTIONS.map((option) => dictionary[option.label]));
+        expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(
+          3,
+        );
+        expect(
+          await page
+            .locator('[data-boost-hours][aria-pressed="true"]')
+            .getAttribute("data-boost-hours"),
+        ).toBe("168");
+        expect(
+          await page.locator("[data-boost-price] strong").textContent(),
+        ).toBe(
+          new Intl.NumberFormat(
+            { nl: "nl-NL", fr: "fr-BE", de: "de-DE" }[language],
+          ).format(16800),
         );
         expect(await page.locator("[data-boost-title]").textContent()).toBe(
           "Boost listing",
@@ -1792,6 +2156,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
             listing_event_id: s.invoice.listing_event_id,
             receipt_id: "3".repeat(64),
             paid_at: Math.floor(Date.now() / 1000),
+            duration_seconds: 3600,
           },
         };
         s.notify();
@@ -1829,6 +2194,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
             listing_event_id: s.invoice.listing_event_id,
             receipt_id: paid.receipt_id,
             paid_at: paid.starts_at,
+            duration_seconds: 3600,
           },
         };
         s.notify();
@@ -1843,6 +2209,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         false,
       );
       expect(await page.locator("[data-boost-get]").isVisible()).toBe(false);
+      expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(3);
       await page.clock.fastForward(3601000);
       expect(await page.locator("[data-boost-status]").textContent()).toBe(
         "Boost ended",
@@ -1851,16 +2218,24 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
         await page.locator("[data-boost-status-detail]").textContent(),
       ).toBe(end!.replace(/^Ends /, "Ended "));
       expect(await page.locator("[data-boost-get]").isVisible()).toBe(true);
+      expect(await page.locator("[data-boost-hours]:enabled").count()).toBe(3);
       expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
       await page.evaluate(() => {
         window.boostTest.invoice = {
           ...window.boostTest.invoice,
+          hours: 168,
+          amount_msat: 16800000,
+          duration_seconds: 604800,
           payment_hash: "4".repeat(64),
           expires_at: Math.floor(Date.now() / 1000) + 600,
         };
       });
+      await page.click('[data-boost-hours="168"]');
       await page.click("[data-boost-get]");
       await page.waitForFunction(() => window.boostTest.calls === 2);
+      expect(
+        await page.evaluate(() => window.boostTest.requestedHours),
+      ).toEqual([1, 168]);
     });
 
     it("keeps incomplete-history payments unconfirmed and only replaces an expired invoice on an explicit click", async () => {
@@ -1887,15 +2262,50 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       expect(await page.locator("[data-boost-get]").textContent()).toBe(
         "New invoice",
       );
+      expect(await page.locator("[data-boost-hours]:enabled").count()).toBe(3);
       await page.evaluate(() => {
+        window.boostTest.hold = true;
         window.boostTest.invoice = {
           ...window.boostTest.invoice,
+          hours: 24,
+          amount_msat: 2400000,
+          duration_seconds: 86400,
           payment_hash: "4".repeat(64),
           expires_at: Math.floor(Date.now() / 1000) + 600,
         };
       });
+      await page.click('[data-boost-hours="24"]');
       await page.click("[data-boost-get]");
       await page.waitForFunction(() => window.boostTest.calls === 2);
+      expect(
+        await page.evaluate(() => window.boostTest.requestedHours),
+      ).toEqual([1, 24]);
+      await page.click("[data-boost-close]");
+      await page.click("[data-boost-address]");
+      expect(await page.locator("[data-boost-hours]:disabled").count()).toBe(3);
+      expect(
+        await page
+          .locator('[data-boost-hours][aria-pressed="true"]')
+          .getAttribute("data-boost-hours"),
+      ).toBe("24");
+      expect(
+        await page.locator("[data-boost-price] strong").textContent(),
+      ).toBe("2,400");
+      await page.evaluate(() =>
+        window.boostTest.resolve!(window.boostTest.invoice),
+      );
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector("[data-boost-get]")!
+            .getAttribute("aria-busy") === "false",
+      );
+      await page.clock.fastForward(5000);
+      await page.waitForFunction(
+        () =>
+          !document.querySelector<HTMLElement>("[data-boost-invoice]")!.hidden,
+      );
+      expect(await page.evaluate(() => window.boostTest.calls)).toBe(2);
     });
 
     it("deduplicates in-flight clicks, preserves an issued invoice after close, and aborts callbacks on disposal", async () => {

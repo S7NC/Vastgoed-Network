@@ -1,10 +1,11 @@
 import {
-  BOOST_AMOUNT_MSAT,
   BOOST_DEFAULT_RELAYS,
-  BOOST_DURATION,
+  BOOST_OPTIONS,
   BOOST_RECIPIENT,
   BoostPaymentError,
   boostAddress,
+  boostPlan,
+  type BoostHours,
   type BoostPaymentErrorCode,
   type BoostPlacement,
 } from "./boost-protocol";
@@ -108,13 +109,18 @@ const invoiceShape = (value: string) =>
   /^lnbc[0-9]+[munp]?1[02-9ac-hj-np-z]+$/.test(value);
 type InvoiceContext = Pick<
   BoostInvoice,
-  "payment_hash" | "address" | "zap_id" | "listing_event_id"
+  | "payment_hash"
+  | "address"
+  | "zap_id"
+  | "listing_event_id"
+  | "duration_seconds"
 >;
 const samePaymentContext = (invoice: InvoiceContext, other: InvoiceContext) =>
   invoice.payment_hash === other.payment_hash &&
   invoice.address === other.address &&
   invoice.zap_id === other.zap_id &&
-  invoice.listing_event_id === other.listing_event_id;
+  invoice.listing_event_id === other.listing_event_id &&
+  invoice.duration_seconds === other.duration_seconds;
 
 export function createBoosts(options: {
   onChange: () => void;
@@ -132,6 +138,8 @@ export function createBoosts(options: {
   let disposed = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let request: AbortController | undefined;
+  let pendingSelection: { address: string; hours: BoostHours } | undefined;
+  let selectedHours: BoostHours = 1;
   let refreshing:
     | {
         dialog: HTMLDialogElement;
@@ -230,15 +238,26 @@ export function createBoosts(options: {
   ) {
     const hidden = disposed || !listing || !activeListing(listing);
     const active = activeWindow(address);
-    if (active)
+    if (active) {
+      const seconds = active.ends_at - unix();
       return {
-        text: t("Boost active · {minutes}m remaining", {
-          minutes: Math.ceil((active.ends_at - unix()) / 60),
-        }),
+        text:
+          seconds >= 86400
+            ? t("Boost active · {days}d remaining", {
+                days: Math.ceil(seconds / 86400),
+              })
+            : seconds >= 3600
+              ? t("Boost active · {hours}h remaining", {
+                  hours: Math.ceil(seconds / 3600),
+                })
+              : t("Boost active · {minutes}m remaining", {
+                  minutes: Math.ceil(seconds / 60),
+                }),
         disabled: true,
         title: "",
         hidden,
       };
+    }
     if (!config.paymentsEnabled)
       return {
         text: t("Boost · 100 sats / hour"),
@@ -380,6 +399,21 @@ export function createBoosts(options: {
     return "";
   }
 
+  function durationLocked(): boolean {
+    const invoice = invoices.get(dialogAddress);
+    return (
+      !!request ||
+      !!refreshing ||
+      !!activeWindow(dialogAddress) ||
+      !!(
+        invoice &&
+        !conflictingInvoice(invoice) &&
+        !payment(invoice) &&
+        invoice.expires_at > unix()
+      )
+    );
+  }
+
   function renderDialog(): void {
     if (!dialog || disposed) return;
     const invoice = invoices.get(dialogAddress);
@@ -391,6 +425,13 @@ export function createBoosts(options: {
     const result = payment(invoice);
     const listing = options.findListing(dialogAddress);
     const active = activeWindow(dialogAddress);
+    if (
+      invoice &&
+      !conflict &&
+      (active || (!result && invoice.expires_at > unix()))
+    )
+      selectedHours = invoice.hours;
+    const plan = boostPlan(selectedHours)!;
     const setText = (selector: string, text: string) => {
       const element = dialog!.querySelector<HTMLElement>(selector)!;
       if (element.textContent !== text) element.textContent = text;
@@ -413,9 +454,22 @@ export function createBoosts(options: {
     );
     setText("[data-boost-error]", t(error));
     setText(
-      ".boost-period",
-      t("{hours} hour", { hours: BOOST_DURATION / 3600 }),
+      "[data-boost-price] strong",
+      new Intl.NumberFormat(getLocale()).format(plan.amount_msat / 1000),
     );
+    setText(".boost-period", t(plan.label));
+    dialog
+      .querySelector("[data-boost-duration]")!
+      .setAttribute("aria-label", t("Boost duration"));
+    dialog
+      .querySelectorAll<HTMLButtonElement>("[data-boost-hours]")
+      .forEach((button) => {
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.boostHours === String(plan.hours)),
+        );
+        button.disabled = durationLocked();
+      });
     const alert = dialog.querySelector<HTMLElement>("[data-boost-error]")!;
     if (errorCode) alert.dataset.errorCode = errorCode;
     else delete alert.dataset.errorCode;
@@ -426,7 +480,7 @@ export function createBoosts(options: {
         ? t("Creating invoice...")
         : invoice && !result && (conflict || invoice.expires_at <= unix())
           ? t("New invoice")
-          : t("Boost for 100 sats"),
+          : t("Create invoice"),
     );
     get.setAttribute("aria-busy", String(!!request));
     get.hidden =
@@ -493,6 +547,8 @@ export function createBoosts(options: {
       !ready()
     )
       return;
+    const plan = boostPlan(selectedHours);
+    if (!plan) return;
     const address = dialogAddress;
     const current = dialog;
     const known = invoices.get(address);
@@ -506,6 +562,7 @@ export function createBoosts(options: {
       return;
     const controller = new AbortController();
     request = controller;
+    pendingSelection = { address, hours: plan.hours };
     if (known && conflictingInvoice(known)) invoices.delete(address);
     error = "";
     errorCode = undefined;
@@ -544,9 +601,16 @@ export function createBoosts(options: {
       const invoice = await requestBoostInvoice(
         listing,
         config.relays,
+        plan.hours,
         controller.signal,
       );
       if (disposed || controller.signal.aborted) return;
+      if (
+        invoice.hours !== plan.hours ||
+        invoice.amount_msat !== plan.amount_msat ||
+        invoice.duration_seconds !== plan.duration_seconds
+      )
+        throw new BoostPaymentError("invoice-invalid");
       if (
         invoice.address !== address ||
         invoice.listing_event_id !== listing.id ||
@@ -565,6 +629,7 @@ export function createBoosts(options: {
         address: invoice.address,
         zap_id: invoice.zap_id,
         listing_event_id: invoice.listing_event_id,
+        duration_seconds: invoice.duration_seconds,
       });
       refreshAt = Date.now() + 5000;
     } catch (cause) {
@@ -575,7 +640,10 @@ export function createBoosts(options: {
           : "Could not create an invoice. Try again.";
       }
     } finally {
-      if (request === controller) request = undefined;
+      if (request === controller) {
+        request = undefined;
+        pendingSelection = undefined;
+      }
       if (!disposed) changed();
     }
   }
@@ -597,6 +665,12 @@ export function createBoosts(options: {
   function openDialog(listing: Listing, opener: HTMLElement): void {
     closeDialog();
     dialogAddress = listing.address;
+    selectedHours =
+      (pendingSelection?.address === listing.address
+        ? pendingSelection.hours
+        : undefined) ??
+      invoices.get(listing.address)?.hours ??
+      1;
     returnFocus = opener;
     dialog = document.createElement("dialog");
     dialog.className = "boost-dialog";
@@ -607,7 +681,8 @@ export function createBoosts(options: {
         <h2 id="boost-dialog-title">${label("Boost listing")}</h2>
       </header>
       <p class="boost-listing" data-boost-title data-user-content></p>
-      <div class="boost-price" data-boost-price><strong>${BOOST_AMOUNT_MSAT / 1000}</strong> <span>sats</span><span class="boost-period"></span></div>
+      <div class="boost-price" data-boost-price aria-live="polite" aria-atomic="true"><strong></strong> <span>sats</span><span class="boost-period"></span></div>
+      <div class="boost-duration" data-boost-duration role="group" aria-label="${escape(t("Boost duration"))}">${BOOST_OPTIONS.map((option) => `<button type="button" data-boost-hours="${option.hours}" aria-pressed="${option.hours === selectedHours}">${label(option.label)}</button>`).join("")}</div>
       <p class="boost-benefit">${label("Featured in search and on the homepage.")}</p>
       <p data-boost-status role="status" aria-live="polite"></p>
       <p data-boost-status-detail></p>
@@ -628,6 +703,18 @@ export function createBoosts(options: {
       </details>`;
     dialog.querySelector<HTMLElement>("[data-boost-title]")!.textContent =
       listing.title;
+    dialog
+      .querySelectorAll<HTMLButtonElement>("[data-boost-hours]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          if (durationLocked()) return;
+          const value = button.dataset.boostHours;
+          const plan = boostPlan(Number(value));
+          if (!plan || String(plan.hours) !== value) return;
+          selectedHours = plan.hours;
+          renderDialog();
+        });
+      });
     dialog.querySelector("[data-boost-get]")!.addEventListener("click", () => {
       void getInvoice();
     });

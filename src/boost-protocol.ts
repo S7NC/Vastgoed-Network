@@ -1,7 +1,45 @@
 import { verifyEvent, type Event } from "nostr-tools";
 
+// Base hourly price and seconds per hour; the presets multiply both.
 export const BOOST_AMOUNT_MSAT = 100000;
 export const BOOST_DURATION = 3600;
+export const BOOST_OPTIONS = [
+  { hours: 1, label: "1 hour" },
+  { hours: 24, label: "1 day" },
+  { hours: 168, label: "1 week" },
+] as const;
+export type BoostHours = (typeof BOOST_OPTIONS)[number]["hours"];
+
+export function boostPlan(hours: unknown) {
+  const option = BOOST_OPTIONS.find((item) => item.hours === hours);
+  return option
+    ? {
+        ...option,
+        amount_msat: option.hours * BOOST_AMOUNT_MSAT,
+        duration_seconds: option.hours * BOOST_DURATION,
+      }
+    : null;
+}
+
+export function boostRequestPlan(tags: unknown) {
+  if (!Array.isArray(tags)) return null;
+  const markers = tags.filter(
+    (tag) => Array.isArray(tag) && tag[0] === "vastgoed-boost",
+  );
+  if (markers.length !== 1) return null;
+  const marker = markers[0];
+  // Published v1 receipts retain their original one-hour entitlement.
+  if (marker.length === 2 && marker[1] === "v1") return boostPlan(1);
+  if (
+    marker.length !== 3 ||
+    marker[1] !== "v2" ||
+    typeof marker[2] !== "string"
+  )
+    return null;
+  const plan = boostPlan(Number(marker[2]));
+  return plan && String(plan.hours) === marker[2] ? plan : null;
+}
+
 export const BOOST_HISTORY_TTL = 90;
 export const BOOST_RECIPIENT = "vastgoed@minibits.cash";
 export const BOOST_RECIPIENT_NPUB =
@@ -34,6 +72,7 @@ export interface BoostPayment {
   receipt_id: string;
   zap_id: string;
   paid_at: number;
+  duration_seconds: number;
 }
 
 export interface BoostPlacement {
@@ -90,6 +129,11 @@ export function accountBoostPayments(
           payment.listing_event_id,
         ].every((id) => /^[a-f0-9]{64}$/.test(id)) &&
         Number.isSafeInteger(payment.paid_at) &&
+        BOOST_OPTIONS.some(
+          (option) =>
+            option.hours * BOOST_DURATION === payment.duration_seconds,
+        ) &&
+        Number.isSafeInteger(payment.paid_at + payment.duration_seconds) &&
         payment.paid_at >= 0 &&
         payment.paid_at <= now,
     )
@@ -114,7 +158,7 @@ export function accountBoostPayments(
       payment_hash: payment.payment_hash,
       receipt_id: payment.receipt_id,
       starts_at: payment.paid_at,
-      ends_at: payment.paid_at + BOOST_DURATION,
+      ends_at: payment.paid_at + payment.duration_seconds,
     };
     windows.set(payment.address, placement);
     results.set(payment.payment_hash, {

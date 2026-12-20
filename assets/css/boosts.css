@@ -163,6 +163,27 @@
   color: #fffefa;
   font-weight: 600;
 }
+.boost-duration {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border: 1px solid #ddd6c3;
+  border-radius: 6px;
+  background: #f5efdf;
+}
+.boost-dialog .boost-duration button {
+  min-width: 0;
+  padding: 8px 4px;
+  border-color: transparent;
+  font-size: 0.8125rem;
+}
+.boost-dialog .boost-duration button[aria-pressed="true"] {
+  border-color: var(--brass);
+  background: var(--forest);
+  color: #fffefa;
+}
 .boost-dialog .boost-primary:hover:not(:disabled) {
   background: #245448;
 }

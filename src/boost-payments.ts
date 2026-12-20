@@ -2,19 +2,24 @@ import * as bolt11 from "@atomiqlabs/bolt11";
 import { finalizeEvent, generateSecretKey, type Event } from "nostr-tools";
 import { encodeBytes } from "nostr-tools/nip19";
 import {
-  BOOST_AMOUNT_MSAT,
   BOOST_LNURL_URL,
   BOOST_PROVIDER_PUBKEY,
   BOOST_RECIPIENT,
   BOOST_RECIPIENT_PUBKEY,
   BoostPaymentError,
   boostAddress,
+  boostPlan,
+  boostRequestPlan,
   verifiedBoostEvent,
+  type BoostHours,
   type BoostPayment,
 } from "./boost-protocol";
 import type { Listing } from "./model";
 
 export interface BoostInvoice {
+  hours: BoostHours;
+  amount_msat: number;
+  duration_seconds: number;
   bolt11: string;
   binding: "invoice-hash" | "provider-receipt";
   payment_hash: string;
@@ -144,6 +149,25 @@ export async function validateBoostInvoice(
       now < 0
     )
       throw new Error("Invalid mainnet invoice");
+    const request: unknown = JSON.parse(rawZap);
+    if (
+      !record(request) ||
+      !Array.isArray(request.tags) ||
+      request.tags.some(
+        (tag) =>
+          !Array.isArray(tag) || tag.some((value) => typeof value !== "string"),
+      )
+    )
+      throw new Error("Invalid boost request");
+    const plan = boostRequestPlan(request.tags);
+    const amounts = request.tags.filter((tag) => tag[0] === "amount");
+    if (
+      !plan ||
+      amounts.length !== 1 ||
+      amounts[0].length !== 2 ||
+      amounts[0][1] !== String(plan.amount_msat)
+    )
+      throw new Error("Invalid boost amount or duration");
     // The maintained decoder recovers the signer and checks an explicit payee key, if present.
     const decoded = bolt11.decode(invoice);
     const unique = (name: string) => {
@@ -188,7 +212,7 @@ export async function validateBoostInvoice(
       decoded.tags.filter((tag) => tag.tagName === "payee_node_key").length >
         1 ||
       decoded.network?.bech32 !== "bc" ||
-      decoded.millisatoshis !== String(BOOST_AMOUNT_MSAT) ||
+      decoded.millisatoshis !== String(plan.amount_msat) ||
       typeof paymentHash !== "string" ||
       !hex.test(paymentHash) ||
       !/^[a-f0-9]{128}$/.test(decoded.signature ?? "") ||
@@ -214,6 +238,9 @@ export async function validateBoostInvoice(
     )
       throw new Error("Invalid invoice expiry");
     return {
+      hours: plan.hours,
+      amount_msat: plan.amount_msat,
+      duration_seconds: plan.duration_seconds,
       bolt11: invoice,
       binding,
       payment_hash: paymentHash,
@@ -228,8 +255,11 @@ export async function validateBoostInvoice(
 export async function requestBoostInvoice(
   listing: Listing,
   relays: string[],
+  hours: BoostHours = 1,
   signal?: AbortSignal,
 ): Promise<BoostInvoice> {
+  const plan = boostPlan(hours);
+  if (!plan) throw new BoostPaymentError("invoice-invalid");
   const address = boostAddress(listing.address);
   if (
     !address ||
@@ -248,8 +278,8 @@ export async function requestBoostInvoice(
     !Number.isSafeInteger(data.minSendable) ||
     !Number.isSafeInteger(data.maxSendable) ||
     Number(data.minSendable) < 1 ||
-    Number(data.minSendable) > BOOST_AMOUNT_MSAT ||
-    Number(data.maxSendable) < BOOST_AMOUNT_MSAT ||
+    Number(data.minSendable) > plan.amount_msat ||
+    Number(data.maxSendable) < plan.amount_msat ||
     typeof data.callback !== "string" ||
     typeof data.metadata !== "string" ||
     data.metadata.length > 16000
@@ -300,10 +330,10 @@ export async function requestBoostInvoice(
           ["a", listing.address],
           ["e", listing.id],
           ["k", "30402"],
-          ["amount", String(BOOST_AMOUNT_MSAT)],
+          ["amount", String(plan.amount_msat)],
           ["lnurl", lnurl],
           ["relays", ...routes],
-          ["vastgoed-boost", "v1"],
+          ["vastgoed-boost", "v2", String(plan.hours)],
         ],
       },
       secret,
@@ -321,7 +351,7 @@ export async function requestBoostInvoice(
     content,
     sig,
   });
-  callback.searchParams.set("amount", String(BOOST_AMOUNT_MSAT));
+  callback.searchParams.set("amount", String(plan.amount_msat));
   callback.searchParams.set("nostr", rawZap);
   callback.searchParams.set("lnurl", lnurl);
   const response = await boundedJSON(callback.href, signal);
@@ -336,6 +366,9 @@ export async function requestBoostInvoice(
     "minibits-receipt",
   );
   return {
+    hours: invoice.hours,
+    amount_msat: invoice.amount_msat,
+    duration_seconds: invoice.duration_seconds,
     bolt11: invoice.bolt11,
     binding: invoice.binding,
     payment_hash: invoice.payment_hash,
@@ -413,6 +446,8 @@ export async function validateBoostReceipt(
       !verifiedBoostEvent(inner)
     )
       return null;
+    const plan = boostRequestPlan(inner.tags);
+    if (!plan) return null;
     const address = tag(inner, "a")!;
     const revision = tag(inner, "e")!;
     if (
@@ -420,9 +455,8 @@ export async function validateBoostReceipt(
       !hex.test(revision) ||
       tag(inner, "p") !== BOOST_RECIPIENT_PUBKEY ||
       tag(inner, "k") !== "30402" ||
-      tag(inner, "amount") !== String(BOOST_AMOUNT_MSAT) ||
+      tag(inner, "amount") !== String(plan.amount_msat) ||
       tag(inner, "lnurl") !== lnurl ||
-      tag(inner, "vastgoed-boost") !== "v1" ||
       tag(event, "p") !== BOOST_RECIPIENT_PUBKEY
     )
       return null;
@@ -431,14 +465,26 @@ export async function validateBoostReceipt(
     checkedRelays(relayTags[0].slice(1));
     for (const [name, expected] of [
       ["P", inner.pubkey],
-      ["amount", String(BOOST_AMOUNT_MSAT)],
+      ["amount", String(plan.amount_msat)],
       ["k", "30402"],
       ["lnurl", lnurl],
-      ["vastgoed-boost", "v1"],
     ]) {
       const value = tag(event, name, false);
       if (value !== undefined && value !== expected) return null;
     }
+    const innerMarker = inner.tags.find(
+      (entry) => entry[0] === "vastgoed-boost",
+    )!;
+    const outerMarkers = event.tags.filter(
+      (entry) => entry[0] === "vastgoed-boost",
+    );
+    if (
+      outerMarkers.length > 1 ||
+      (outerMarkers.length === 1 &&
+        (outerMarkers[0].length !== innerMarker.length ||
+          outerMarkers[0].some((value, index) => value !== innerMarker[index])))
+    )
+      return null;
     const outerAddress = tag(event, "a", false);
     const outerRevision = tag(event, "e", false);
     if (
@@ -481,6 +527,7 @@ export async function validateBoostReceipt(
       receipt_id: event.id,
       zap_id: inner.id,
       paid_at: event.created_at,
+      duration_seconds: invoice.duration_seconds,
     };
   } catch {
     return null;

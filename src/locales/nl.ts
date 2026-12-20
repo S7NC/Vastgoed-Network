@@ -1289,6 +1289,8 @@ const nl = {
   "Search listing text": "Advertentietekst doorzoeken",
   "All countries": "Alle landen",
   "Boost active · {minutes}m remaining": "Boost actief · nog {minutes}m",
+  "Boost active · {hours}h remaining": "Boost actief · nog {hours}u",
+  "Boost active · {days}d remaining": "Boost actief · nog {days}d",
   "Resume boost payment": "Boostbetaling hervatten",
   "Boost · 100 sats / hour": "Boost · 100 sats / uur",
   "Boost payments are not enabled yet.":
@@ -1301,7 +1303,10 @@ const nl = {
   "Paid placement": "Betaalde plaatsing",
   "Featured listings": "Uitgelichte advertenties",
   "Boost listing": "Advertentie boosten",
-  "{hours} hour": "{hours} uur",
+  "Boost duration": "Boostduur",
+  "1 hour": "1 uur",
+  "1 day": "1 dag",
+  "1 week": "1 week",
   "Featured in search and on the homepage.":
     "Uitgelicht in zoekresultaten en op de homepage.",
   "Payments during an active boost are donations, not extensions.":
@@ -1330,7 +1335,7 @@ const nl = {
     "Deze factuur kon niet worden geverifieerd.",
   "Could not copy the invoice. Select and copy the invoice text.":
     "De factuur kon niet worden gekopieerd. Selecteer en kopieer de factuurtekst.",
-  "Boost for 100 sats": "Boosten voor 100 sats",
+  "Create invoice": "Factuur aanmaken",
   "Creating invoice...": "Factuur aanmaken...",
   "New invoice": "Nieuwe factuur",
   "Lightning invoice QR code": "QR-code voor Lightning-factuur",

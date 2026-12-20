@@ -26,12 +26,18 @@ const identifier = "production-nesebar-commercial";
 const html =
   '<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><main id="app" data-page="listing"></main><script type="module" src="/app.js"></script></body></html>';
 
-for (const mode of [
-  "strict h",
-  "native empty d",
-  "invalid present h",
-] as const) {
-  test(`Production checkout: ${mode} 100-sat invoice`, async ({
+for (const { hours, period, sats, mode } of (
+  [
+    { hours: 1, period: "1 hour", sats: "100" },
+    { hours: 24, period: "1 day", sats: "2,400" },
+    { hours: 168, period: "1 week", sats: "16,800" },
+  ] as const
+).flatMap((plan) =>
+  (["strict h", "native empty d", "invalid present h"] as const)
+    .filter((mode) => mode !== "invalid present h" || plan.hours === 1)
+    .map((mode) => ({ ...plan, mode })),
+)) {
+  test(`Production checkout: ${mode} ${sats}-sat ${period} invoice`, async ({
     page,
     context,
   }) => {
@@ -59,7 +65,12 @@ for (const mode of [
     const blocked: string[] = [];
     const writes: unknown[] = [];
     const reads: { url: string; filter: Filter }[] = [];
-    const callbacks: { raw: string; pr: string }[] = [];
+    const callbacks: {
+      raw: string;
+      pr: string;
+      hours: number;
+      at: number;
+    }[] = [];
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -101,21 +112,27 @@ for (const mode of [
       expect(verifyEvent(request)).toBe(true);
       expect(request).toMatchObject({ kind: 9734, content: "" });
       expect(Math.abs(request.created_at - at)).toBeLessThanOrEqual(30);
+      const marker = request.tags.filter(([key]) => key === "vastgoed-boost");
+      expect(marker).toHaveLength(1);
+      const selectedHours = Number(marker[0][2]);
+      expect([1, 24, 168]).toContain(selectedHours);
+      expect(selectedHours).toBe(hours);
+      const amount = String(100000 * selectedHours);
       expect(request.tags).toEqual([
         ["p", recipient],
         ["a", address],
         ["e", listing.id],
         ["k", "30402"],
-        ["amount", "100000"],
+        ["amount", amount],
         ["lnurl", lnurl],
         ["relays", receiptRelay],
-        ["vastgoed-boost", "v1"],
+        ["vastgoed-boost", "v2", String(selectedHours)],
       ]);
-      expect(url.searchParams.get("amount")).toBe("100000");
+      expect(url.searchParams.get("amount")).toBe(amount);
       expect(url.searchParams.get("lnurl")).toBe(lnurl);
       const pr = bolt11.sign(
         bolt11.encode({
-          millisatoshis: "100000",
+          millisatoshis: amount,
           timestamp: at,
           tags: [
             {
@@ -133,7 +150,7 @@ for (const mode of [
         }),
         "06".repeat(32),
       ).paymentRequest!;
-      callbacks.push({ raw, pr });
+      callbacks.push({ raw, pr, hours: selectedHours, at });
       return route.fulfill({ json: { pr } });
     });
     // Every socket is synthetic; never connectToServer or publish a browser EVENT.
@@ -177,24 +194,59 @@ for (const mode of [
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveJSProperty("tagName", "DIALOG");
     const create = dialog.getByRole("button", {
-      name: "Boost for 100 sats",
+      name: "Create invoice",
       exact: true,
     });
+    const durations = dialog.getByRole("group", {
+      name: "Boost duration",
+      exact: true,
+    });
+    await expect(durations.getByRole("button")).toHaveCount(3);
+    await expect(dialog.locator("input, select")).toHaveCount(0);
+    await expect(durations.locator('[data-boost-hours="1"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await durations.getByRole("button", { name: period, exact: true }).click();
+    for (const [value, label] of [
+      [1, "1 hour"],
+      [24, "1 day"],
+      [168, "1 week"],
+    ] as const) {
+      const button = durations.getByRole("button", {
+        name: label,
+        exact: true,
+      });
+      await expect(button).toHaveJSProperty("tagName", "BUTTON");
+      await expect(button).toHaveAttribute("type", "button");
+      await expect(button).toHaveAttribute("data-boost-hours", String(value));
+      await expect(button).toHaveAttribute(
+        "aria-pressed",
+        String(value === hours),
+      );
+      await expect(button).toBeEnabled();
+    }
     const invoice = dialog.getByLabel("Lightning invoice", { exact: true });
     const wallet = dialog.locator("[data-boost-invoice] a");
     const qr = dialog.locator("canvas");
     for (const width of [1280, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(create).toBeVisible();
-      await expect(dialog.locator("[data-boost-price]")).toHaveText(
-        /100\s+sats\s*1 hour/,
+      await expect(dialog.locator("[data-boost-price] strong")).toHaveText(
+        sats,
       );
+      await expect(dialog.locator(".boost-period")).toHaveText(period);
       await expect(dialog.locator("details[open]")).toHaveCount(0);
       expect(await dialog.innerText()).not.toMatch(
         /Recipient|Choose Get|No payment is made automatically|Shared advertising|No guaranteed/,
       );
       expect(
         await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
       ).toBeLessThanOrEqual(1);
     }
     expect(callbacks).toHaveLength(0);
@@ -255,7 +307,12 @@ for (const mode of [
         callbacks[0].pr,
       );
       const decoded = bolt11.decode(callbacks[0].pr);
-      expect(decoded.millisatoshis).toBe("100000");
+      expect(callbacks[0].hours).toBe(hours);
+      expect(decoded.millisatoshis).toBe(String(100000 * hours));
+      expect(
+        decoded.tags.find((tag) => tag.tagName === "expire_time")?.data,
+      ).toBe(600);
+      expect(decoded.timeExpireDate).toBe(callbacks[0].at + 600);
       expect(
         decoded.tags
           .filter((tag) => tag.tagName === "purpose_commit_hash")
@@ -269,8 +326,32 @@ for (const mode of [
         "Waiting for payment",
       );
       await expect(boost).not.toContainText("Boost active");
+      for (const button of await durations.getByRole("button").all())
+        await expect(button).toBeDisabled();
+      await expect(
+        durations.locator(`[data-boost-hours="${hours}"]`),
+      ).toHaveAttribute("aria-pressed", "true");
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(boost).toHaveText("Resume boost payment");
+      await boost.click();
+      await expect(invoice).toHaveValue(callbacks[0].pr);
+      await expect(invoice).toBeHidden();
+      await expect(wallet).toHaveAttribute(
+        "href",
+        `lightning:${callbacks[0].pr}`,
+      );
+      await expect(dialog.locator("[data-boost-price] strong")).toHaveText(
+        sats,
+      );
+      await expect(dialog.locator(".boost-period")).toHaveText(period);
+      await expect(
+        durations.locator(`[data-boost-hours="${hours}"]`),
+      ).toHaveAttribute("aria-pressed", "true");
+      for (const button of await durations.getByRole("button").all())
+        await expect(button).toBeDisabled();
     }
     expect(callbacks).toHaveLength(1);
+    expect(urls.filter((url) => url.startsWith(endpoint))).toHaveLength(2);
     expect(
       reads.some(
         ({ url, filter }) =>

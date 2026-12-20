@@ -14,6 +14,7 @@ import {
   BOOST_LNURL_URL,
   BOOST_PROVIDER_PUBKEY,
   BOOST_RECIPIENT_PUBKEY,
+  type BoostHours,
 } from "../src/boost-protocol";
 
 const origin = "http://127.0.0.1:5174";
@@ -47,6 +48,41 @@ const dialog = (page: Page) =>
 const invoice = (page: Page) =>
   dialog(page).locator("[data-boost-invoice] textarea");
 const getInvoice = (page: Page) => dialog(page).locator("[data-boost-get]");
+const plans = [
+  { hours: 1, period: "1 hour", sats: "100" },
+  { hours: 24, period: "1 day", sats: "2,400" },
+  { hours: 168, period: "1 week", sats: "16,800" },
+] as const;
+const durationGroup = (page: Page) =>
+  dialog(page).getByRole("group", { name: "Boost duration", exact: true });
+async function expectPlan(page: Page, hours: BoostHours, locked = false) {
+  const group = durationGroup(page);
+  await expect(group.getByRole("button")).toHaveCount(3);
+  await expect(dialog(page).locator("input, select")).toHaveCount(0);
+  for (const plan of plans) {
+    const button = group.getByRole("button", {
+      name: plan.period,
+      exact: true,
+    });
+    await expect(button).toHaveJSProperty("tagName", "BUTTON");
+    await expect(button).toHaveAttribute("type", "button");
+    await expect(button).toHaveAttribute(
+      "data-boost-hours",
+      String(plan.hours),
+    );
+    await expect(button).toHaveAttribute(
+      "aria-pressed",
+      String(plan.hours === hours),
+    );
+    if (locked) await expect(button).toBeDisabled();
+    else await expect(button).toBeEnabled();
+  }
+  const plan = plans.find((plan) => plan.hours === hours)!;
+  await expect(dialog(page).locator("[data-boost-price] strong")).toHaveText(
+    plan.sats,
+  );
+  await expect(dialog(page).locator(".boost-period")).toHaveText(plan.period);
+}
 async function expandInvoice(page: Page) {
   await expect(dialog(page).locator("[data-boost-invoice]")).toBeVisible();
   await dialog(page).getByText("Invoice details", { exact: true }).click();
@@ -84,7 +120,7 @@ function listing(
   );
 }
 
-function zap(target: Event, at: number): string {
+function zap(target: Event, at: number, hours?: BoostHours): string {
   return JSON.stringify(
     finalizeEvent(
       {
@@ -96,10 +132,12 @@ function zap(target: Event, at: number): string {
           ["a", address(target)],
           ["e", target.id],
           ["k", "30402"],
-          ["amount", "100000"],
+          ["amount", String(100000 * (hours ?? 1))],
           ["lnurl", lnurl],
           ["relays", receiptRelay],
-          ["vastgoed-boost", "v1"],
+          hours === undefined
+            ? ["vastgoed-boost", "v1"]
+            : ["vastgoed-boost", "v2", String(hours)],
         ],
       },
       new Uint8Array(32).fill(13),
@@ -112,10 +150,11 @@ function makeInvoice(
   at: number,
   missingHash = false,
   binding: "invoice-hash" | "provider-receipt" = "invoice-hash",
+  lifetime = 600,
 ): string {
   return bolt11.sign(
     bolt11.encode({
-      millisatoshis: "100000",
+      millisatoshis: tag(JSON.parse(raw) as Event, "amount"),
       timestamp: at,
       tags: [
         { tagName: "payment_hash", data: digest(`nonpayable fixture:${raw}`) },
@@ -129,7 +168,7 @@ function makeInvoice(
           : binding === "provider-receipt"
             ? [{ tagName: "description" as const, data: "" }]
             : [{ tagName: "purpose_commit_hash" as const, data: digest(raw) }]),
-        { tagName: "expire_time", data: 600 },
+        { tagName: "expire_time", data: lifetime },
       ],
     }),
     "06".repeat(32),
@@ -181,12 +220,19 @@ async function mockNetwork(
   const writes: Event[] = [];
   const http: string[] = [];
   const blocked: string[] = [];
-  const callbacks: { raw: string; pr: string; at: number }[] = [];
+  const callbacks: {
+    raw: string;
+    pr: string;
+    at: number;
+    hours: BoostHours;
+  }[] = [];
   const live = new Set<(event: Event) => void>();
   const mode = {
     history: "ok" as "ok" | "timeout" | "closed",
     missingHash: false,
     binding: "invoice-hash" as "invoice-hash" | "provider-receipt",
+    invoiceLifetime: 600,
+    callbackGate: undefined as Promise<void> | undefined,
     listingTimeout: false,
     noResults: new Set<string>(),
   };
@@ -235,20 +281,32 @@ async function mockNetwork(
     expect(target).toBeTruthy();
     expect(verifyEvent(request)).toBe(true);
     expect(request).toMatchObject({ kind: 9734, content: "", created_at: at });
+    const marker = request.tags.filter(([key]) => key === "vastgoed-boost");
+    expect(marker).toHaveLength(1);
+    const hours = Number(marker[0][2]) as BoostHours;
+    expect([1, 24, 168]).toContain(hours);
+    const amount = String(100000 * hours);
     expect(request.tags).toEqual([
       ["p", BOOST_RECIPIENT_PUBKEY],
       ["a", address(target)],
       ["e", target.id],
       ["k", "30402"],
-      ["amount", "100000"],
+      ["amount", amount],
       ["lnurl", lnurl],
       ["relays", receiptRelay],
-      ["vastgoed-boost", "v1"],
+      ["vastgoed-boost", "v2", String(hours)],
     ]);
-    expect(url.searchParams.get("amount")).toBe("100000");
+    expect(url.searchParams.get("amount")).toBe(amount);
     expect(url.searchParams.get("lnurl")).toBe(lnurl);
-    const pr = makeInvoice(raw, at, mode.missingHash, mode.binding);
-    callbacks.push({ raw, pr, at });
+    const pr = makeInvoice(
+      raw,
+      at,
+      mode.missingHash,
+      mode.binding,
+      mode.invoiceLifetime,
+    );
+    callbacks.push({ raw, pr, at, hours });
+    await mode.callbackGate;
     return route.fulfill({ json: { pr } });
   });
   // Change only the real provider pin in Vite's shared module, never production configuration or validation.
@@ -736,7 +794,8 @@ for (const width of [1280, 320])
       await cta.click();
       await expect(dialog(page).locator("[data-boost-status]")).toBeEmpty();
       await expect(dialog(page).locator("[data-boost-status]")).toBeHidden();
-      await expect(getInvoice(page)).toHaveText("Boost for 100 sats");
+      await expect(getInvoice(page)).toHaveText("Create invoice");
+      await expectPlan(page, 1);
       await expect(dialog(page).locator("[data-boost-price]")).toHaveText(
         /100\s+sats\s*1 hour/,
       );
@@ -748,6 +807,7 @@ for (const width of [1280, 320])
         "Close",
       );
       const initialText = (await dialog(page).innerText())
+        .replace(await durationGroup(page).innerText(), "")
         .replace(/\s+/g, " ")
         .trim();
       expect(initialText.length).toBeLessThan(200);
@@ -814,6 +874,8 @@ for (const width of [1280, 320])
       const rawInvoice = await invoice(page).inputValue();
       expect(network.callbacks).toHaveLength(1);
       const callback = network.callbacks[0];
+      expect(callback.hours).toBe(1);
+      await expectPlan(page, 1, true);
       const decoded = bolt11.decode(rawInvoice);
       expect(decoded.millisatoshis).toBe("100000");
       if (binding === "invoice-hash")
@@ -868,6 +930,7 @@ for (const width of [1280, 320])
       await cta.click();
       await expect(invoice(page)).toHaveValue(rawInvoice);
       await expect(invoice(page)).toBeHidden();
+      await expectPlan(page, 1, true);
       expect(network.listingReads(target)).toBeGreaterThan(checks);
       await expect(
         dialog(page).getByRole("img", { name: "Lightning invoice QR code" }),
@@ -888,7 +951,7 @@ for (const width of [1280, 320])
           paidAt,
         ),
       );
-      await expect(cta).toHaveText("Boost active · 60m remaining");
+      await expect(cta).toHaveText("Boost active · 1h remaining");
       await expect(cta).toBeDisabled();
       await expect(invoice(page)).toBeHidden();
       await dialog(page)
@@ -905,6 +968,202 @@ for (const width of [1280, 320])
       expect(await invoice(page).inputValue()).not.toBe(rawInvoice);
       network.assertRouting();
     });
+
+for (const { hours, binding, lifetime } of [
+  { hours: 24, binding: "invoice-hash", lifetime: 600 },
+  { hours: 168, binding: "invoice-hash", lifetime: 86400 },
+  { hours: 24, binding: "provider-receipt", lifetime: 86400 },
+  { hours: 168, binding: "provider-receipt", lifetime: 600 },
+] as const)
+  test(`${hours}h ${binding} checkout preserves its plan and grants only the receipt-derived window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    const network = await mockNetwork(page);
+    network.mode.binding = binding;
+    network.mode.invoiceLifetime = lifetime;
+    const target = network.organic[0];
+    await page.goto(detailURL(target));
+    const cta = page.locator(".listing-footer-actions .boost-button");
+    await expect(cta).toBeEnabled();
+    await cta.click();
+    await expect(getInvoice(page)).toHaveText("Create invoice");
+    await expectPlan(page, 1);
+    for (const plan of plans) {
+      await durationGroup(page)
+        .getByRole("button", { name: plan.period, exact: true })
+        .click();
+      await expectPlan(page, plan.hours);
+      expect(
+        await dialog(page).evaluate(
+          (node) => node.scrollWidth - node.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
+    await durationGroup(page).locator(`[data-boost-hours="${hours}"]`).click();
+    await expectPlan(page, hours);
+    expect(network.http).toEqual([]);
+
+    let release!: () => void;
+    network.mode.callbackGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await getInvoice(page).click();
+    await expect.poll(() => network.callbacks.length).toBe(1);
+    try {
+      await expect(getInvoice(page)).toHaveAttribute("aria-busy", "true");
+      await expectPlan(page, hours, true);
+    } finally {
+      release();
+    }
+    await expandInvoice(page);
+    const callback = network.callbacks[0];
+    expect(callback.hours).toBe(hours);
+    const request = JSON.parse(callback.raw) as Event;
+    expect(request.tags).toContainEqual([
+      "vastgoed-boost",
+      "v2",
+      String(hours),
+    ]);
+    expect(tag(request, "amount")).toBe(String(100000 * hours));
+    const decoded = bolt11.decode(callback.pr);
+    expect(decoded.millisatoshis).toBe(String(100000 * hours));
+    expect(
+      decoded.tags.find((tag) => tag.tagName === "expire_time")?.data,
+    ).toBe(lifetime);
+    expect(decoded.timeExpireDate).toBe(callback.at + lifetime);
+    await expect(invoice(page)).toHaveValue(callback.pr);
+    await expect(dialog(page).locator("[data-boost-countdown]")).toHaveText(
+      `Invoice expires in ${lifetime}s.`,
+    );
+    await expectPlan(page, hours, true);
+    await expect(getInvoice(page)).toBeHidden();
+    await dialog(page)
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await expect(cta).toHaveText("Resume boost payment");
+    await cta.click();
+    await expectPlan(page, hours, true);
+    await expect(dialog(page).locator("[data-boost-invoice]")).toBeVisible();
+    await expect(invoice(page)).toHaveValue(callback.pr);
+    await expect(invoice(page)).toBeHidden();
+    expect(network.callbacks).toHaveLength(1);
+
+    await network.advance(5);
+    const paidAt = network.now();
+    const proof = receipt(callback.raw, callback.pr, paidAt);
+    await network.sendReceipt(proof);
+    await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
+      "Boost active",
+    );
+    const ends = await page.evaluate(
+      (at) =>
+        `Ends ${new Date(at * 1000).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`,
+      paidAt + hours * 3600,
+    );
+    await expect(dialog(page).locator("[data-boost-status-detail]")).toHaveText(
+      ends,
+    );
+    await expect(cta).toHaveText(`Boost active · ${hours / 24}d remaining`);
+    await expect(cta).toBeDisabled();
+    await expectPlan(page, hours, true);
+    await expect(invoice(page)).toBeHidden();
+    await expect(getInvoice(page)).toBeHidden();
+    await network.sendReceipt(proof); // A replay must not stack another paid window.
+    await network.advance(10);
+    const donationAt = network.now();
+    const donation = zap(target, donationAt, hours === 24 ? 168 : 24);
+    await network.sendReceipt(
+      receipt(
+        donation,
+        makeInvoice(donation, donationAt, false, binding),
+        donationAt,
+      ),
+    );
+    await expect(dialog(page).locator("[data-boost-status-detail]")).toHaveText(
+      ends,
+    );
+    await dialog(page)
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+
+    if (hours === 168) {
+      await network.advance(paidAt + 86400 - network.now());
+      await expect
+        .poll(async () => {
+          await network.pump();
+          return cta.textContent();
+        })
+        .toBe("Boost active · 6d remaining");
+      await expect(cta).toBeDisabled();
+    }
+    await network.advance(paidAt + hours * 3600 - 1 - network.now());
+    await expect
+      .poll(async () => {
+        await network.pump();
+        return cta.textContent();
+      })
+      .toBe("Boost active · 1m remaining");
+    await expect(cta).toBeDisabled();
+    await network.advance(1);
+    await expect
+      .poll(async () => {
+        await network.pump();
+        return cta.isEnabled();
+      })
+      .toBe(true);
+    await cta.click();
+    await expect(getInvoice(page)).toBeVisible();
+    await expect(getInvoice(page)).toHaveText("Create invoice");
+    await expect(durationGroup(page).getByRole("button").first()).toBeEnabled();
+    expect(network.callbacks).toHaveLength(1);
+    network.assertRouting();
+  });
+
+test("An unpaid week invoice expires after 600 seconds and unlocks selection without automatically requoting", async ({
+  page,
+}) => {
+  const network = await mockNetwork(page);
+  const target = network.organic[0];
+  await page.goto(detailURL(target));
+  const cta = page.locator(".listing-footer-actions .boost-button");
+  await expect(cta).toBeEnabled();
+  await cta.click();
+  await durationGroup(page)
+    .getByRole("button", { name: "1 week", exact: true })
+    .click();
+  await getInvoice(page).click();
+  await expandInvoice(page);
+  const first = network.callbacks[0];
+  await expectPlan(page, 168, true);
+  await network.advance(599);
+  await expectPlan(page, 168, true);
+  await network.advance(1);
+  await expect(dialog(page).locator("[data-boost-status]")).toHaveText(
+    "Invoice expired",
+  );
+  await expect(invoice(page)).toBeHidden();
+  await expectPlan(page, 168);
+  await expect(getInvoice(page)).toHaveText("New invoice");
+  await durationGroup(page)
+    .getByRole("button", { name: "1 day", exact: true })
+    .click();
+  await expectPlan(page, 24);
+  expect(network.callbacks).toHaveLength(1);
+  await getInvoice(page).click();
+  await expect.poll(() => network.callbacks.length).toBe(2);
+  await expectPlan(page, 24, true);
+  await expect(invoice(page)).toHaveValue(network.callbacks[1].pr);
+  expect(network.callbacks[1].hours).toBe(24);
+  expect(network.callbacks[1].pr).not.toBe(first.pr);
+  expect(network.receipts).toEqual([]);
+  network.assertRouting();
+});
 
 for (const failure of ["empty", "timeout"] as const)
   test(`Resuming a stale unpaid invoice fails closed on a fresh ${failure} listing read`, async ({

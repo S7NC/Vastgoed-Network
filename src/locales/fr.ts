@@ -1298,6 +1298,8 @@ const fr = {
   "Search listing text": "Rechercher dans le texte des annonces",
   "All countries": "Tous les pays",
   "Boost active · {minutes}m remaining": "Boost actif · encore {minutes} min",
+  "Boost active · {hours}h remaining": "Boost actif · encore {hours} h",
+  "Boost active · {days}d remaining": "Boost actif · encore {days} j",
   "Resume boost payment": "Reprendre le paiement du boost",
   "Boost · 100 sats / hour": "Boost · 100 sats / heure",
   "Boost payments are not enabled yet.":
@@ -1310,7 +1312,10 @@ const fr = {
   "Paid placement": "Placement payant",
   "Featured listings": "Annonces à la une",
   "Boost listing": "Booster l’annonce",
-  "{hours} hour": "{hours} heure",
+  "Boost duration": "Durée du boost",
+  "1 hour": "1 heure",
+  "1 day": "1 jour",
+  "1 week": "1 semaine",
   "Featured in search and on the homepage.":
     "À la une dans la recherche et sur la page d’accueil.",
   "Payments during an active boost are donations, not extensions.":
@@ -1339,7 +1344,7 @@ const fr = {
     "Cette facture n’a pas pu être vérifiée.",
   "Could not copy the invoice. Select and copy the invoice text.":
     "Impossible de copier la facture. Sélectionnez et copiez le texte de la facture.",
-  "Boost for 100 sats": "Booster pour 100 sats",
+  "Create invoice": "Créer une facture",
   "Creating invoice...": "Création de la facture...",
   "New invoice": "Nouvelle facture",
   "Lightning invoice QR code": "Code QR de la facture Lightning",

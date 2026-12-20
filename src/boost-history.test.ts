@@ -8,11 +8,14 @@ import {
 } from "nostr-tools";
 import {
   BOOST_LNURL_URL,
+  BOOST_DURATION,
   BOOST_PROVIDER_PUBKEY,
   BOOST_RECIPIENT_PUBKEY,
   accountBoostPayments,
+  boostPlan,
   verifiedBoostEvent,
   type BoostPayment,
+  type BoostHours,
 } from "./boost-protocol";
 import { createBoostHistory, type BoostHistory } from "./boost-history";
 import { validateBoostReceipt } from "./boost-payments";
@@ -97,6 +100,7 @@ function receipt(
   payment = ++sequence,
   target = address,
   content = "",
+  duration = BOOST_DURATION,
 ): Event {
   return finalizeEvent(
     {
@@ -108,6 +112,9 @@ function receipt(
         ["a", target],
         ["e", hash(700)],
         ["payment-hash", hash(payment)],
+        ...(duration === BOOST_DURATION
+          ? []
+          : [["test-duration", String(duration)]]),
       ],
     },
     provider,
@@ -119,13 +126,16 @@ async function committedReceipt({
   issuedAt = requestAt,
   payment = 1,
   boost = true,
+  hours,
 }: {
   paidAt?: number;
   requestAt?: number;
   issuedAt?: number;
   payment?: number;
   boost?: boolean;
+  hours?: BoostHours;
 } = {}): Promise<Event> {
+  const plan = boostPlan(hours ?? 1)!;
   const bolt11 = await import("@atomiqlabs/bolt11");
   const { encodeBytes } = await import("nostr-tools/nip19");
   const inner = finalizeEvent(
@@ -138,13 +148,19 @@ async function committedReceipt({
         ["a", address],
         ["e", hash(700)],
         ["k", "30402"],
-        ["amount", "100000"],
+        ["amount", String(plan.amount_msat)],
         [
           "lnurl",
           encodeBytes("lnurl", new TextEncoder().encode(BOOST_LNURL_URL)),
         ],
         ["relays", relay],
-        ...(boost ? [["vastgoed-boost", "v1"]] : []),
+        ...(boost
+          ? [
+              hours === undefined
+                ? ["vastgoed-boost", "v1"]
+                : ["vastgoed-boost", "v2", String(hours)],
+            ]
+          : []),
       ],
     },
     new Uint8Array(32).fill(2),
@@ -166,7 +182,7 @@ async function committedReceipt({
         validWitnessVersions: [0, 1],
       },
       timestamp: issuedAt,
-      millisatoshis: "100000",
+      millisatoshis: String(plan.amount_msat),
       tags: [
         { tagName: "payment_hash", data: hash(payment) },
         { tagName: "purpose_commit_hash", data: commitment },
@@ -202,6 +218,10 @@ function result(event: Event): BoostPayment | null {
     receipt_id: event.id,
     zap_id: hash(701),
     paid_at: event.created_at,
+    duration_seconds: Number(
+      event.tags.find((entry) => entry[0] === "test-duration")?.[1] ??
+        BOOST_DURATION,
+    ),
   };
 }
 function make(relays = [relay]) {
@@ -700,6 +720,32 @@ describe("time-dependent validation cache", () => {
 });
 
 describe("receipt accounting and health", () => {
+  it.each([1, 24, 168] as const)(
+    "keeps a verified %i-hour receipt until its actual expiry",
+    async (hours) => {
+      const actual =
+        await vi.importActual<typeof import("./boost-payments")>(
+          "./boost-payments",
+        );
+      vi.mocked(validateBoostReceipt).mockImplementation(
+        actual.validateBoostReceipt,
+      );
+      const paidAt = time - 4;
+      const end = paidAt + boostPlan(hours)!.duration_seconds;
+      fixtures.set(relay, [await committedReceipt({ hours, paidAt })]);
+      const { history } = make();
+      expect(await history.refresh()).toBe(true);
+      expect(history.placements()).toMatchObject([
+        { starts_at: paidAt, ends_at: end },
+      ]);
+      clock = end - 1;
+      expect(await history.refresh()).toBe(true);
+      expect(history.placements()).toHaveLength(1);
+      clock = end;
+      expect(history.placements()).toEqual([]);
+    },
+  );
+
   it("shares accounting across repeated lookups and identical full-history re-reads", async () => {
     fixtures.set(relay, [
       ...Array.from({ length: 20 }, (_, i) =>

@@ -3,6 +3,9 @@ import { nip19 } from "nostr-tools";
 import {
   accountBoostPayments,
   BOOST_DURATION,
+  BOOST_OPTIONS,
+  boostPlan,
+  boostRequestPlan,
   BOOST_RECIPIENT,
   BOOST_RECIPIENT_NPUB,
   BOOST_RECIPIENT_PUBKEY,
@@ -16,9 +19,11 @@ const payment = (
   id: number,
   paid_at: number,
   target = address,
+  duration_seconds = BOOST_DURATION,
 ): BoostPayment => ({
   address: target,
   paid_at,
+  duration_seconds,
   payment_hash: hex(id),
   receipt_id: hex(id + 100),
   zap_id: hex(id + 200),
@@ -26,6 +31,125 @@ const payment = (
 });
 
 describe("receipt-based boost accounting", () => {
+  it("offers only one hour, one day and one week at 100 sats per hour", () => {
+    expect(BOOST_OPTIONS.map((option) => option.label)).toEqual([
+      "1 hour",
+      "1 day",
+      "1 week",
+    ]);
+    expect([1, 24, 168].map(boostPlan)).toEqual([
+      {
+        hours: 1,
+        label: "1 hour",
+        amount_msat: 100000,
+        duration_seconds: 3600,
+      },
+      {
+        hours: 24,
+        label: "1 day",
+        amount_msat: 2400000,
+        duration_seconds: 86400,
+      },
+      {
+        hours: 168,
+        label: "1 week",
+        amount_msat: 16800000,
+        duration_seconds: 604800,
+      },
+    ]);
+    for (const invalid of [
+      0,
+      -1,
+      2,
+      12,
+      169,
+      1.5,
+      "24",
+      null,
+      undefined,
+      Infinity,
+    ]) {
+      expect(boostPlan(invalid)).toBeNull();
+    }
+  });
+
+  it("preserves published v1 hours and reads only canonical signed v2 durations", () => {
+    expect(boostRequestPlan([["vastgoed-boost", "v1"]])).toEqual(boostPlan(1));
+    for (const hours of [1, 24, 168])
+      expect(
+        boostRequestPlan([["vastgoed-boost", "v2", String(hours)]]),
+      ).toEqual(boostPlan(hours));
+    for (const tags of [
+      null,
+      [],
+      [["vastgoed-boost", "v1", "168"]],
+      [["vastgoed-boost", "v2"]],
+      [["vastgoed-boost", "v3", "168"]],
+      [["vastgoed-boost", "v2", "024"]],
+      [["vastgoed-boost", "v2", "24.0"]],
+      [["vastgoed-boost", "v2", "169"]],
+      [["vastgoed-boost", "v2", {}]],
+      [
+        ["vastgoed-boost", "v1"],
+        ["vastgoed-boost", "v2", "168"],
+      ],
+    ])
+      expect(boostRequestPlan(tags)).toBeNull();
+  });
+
+  it.each([1, 24, 168])(
+    "grants exactly the verified %i-hour duration",
+    (hours) => {
+      const plan = boostPlan(hours)!;
+      const paid = payment(1, 1000, address, plan.duration_seconds);
+      const end = 1000 + plan.duration_seconds;
+      expect(accountBoostPayments([paid], end - 1).placements).toMatchObject([
+        { starts_at: 1000, ends_at: end },
+      ]);
+      expect(accountBoostPayments([paid], end).placements).toEqual([]);
+    },
+  );
+
+  it("does not extend or queue an active day when a week is paid during it", () => {
+    const day = payment(1, 1000, address, 86400);
+    const donatedWeek = payment(2, 2000, address, 604800);
+    const next = payment(3, 87400);
+    const first = accountBoostPayments([donatedWeek, day], 3000);
+    expect(first.placements).toMatchObject([{ ends_at: 87400 }]);
+    expect(first.results.get(donatedWeek.payment_hash)?.donation).toBe(true);
+    expect(accountBoostPayments([day, donatedWeek], 87400).placements).toEqual(
+      [],
+    );
+    expect(
+      accountBoostPayments([day, donatedWeek, next], 87400).placements,
+    ).toMatchObject([{ starts_at: 87400, ends_at: 91000 }]);
+  });
+
+  it("rejects unsupported, fractional, missing, or overflowing durations", () => {
+    for (const duration_seconds of [
+      0,
+      -1,
+      7200,
+      3600.5,
+      604801,
+      undefined,
+      "604800",
+      Infinity,
+    ])
+      expect(
+        accountBoostPayments(
+          [{ ...payment(1, 1000), duration_seconds } as BoostPayment],
+          2000,
+        ).placements,
+      ).toEqual([]);
+    expect(
+      accountBoostPayments(
+        [payment(1, Number.MAX_SAFE_INTEGER - 100, address, 604800)],
+        Number.MAX_SAFE_INTEGER,
+      ).placements,
+    ).toEqual([]);
+  });
+
   it("pins the supplied Vastgoed npub and its updated Lightning address", () => {
     expect(nip19.decode(BOOST_RECIPIENT_NPUB)).toEqual({
       type: "npub",
