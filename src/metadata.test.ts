@@ -99,15 +99,20 @@ describe("server-rendered app metadata ownership", () => {
       'class="page-shell presskit-page" aria-label="Presskit"',
     );
     expect(html).toContain('href="/network/assets/css/presskit.css"');
-    for (const ink of ["dark", "light"]) {
-      const file = `vastgoed-net-${ink}-ink.svg`;
-      const path = `/network/assets/images/copperplate/${file}`;
-      expect(html).toContain(`<img src="${path}" width="1580" height="544"`);
-      expect(html).toContain(`href="${path}" download="${file}"`);
-      expect(themeSource(`assets/images/copperplate/${file}`)).toContain(
-        'viewBox="33 17 1580 544"',
-      );
-    }
+    const file = "Vastgoed.net.svg";
+    const path = `/network/assets/images/${file}`;
+    expect(
+      html.split(`<img src="${path}" width="2058" height="362"`),
+    ).toHaveLength(3);
+    expect(html.split(`href="${path}" download="${file}"`)).toHaveLength(3);
+    expect(themeSource(`assets/images/${file}`)).toContain(
+      'viewBox="65 223 2058 362"',
+    );
+    expect(html).toContain('class="brand-ink-light"');
+    expect(html).toContain(
+      "white preview uses CSS filter: brightness(0) invert(1)",
+    );
+    expect(html).not.toMatch(/copperplate|diamond/i);
     for (const file of ["vastgoed-net-presskit.zip", "MISSION.md"]) {
       expect(html).toContain(
         `href="/network/assets/presskit/${file}" download="${file}"`,
@@ -121,12 +126,14 @@ describe("server-rendered app metadata ownership", () => {
       )) {
       expect(html).toContain(paragraph);
     }
-    expect(html).toContain("including the diamond and .net domain");
+    expect(html).toContain("including the .net domain");
     expect(html).not.toContain('id="publish-title"');
     const zip = readFileSync(
       new URL("../assets/presskit/vastgoed-net-presskit.zip", import.meta.url),
     );
     expect(zip.subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect(zip.includes(Buffer.from("Vastgoed.net.svg"))).toBe(true);
+    expect(zip.includes(Buffer.from("copperplate/"))).toBe(false);
   });
 
   it("keeps the presskit preview markup aligned with the server-rendered page", () => {
@@ -382,7 +389,7 @@ describe("shared brand assets", () => {
     },
   );
 
-  it("keeps the icon local and uses complete Copperplate images for wordmarks", () => {
+  it("keeps the icon local and reuses the supplied wordmark with CSS ink inversion", () => {
     const svg = themeSource("assets/images/vastgoed-mark.svg");
     expect(svg).toContain('viewBox="0 0 36 40"');
     expect(
@@ -393,16 +400,16 @@ describe("shared brand assets", () => {
     const css = themeSource("assets/css/brand.css");
     expect(css).toContain("--brand-logo-width: 190px");
     expect(css).toContain("--brand-logo-width: 155px");
-    expect(css).toContain("aspect-ratio: 1580 / 544");
+    expect(css).toContain("aspect-ratio: 2058 / 362");
+    expect(css).toContain("filter: brightness(0) invert(1)");
     expect(css).not.toContain("mask:");
     expect(css).not.toMatch(/https?:\/\//);
     const { hbs, render } = createThemeRenderer();
     const markup = hbs.compile('{{> "brand"}}')({});
     expect(markup.match(/<img /g)).toHaveLength(2);
-    for (const ink of ["dark", "light"])
-      expect(markup).toContain(
-        `images/copperplate/vastgoed-net-${ink}-ink.svg`,
-      );
+    expect(markup.match(/images\/Vastgoed\.net\.svg/g)).toHaveLength(2);
+    expect(markup.match(/width="2058" height="362"/g)).toHaveLength(2);
+    expect(markup).not.toContain("copperplate");
     const html = render("home");
     expect(html.match(/aria-label="Vastgoed.net - Home"/g)).toHaveLength(2);
     expect(html).not.toContain('class="domain-switch"');

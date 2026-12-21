@@ -19,6 +19,15 @@ const fr = {
   "Download SVG": "Télécharger le SVG",
   "Keep the original proportions and the full wordmark, including the diamond and .net domain. Leave breathing room around the artwork and choose the ink that contrasts with your background. The SVGs contain the artwork; no font files are needed or included.":
     "Conservez les proportions d’origine et le logotype complet, y compris le losange et le domaine .net. Laissez de l’espace autour du visuel et choisissez l’encre qui contraste avec votre fond. Les SVG contiennent les visuels ; aucun fichier de police n’est nécessaire ni inclus.",
+  "Complete Vastgoed.net wordmark in black":
+    "Logotype Vastgoed.net complet en noir",
+  "Complete Vastgoed.net wordmark displayed in white using CSS inversion":
+    "Logotype Vastgoed.net complet affiché en blanc par inversion CSS",
+  "Black artwork / light surface": "Visuel noir / fond clair",
+  "White CSS preview / dark surface": "Aperçu blanc par CSS / fond sombre",
+  "Download original SVG": "Télécharger le SVG original",
+  'Keep the original proportions and the full wordmark, including the .net domain. Leave breathing room around the artwork. Both downloads use the same original black-on-transparent SVG; the white preview uses CSS filter: brightness(0) invert(1) for contrast on dark backgrounds. The original viewBox="65 223 2058 362" and its small surrounding inset are preserved without trimming or redrawing. No font files are needed or included.':
+    'Conservez les proportions d’origine et le logotype complet, y compris le domaine .net. Laissez de l’espace autour du visuel. Les deux téléchargements fournissent le même SVG original noir sur fond transparent ; l’aperçu blanc utilise CSS filter: brightness(0) invert(1) pour assurer le contraste sur les fonds sombres. Le viewBox="65 223 2058 362" d’origine et sa petite marge périphérique sont conservés sans recadrage ni nouveau tracé. Aucun fichier de police n’est nécessaire ni inclus.',
   "02 / The mission": "02 / La mission",
   "An open door to property.": "Une porte ouverte sur l’immobilier.",
   "Download mission / Markdown": "Télécharger la mission / Markdown",
@@ -55,6 +64,12 @@ const fr = {
   "Log out": "Se déconnecter",
   "listing loaded": "annonce chargée",
   "listings loaded": "annonces chargées",
+  "property,": "bien,",
+  "properties,": "biens,",
+  "without borders": "sans frontières",
+  "Active listings loaded from the network.":
+    "Annonces actives chargées depuis le réseau.",
+  "Room for your next chapter.": "Place à votre prochain chapitre.",
   "Property essentials": "Caractéristiques principales",
   "Useful details for this property type. Add what you know.":
     "Les informations utiles pour ce type de bien. Renseignez ce que vous savez.",
@@ -75,6 +90,11 @@ const fr = {
   "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
     "Trouvez votre prochain lieu de vie, partout dans le monde. Explorez gratuitement des annonces immobilières internationales et contactez directement leurs annonceurs.",
   "Explore the listings": "Découvrir les annonces",
+  "Are you a real estate professional?":
+    "Vous êtes un professionnel de l'immobilier ?",
+  "Bring your agency online with ScreenEstate.":
+    "Donnez une présence en ligne à votre agence avec ScreenEstate.",
+  "Discover ScreenEstate": "Découvrir ScreenEstate",
   "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
     "Un réseau immobilier indépendant et ouvert. Consultation gratuite. Publication gratuite. Effectuez toujours vos propres vérifications.",
   "01 / A different perspective": "01 / Un autre regard",

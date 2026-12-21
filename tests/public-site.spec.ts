@@ -242,7 +242,9 @@ async function screenshot(page: Page, name: string) {
     await document.fonts.ready;
     await Promise.all(
       Array.from(
-        document.querySelectorAll<HTMLImageElement>(".property-card img"),
+        document.querySelectorAll<HTMLImageElement>(
+          ".property-card img, img.home-architecture",
+        ),
       ).map((image) => {
         image.loading = "eager";
         return image.decode();
@@ -265,24 +267,51 @@ async function noOverflow(page: Page) {
   ).toBeLessThanOrEqual(1);
 }
 
-test("Home replaces the promotional copy with a localized live listing count", async ({
-  page,
-}) => {
-  const network = await mockPublicNetwork(page);
-  network.fixtures.splice(1);
-  await page.goto("/?lang=nl");
-  await expect(page.locator("[data-loaded-count]")).toHaveCount(1);
-  await expect(page.locator("#home-title")).toHaveText("1 advertentie geladen");
-  await expect(page.locator(".home-intro-description")).toHaveCount(0);
-  await expect(page.locator(".home-intro")).not.toContainText("Een plek voor");
-  await expect(page.locator(".home-intro")).not.toContainText(
-    "Vind je volgende plek, waar dan ook.",
-  );
-  await page.locator(".site-footer [data-language-select]").selectOption("fr");
-  await expect(page.locator("#home-title")).toHaveText("1 annonce chargée");
-  await page.locator(".site-footer [data-language-select]").selectOption("de");
-  await expect(page.locator("#home-title")).toHaveText("1 Inserat geladen");
-});
+for (const [count, titles] of [
+  [
+    1,
+    {
+      en: "1 property, without borders",
+      nl: "1 pand, zonder grenzen",
+      fr: "1 bien, sans frontières",
+      de: "1 Immobilie, ohne Grenzen",
+    },
+  ],
+  [
+    3,
+    {
+      en: "3 properties, without borders",
+      nl: "3 panden, zonder grenzen",
+      fr: "3 biens, sans frontières",
+      de: "3 Immobilien, ohne Grenzen",
+    },
+  ],
+] as const) {
+  test(`Home combines ${count} loaded properties with a localized borderless headline`, async ({
+    page,
+  }) => {
+    const network = await mockPublicNetwork(page);
+    network.fixtures.splice(count);
+    await page.goto("/?lang=nl");
+    await expect(page.locator("[data-loaded-count]")).toHaveCount(1);
+    await expect(page.locator(".home-intro-description")).toHaveCount(0);
+    await expect(page.locator(".home-intro")).not.toContainText(
+      "Een plek voor",
+    );
+    await expect(page.locator(".home-intro")).not.toContainText(
+      "Vind je volgende plek, waar dan ook.",
+    );
+    for (const language of ["nl", "fr", "de", "en"] as const) {
+      await page
+        .locator(".site-footer [data-language-select]")
+        .selectOption(language);
+      await expect(page.locator("#home-title")).toHaveText(titles[language]);
+      await expect(page.locator("#home-title")).toHaveAccessibleName(
+        titles[language],
+      );
+    }
+  });
+}
 
 for (const width of [320, 390, 768, 1280, 1920]) {
   test(`${width}px Home sections are edge-to-edge and footer links use columns`, async ({
@@ -306,6 +335,25 @@ for (const width of [320, 390, 768, 1280, 1920]) {
     expect(
       Math.abs(hero!.y - (header!.y + header!.height)),
     ).toBeLessThanOrEqual(1);
+    const professionalCta = page.locator(".home-professional-cta");
+    await expect(
+      page.locator(".home-intro + .home-professional-cta"),
+    ).toBeVisible();
+    await expect(professionalCta.getByRole("heading")).toHaveText(
+      "Are you a real estate professional?",
+    );
+    const screenEstateLink = professionalCta.getByRole("link", {
+      name: "Discover ScreenEstate",
+    });
+    await expect(screenEstateLink).toHaveAttribute(
+      "href",
+      "https://ScreenEstate.com",
+    );
+    await expect(screenEstateLink).toHaveAttribute("target", "_blank");
+    const ctaBox = await professionalCta.boundingBox();
+    const collectionBox = await page.locator("#home-listings").boundingBox();
+    expect(ctaBox!.y).toBeGreaterThanOrEqual(hero!.y + hero!.height);
+    expect(ctaBox!.y + ctaBox!.height).toBeLessThanOrEqual(collectionBox!.y);
     const results = await page.locator(".search-layout").boundingBox();
     expect(results!.x).toBeGreaterThanOrEqual(16);
     expect(results!.width).toBeLessThan(viewportWidth);
@@ -341,13 +389,14 @@ for (const width of [320, 390, 768, 1280, 1920]) {
 }
 
 for (const width of [1280, 390]) {
-  test(`${width}px homepage hero stacks the three newest active listings and explores the collection`, async ({
+  test(`${width}px photographic homepage hero retains navigation, inventory, search and collection links without a latest-listings panel`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
     const network = await mockPublicNetwork(page);
     await page.goto("/");
     await populated(page);
+    await expect(page.locator("section.home-intro")).toBeVisible();
     await expect(
       page.locator(".home-intro-copy #home-search-slot form#search-form"),
     ).toBeVisible();
@@ -360,103 +409,73 @@ for (const width of [1280, 390]) {
       "Sign In",
     );
     await expect(page.locator('#site-navigation a[href="/"]')).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "5 listings loaded",
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toHaveAttribute("id", "home-title");
+    await expect(heading).toHaveText("5 properties, without borders");
+    await expect(heading).toHaveAccessibleName("5 properties, without borders");
+    await expect(heading).toHaveAttribute(
+      "aria-describedby",
+      "home-inventory-note",
     );
-    await expect(
-      page.locator(".home-intro-description, #home-title em"),
-    ).toHaveCount(0);
-    const illustration = page.locator("img.home-architecture");
-    await expect(illustration).toBeHidden();
-    await expect(illustration).toHaveAttribute(
+    const inventoryNote = page.locator("#home-inventory-note");
+    await expect(inventoryNote).toBeVisible();
+    await expect(inventoryNote).toHaveText(
+      "Active listings loaded from the network.",
+    );
+    await expect(heading).toHaveAccessibleDescription(
+      "Active listings loaded from the network.",
+    );
+    await expect(page.locator("[data-loaded-count]")).toHaveCount(1);
+    await expect(heading.locator("[data-loaded-count]")).toHaveText("5");
+    await expect(heading.locator("[data-home-listing-label]")).toHaveCount(1);
+    await expect(heading.locator("[data-home-listing-label]")).toHaveText(
+      "properties,",
+    );
+    await expect(page.locator(".home-intro-copy > .eyebrow")).toHaveCount(0);
+    await expect(page.locator(".home-intro")).not.toContainText(
+      "Your next chapter starts here.",
+    );
+    expect(
+      await heading.evaluate((node) =>
+        parseFloat(getComputedStyle(node).fontSize),
+      ),
+    ).toBeGreaterThan(32);
+    await expect(page.locator(".home-intro-description")).toHaveCount(0);
+    await expect(heading.locator("em")).toHaveText("without borders");
+    const photograph = page.locator("img.home-architecture");
+    await expect(photograph).toBeVisible();
+    await expect(photograph).toHaveAttribute(
       "src",
-      "/assets/images/home-architecture.svg",
+      /^\/assets\/images\/home-(residence|neighborhood|exterior)\.jpg$/,
     );
-    await expect(page.locator(".home-latest-heading")).toHaveText(
-      "Latest listings",
+    const selectedImage = (await photograph.getAttribute("src"))!;
+    await expect(photograph).toHaveAttribute("alt", "");
+    await expect
+      .poll(() =>
+        photograph.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await expect(
+      page.locator(
+        "#home-spotlight, .home-latest-heading, .home-spotlight-card",
+      ),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: /^(Latest|Featured) listings$/ }),
+    ).toHaveCount(0);
+    await expect(page.locator(".home-intro .property-card")).toHaveCount(0);
+    await page.getByLabel("Sort", { exact: true }).selectOption("oldest");
+    await expect(page.locator(".property-card h3").first()).toHaveText(
+      "Canal townhouse",
     );
-    const spotlights = page.locator(
-      "#home-spotlight ol.home-spotlight-list > li > a.home-spotlight-card",
-    );
-    await expect(spotlights).toHaveCount(3);
-    const spotlight = spotlights.first();
-    const boxes = [];
-    for (const card of await spotlights.all()) {
-      await expect(card).toBeVisible();
-      const box = await card.boundingBox();
-      expect(box).not.toBeNull();
-      boxes.push(box!);
-    }
-    for (let index = 1; index < boxes.length; index++) {
-      expect(boxes[index].y).toBeGreaterThan(
-        boxes[index - 1].y + boxes[index - 1].height,
-      );
-      expect(Math.abs(boxes[index].x - boxes[0].x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(boxes[index].width - boxes[0].width)).toBeLessThanOrEqual(
-        1,
-      );
-    }
-    await expect(page.locator("#home-spotlight .property-card")).toHaveCount(0);
-    for (const editSearch of [false, true]) {
-      const fixture = network.fixtures[4];
-      const location = fixture.tags.find(([name]) => name === "location")![1];
-      if (editSearch) {
-        await page.getByLabel("Sort", { exact: true }).selectOption("oldest");
-        await expect(page.locator(".property-card h3").first()).toHaveText(
-          "Canal townhouse",
-        );
-        await page
-          .getByRole("radio", { name: "For rent", exact: true })
-          .check();
-        await page.locator('input[name="location"]').fill(location);
-      }
-      await populated(page);
-      await expect(spotlights).toHaveCount(3);
-      for (const [index, fixture] of [...network.fixtures]
-        .reverse()
-        .slice(0, 3)
-        .entries()) {
-        const spotlight = spotlights.nth(index);
-        const title = fixture.tags.find(([name]) => name === "title")![1];
-        const location = fixture.tags.find(([name]) => name === "location")![1];
-        const country = fixture.tags.find(([name]) => name === "country")![1];
-        const [, amount, currency, frequency] = fixture.tags.find(
-          ([name]) => name === "price",
-        )!;
-        await expect(spotlight).toHaveAttribute("data-listing-id", fixture.id);
-        await expect(spotlight.locator(".home-spotlight-title")).toHaveText(
-          title,
-        );
-        await expect(spotlight.locator(".home-spotlight-location")).toHaveText(
-          `${location}, ${country}`,
-        );
-        const price =
-          new Intl.NumberFormat("en", {
-            style: "currency",
-            currency,
-            maximumFractionDigits: 0,
-          }).format(Number(amount)) + (frequency ? ` / ${frequency}` : "");
-        await expect(spotlight.locator(".home-spotlight-price")).toHaveText(
-          price,
-        );
-        const card = page.locator(".property-card").filter({ hasText: title });
-        await expect(spotlight).toHaveAttribute(
-          "href",
-          (await card.locator("h3 a").getAttribute("href"))!,
-        );
-        const href = new URL((await spotlight.getAttribute("href"))!, origin);
-        const decoded = nip19.decode(href.searchParams.get("address")!);
-        expect(decoded.type).toBe("naddr");
-        if (decoded.type === "naddr") {
-          expect(decoded.data).toMatchObject({
-            kind: fixture.kind,
-            pubkey: fixture.pubkey,
-            identifier: fixture.tags.find(([name]) => name === "d")![1],
-          });
-        }
-      }
-      await noOverflow(page);
-    }
+    await page.getByRole("radio", { name: "For rent", exact: true }).check();
+    await page.locator('input[name="location"]').fill("Delft");
+    await populated(page);
+    await expect(heading).toHaveAccessibleName("5 properties, without borders");
+    await expect(photograph).toBeVisible();
+    await expect(photograph).toHaveAttribute("src", selectedImage);
+    await noOverflow(page);
     await expect(page.locator("#home-listings h2")).toHaveText(
       "A little closer to your next place.",
     );
@@ -469,8 +488,24 @@ for (const width of [1280, 390]) {
     await page.locator('.home-explore-link[href="#home-listings"]').click();
     await expect(page).toHaveURL((url) => url.hash === "#home-listings");
     await expect(page.locator("#home-listings h2")).toBeInViewport();
-    const href = (await spotlight.getAttribute("href"))!;
-    await spotlight.click();
+    const card = page
+      .locator(".property-card")
+      .filter({ hasText: "Courtyard studio" });
+    const link = card.locator("h3 a");
+    const href = (await link.getAttribute("href"))!;
+    const decoded = nip19.decode(
+      new URL(href, origin).searchParams.get("address")!,
+    );
+    expect(decoded.type).toBe("naddr");
+    if (decoded.type === "naddr") {
+      const fixture = network.fixtures[4];
+      expect(decoded.data).toMatchObject({
+        kind: fixture.kind,
+        pubkey: fixture.pubkey,
+        identifier: fixture.tags.find(([name]) => name === "d")![1],
+      });
+    }
+    await link.click();
     await expect(page).toHaveURL(new URL(href, origin).href);
     await expect(page.locator(".listing-heading h1")).toHaveText(
       "Courtyard studio",
@@ -479,61 +514,97 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("homepage spotlight stays hidden while loading and ignores unsubmitted search filters", async ({
+test("homepage inventory starts at zero and animates to the loaded count without filtering the collection", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const network = await mockPublicNetwork(page, true);
   await page.goto("/");
-  await expect(page.locator("#home-title")).toBeVisible();
-  await expect(page.locator("#home-spotlight")).toBeHidden();
+  await expect(page.locator("#home-title")).toHaveText(
+    "0 properties, without borders",
+  );
+  await expect(page.locator("#home-title [data-loaded-count]")).toHaveText("0");
+  await expect(page.locator("#home-spotlight")).toHaveCount(0);
   await expect(page.locator(".home-architecture")).toBeVisible();
-  await expect(
-    page.locator("#home-spotlight .home-spotlight-card"),
-  ).toHaveCount(0);
+  const count = page.locator("#home-title [data-loaded-count]");
+  await count.evaluate((node) => {
+    const samples: { text: string | null; animations: number }[] = [];
+    Reflect.set(window, "__homeCountSamples", samples);
+    new MutationObserver(() => {
+      samples.push({
+        text: node.textContent,
+        animations: node.getAnimations().length,
+      });
+    }).observe(node, { childList: true, characterData: true, subtree: true });
+  });
   network.release();
-  await expect(page.locator("[data-loaded-count]")).toHaveText("5");
-  await expect(page.locator("#home-spotlight")).toBeVisible();
-  await expect(page.locator(".home-architecture")).toBeHidden();
+  await populated(page);
+  await expect(count).not.toHaveAttribute("data-count-animating", "true");
+  const samples = await page.evaluate(
+    () =>
+      Reflect.get(window, "__homeCountSamples") as {
+        text: string | null;
+        animations: number;
+      }[],
+  );
+  expect(samples.some(({ text }) => Number(text) > 0 && Number(text) < 5)).toBe(
+    true,
+  );
+  expect(samples.some(({ animations }) => animations > 0)).toBe(true);
+  await expect(page.locator("#home-title")).toHaveText(
+    "5 properties, without borders",
+  );
+  await expect(page.locator(".home-architecture")).toBeVisible();
   await page.locator('input[name="location"]').fill("No matching town");
   await page.getByRole("radio", { name: "For rent", exact: true }).check();
   await populated(page);
-  await expect(page.locator("#home-spotlight")).toBeVisible();
-  await expect(
-    page.locator("#home-spotlight .home-spotlight-card"),
-  ).toHaveCount(3);
-  for (const [index, fixture] of [...network.fixtures]
-    .reverse()
-    .slice(0, 3)
-    .entries()) {
-    await expect(
-      page.locator("#home-spotlight .home-spotlight-card").nth(index),
-    ).toHaveAttribute("data-listing-id", fixture.id);
-  }
+  await expect(page.locator("#home-title")).toHaveText(
+    "5 properties, without borders",
+  );
 });
 
-for (const count of [1, 2]) {
-  test(`homepage spotlight renders exactly ${count} available listings without padding`, async ({
-    page,
-  }) => {
-    const network = await mockPublicNetwork(page);
-    network.fixtures.splice(count);
-    await page.goto("/");
-    await expect(page.locator("[data-loaded-count]")).toHaveText(String(count));
-    const items = page.locator("#home-spotlight ol.home-spotlight-list > li");
-    await expect(items).toHaveCount(count);
-    await expect(
-      page.locator("#home-spotlight .home-spotlight-card"),
-    ).toHaveCount(count);
-    for (const [index, fixture] of [...network.fixtures].reverse().entries()) {
-      await expect(
-        items.nth(index).locator("a.home-spotlight-card"),
-      ).toHaveAttribute("data-listing-id", fixture.id);
-    }
-    await expect(page.locator(".home-architecture")).toBeHidden();
+test("reduced motion exposes one exact inventory heading without a count-up or pulse animation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const network = await mockPublicNetwork(page, true);
+  await page.goto("/?lang=en");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveCount(1);
+  await expect(heading).toHaveAttribute("id", "home-title");
+  await expect(heading).toHaveAccessibleName("0 properties, without borders");
+  await expect(page.locator("[data-loaded-count]")).toHaveCount(1);
+  const count = heading.locator("[data-loaded-count]");
+  await expect(count).toHaveText("0");
+  await count.evaluate((node) => {
+    const samples: { text: string | null; animations: number }[] = [];
+    Reflect.set(window, "__homeCountSamples", samples);
+    new MutationObserver(() => {
+      samples.push({
+        text: node.textContent,
+        animations: node.getAnimations().length,
+      });
+    }).observe(node, { childList: true, characterData: true, subtree: true });
   });
-}
+  network.release();
+  await populated(page);
+  await expect(heading).toHaveText("5 properties, without borders");
+  await expect(heading).toHaveAccessibleName("5 properties, without borders");
+  expect(await count.evaluate((node) => node.getAnimations().length)).toBe(0);
+  const samples = await page.evaluate(
+    () =>
+      Reflect.get(window, "__homeCountSamples") as {
+        text: string | null;
+        animations: number;
+      }[],
+  );
+  expect(samples.length).toBeGreaterThan(0);
+  expect(samples.some(({ text }) => text === "5")).toBe(true);
+  expect(samples.every(({ text }) => text === "0" || text === "5")).toBe(true);
+  expect(samples.every(({ animations }) => animations === 0)).toBe(true);
+});
 
-test("homepage spotlight breaks newest timestamp ties by ascending event ID and suppresses inactive and deleted listings", async ({
+test("homepage inventory and collection suppress inactive and deleted listings", async ({
   page,
 }) => {
   const network = await mockPublicNetwork(page);
@@ -570,26 +641,24 @@ test("homepage spotlight breaks newest timestamp ties by ascending event ID and 
   );
   const expected = network.fixtures
     .slice(0, 3)
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .map((fixture) => fixture.tags.find(([name]) => name === "title")![1]);
   await page.goto("/");
   await expect(page.locator("[data-loaded-count]")).toHaveText("3");
-  const cards = page.locator(
-    "#home-spotlight ol.home-spotlight-list > li > a.home-spotlight-card",
-  );
+  await expect(page.locator("[data-match-count]")).toHaveText("3");
+  const cards = page.locator("#listing-grid .property-card");
   await expect(cards).toHaveCount(3);
-  for (const [index, fixture] of expected.entries()) {
-    await expect(cards.nth(index)).toHaveAttribute(
-      "data-listing-id",
-      fixture.id,
-    );
-  }
+  expect(await cards.locator("h3").allTextContents()).toEqual(
+    expect.arrayContaining(expected),
+  );
+  await expect(page.locator("#listing-grid")).not.toContainText(
+    /Courtyard studio|Garden residence/,
+  );
   await page.getByLabel("Sort", { exact: true }).selectOption("oldest");
-  for (const [index, fixture] of expected.entries()) {
-    await expect(cards.nth(index)).toHaveAttribute(
-      "data-listing-id",
-      fixture.id,
-    );
-  }
+  await expect(page.locator("[data-loaded-count]")).toHaveText("3");
+  await expect(cards).toHaveCount(3);
+  expect(await cards.locator("h3").allTextContents()).toEqual(
+    expect.arrayContaining(expected),
+  );
 });
 
 test("homepage basic filters leave all five showcase listings intact and submit to Search", async ({
@@ -708,7 +777,7 @@ test("homepage advanced search carries current unsubmitted filters and language"
   await expect(page.locator("#property-map canvas")).toHaveCount(0);
 });
 
-test("Home includes historical ordinary listings and keeps the newest spotlight even without a photo", async ({
+test("Home inventory and collection include historical ordinary listings and listings without photographs", async ({
   page,
 }) => {
   const network = await mockPublicNetwork(page);
@@ -751,26 +820,13 @@ test("Home includes historical ordinary listings and keeps the newest spotlight 
     .locator(".property-card")
     .filter({ hasText: "Historical unclassified property" });
   await expect(card).toBeVisible();
-  const spotlights = page.locator("#home-spotlight .home-spotlight-card");
-  await expect(spotlights).toHaveCount(3);
-  for (const [index, fixture] of network.fixtures
-    .slice(2, 5)
-    .reverse()
-    .entries()) {
-    await expect(spotlights.nth(index)).toHaveAttribute(
-      "data-listing-id",
-      fixture.id,
-    );
-  }
-  await expect(spotlights.first().locator(".home-spotlight-image")).toHaveCount(
-    0,
+  const newestCard = page.locator(".property-card").first();
+  await expect(newestCard.locator("h3")).toHaveText("Courtyard studio");
+  await expect(newestCard.locator(".property-image img")).toHaveCount(0);
+  await expect(newestCard.locator(".image-placeholder")).toHaveText(
+    "No photograph supplied",
   );
-  await expect(
-    spotlights.first().locator(".home-spotlight-placeholder"),
-  ).toBeVisible();
-  await expect(
-    spotlights.nth(1).locator(".home-spotlight-image"),
-  ).toHaveAttribute("src", `${imageOrigin}/3.svg`);
+  await expect(page.locator(".home-architecture")).toBeVisible();
   const discovery = network.requests.filter(
     (filter) => filter.kinds?.includes(30402) && !filter.authors,
   );
@@ -860,38 +916,7 @@ test("publisher profile reads ordinary 30402 listings without discovery or class
   expect(network.publications).toEqual([]);
 });
 
-test("homepage spotlight escapes signed content", async ({ page }) => {
-  const network = await mockPublicNetwork(page, true);
-  const original = network.fixtures[4];
-  const title =
-    '<img src=x onerror="window.__publicXss=true"> Courtyard studio';
-  network.fixtures[4] = finalizeEvent(
-    {
-      kind: original.kind,
-      created_at: original.created_at,
-      content: original.content,
-      tags: original.tags.map((tag) =>
-        tag[0] === "title" ? ["title", title] : tag,
-      ),
-    },
-    network.secret,
-  );
-  await page.goto("/");
-  network.release();
-  await populated(page);
-  await expect(page.locator(".home-spotlight-title")).toHaveText([
-    title,
-    "Garden residence",
-    "Dune cottage",
-  ]);
-  await expect(page.locator(".home-spotlight-title").first()).toHaveText(title);
-  await expect(page.locator(".home-spotlight-title img")).toHaveCount(0);
-  expect(
-    await page.evaluate(() => Reflect.get(window, "__publicXss")),
-  ).toBeUndefined();
-});
-
-test("homepage spotlight stays hidden for an empty network", async ({
+test("homepage keeps its photographic hero and zero inventory for an empty network", async ({
   page,
 }) => {
   const network = await mockPublicNetwork(page);
@@ -902,8 +927,11 @@ test("homepage spotlight stays hidden for an empty network", async ({
     "false",
   );
   await expect(page.locator("[data-loaded-count]")).toHaveText("0");
-  await expect(page.locator("#home-title")).toHaveText("0 listings loaded");
-  await expect(page.locator("#home-spotlight")).toBeHidden();
+  await expect(page.locator("#home-title")).toHaveText(
+    "0 properties, without borders",
+  );
+  await expect(page.locator(".property-card")).toHaveCount(0);
+  await expect(page.locator("#home-spotlight")).toHaveCount(0);
   await expect(page.locator(".home-spotlight-card")).toHaveCount(0);
   await expect(page.locator(".home-architecture")).toBeVisible();
 });

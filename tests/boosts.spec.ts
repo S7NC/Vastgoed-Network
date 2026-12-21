@@ -41,8 +41,6 @@ const address = (event: Event) => `30402:${event.pubkey}:${tag(event, "d")}`;
 const title = (event: Event) => tag(event, "title");
 const headings = (page: Page) =>
   page.locator("#listing-grid .property-card h3");
-const heroTitles = (page: Page) =>
-  page.locator("#home-spotlight .home-spotlight-title");
 const dialog = (page: Page) =>
   page.getByRole("dialog", { name: "Boost listing", exact: true });
 const invoice = (page: Page) =>
@@ -517,19 +515,20 @@ test("Home resolves paid stable addresses outside discovery, excludes invalid ta
     ),
   );
   await page.goto("/?lang=en");
-  await network.ads(2);
+  await network.ads(1);
   await expect(headings(page)).toHaveText([
     title(edited),
     ...network.organic.toReversed().map(title),
   ]);
-  await expect(heroTitles(page).first()).toHaveText(title(edited));
-  await expect(page.locator(".boost-advertising")).toHaveText([
-    "Boosted",
+  await expect(page.locator("#listing-grid .boost-advertising")).toHaveText([
     "Boosted",
   ]);
-  await expect(page.locator("#home-spotlight")).not.toContainText(
+  await expect(page.locator("#listing-grid")).not.toContainText(
     /Withdrawn|Deleted|Missing|Paid old revision/,
   );
+  await expect(
+    page.locator(".home-intro .boost-advertising, #home-spotlight"),
+  ).toHaveCount(0);
   await expect(page.locator(".boost-button")).toHaveCount(0);
   for (const target of [older, withdrawn, deleted, missing]) {
     expect(
@@ -594,9 +593,6 @@ test("An empty fresh address read never promotes or invoices a cached active lis
     .toBeGreaterThan(0);
   await network.ads(0);
   await expect(headings(page)).toHaveText(
-    network.organic.toReversed().map(title),
-  );
-  await expect(heroTitles(page)).toHaveText(
     network.organic.toReversed().map(title),
   );
   // Load a valid detail before making the fresh checkout read empty.
@@ -723,7 +719,7 @@ test("Search applies boost priority before pagination while preserving organic s
   network.assertRouting();
 });
 
-test("Four receipt-backed advertisers rotate through three hero slots and reconnect after persisted pageshow", async ({
+test("Four receipt-backed advertisers retain feed priority and reconnect after persisted pageshow", async ({
   page,
 }) => {
   const targets = Array.from({ length: 4 }, (_, i) =>
@@ -731,26 +727,16 @@ test("Four receipt-backed advertisers rotate through three hero slots and reconn
   );
   const network = await mockNetwork(page, 3, targets);
   await page.goto("/?lang=en");
-  await network.ads(7);
-  const exposures = new Map<string, number>();
-  for (let turn = 0; turn < 4; turn++) {
-    const offset = Math.floor((await network.now()) / 30) % targets.length;
-    const ordered = targets.toReversed();
-    const expected = [...ordered.slice(offset), ...ordered.slice(0, offset)]
-      .slice(0, 3)
-      .map(title);
-    await expect
-      .poll(async () => {
-        await network.pump();
-        return heroTitles(page).allTextContents();
-      })
-      .toEqual(expected);
-    expected.forEach((name) =>
-      exposures.set(name, (exposures.get(name) ?? 0) + 1),
-    );
-    if (turn < 3) await network.advance(30);
-  }
-  expect([...exposures.values()]).toEqual([3, 3, 3, 3]);
+  await network.ads(4);
+  const expected = [
+    ...targets.toReversed().map(title),
+    ...network.organic.toReversed().map(title),
+  ];
+  await expect(headings(page)).toHaveText(expected);
+  await expect(page.locator("#listing-grid .boost-advertising")).toHaveCount(4);
+  await expect(
+    page.locator(".home-intro .boost-advertising, #home-spotlight"),
+  ).toHaveCount(0);
   const before = network.reads.filter(
     ({ filter }) => filter.kinds?.includes(9735) && filter.limit === 1,
   ).length;
@@ -765,7 +751,9 @@ test("Four receipt-backed advertisers rotate through three hero slots and reconn
       new PageTransitionEvent("pageshow", { persisted: true }),
     ),
   );
-  await network.ads(7);
+  await network.ads(4);
+  await expect(headings(page)).toHaveText(expected);
+  await expect(page.locator("#listing-grid .boost-advertising")).toHaveCount(4);
   expect(
     network.reads.filter(
       ({ filter }) => filter.kinds?.includes(9735) && filter.limit === 1,

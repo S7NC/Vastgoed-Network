@@ -66,7 +66,7 @@ import { renderGuides } from "./guides";
 import { renderContact } from "./contact";
 import { renderAbout } from "./about";
 import { renderPresskit } from "./presskit";
-import { homeHeroMarkup, renderHomeSpotlight } from "./home";
+import { homeHeroMarkup, renderHomeCount } from "./home";
 import { renderPrice } from "./price-view";
 import {
   validatePublicationContext,
@@ -393,6 +393,21 @@ function initSearch() {
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
   app.innerHTML = `
     ${home ? homeHeroMarkup() : ""}
+    ${
+      home
+        ? `<section class="home-professional-cta" aria-labelledby="home-professional-title">
+      <div class="home-professional-brand" data-user-content>
+        <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><rect x="5" y="7" width="38" height="28" rx="2"/><path d="M17 42h14M24 35v7M15 29V19a9 9 0 0 1 18 0v10H15ZM24 10v19M15 21h18"/></svg>
+        <span>ScreenEstate<span class="home-professional-domain">screenestate.com</span></span>
+      </div>
+      <div>
+        <h2 id="home-professional-title">Are you a real estate professional?</h2>
+        <p>Bring your agency online with ScreenEstate.</p>
+      </div>
+      <a class="button" href="https://ScreenEstate.com" target="_blank" rel="noopener noreferrer"><span>Discover ScreenEstate</span>${icon("M7 17 17 7 M7 7h10v10")}</a>
+    </section>`
+        : ""
+    }
     ${
       home
         ? ""
@@ -788,12 +803,6 @@ function renderResults() {
       Number(boostedAddresses.has(b.address)) -
       Number(boostedAddresses.has(a.address)),
   );
-  const spotlight = document.querySelector<HTMLElement>("#home-spotlight");
-  if (spotlight)
-    renderHomeSpotlight(spotlight, filtered, {
-      href: addressLink,
-      boosted: (listing) => boostedAddresses.has(listing.address),
-    });
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULTS_PER_PAGE));
   const currentPage = Math.min(resultsPage, pageCount);
   const pageStart = (currentPage - 1) * RESULTS_PER_PAGE;
@@ -813,13 +822,16 @@ function renderResults() {
     countBadge.textContent = String(advancedCount);
     countBadge.hidden = !advancedCount;
   }
-  document.querySelector("[data-loaded-count]")!.textContent =
-    all.length.toLocaleString(getLocale());
+  const loadedCount = document.querySelector<HTMLElement>(
+    "[data-loaded-count]",
+  )!;
+  if (page === "home") renderHomeCount(loadedCount, all.length, getLocale());
+  else loadedCount.textContent = all.length.toLocaleString(getLocale());
   const homeCountLabel = document.querySelector<HTMLElement>(
     "[data-home-listing-label]",
   );
   if (homeCountLabel) {
-    const key = all.length === 1 ? "listing loaded" : "listings loaded";
+    const key = all.length === 1 ? "property," : "properties,";
     homeCountLabel.dataset.i18n = key;
     homeCountLabel.textContent = t(key);
   }
@@ -3733,16 +3745,6 @@ async function boot() {
         fallback.textContent =
           Array.from(name.trim()).slice(0, 1).join("").toUpperCase() || "N";
         image.replaceWith(fallback);
-        return;
-      }
-      if (
-        image instanceof HTMLImageElement &&
-        image.matches(".home-spotlight-image")
-      ) {
-        if (!image.dataset.fallback) {
-          image.dataset.fallback = "true";
-          image.src = "/assets/images/home-architecture.svg";
-        }
         return;
       }
       if (

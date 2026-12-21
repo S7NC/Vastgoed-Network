@@ -17,6 +17,15 @@ const nl = {
   "Download SVG": "SVG downloaden",
   "Keep the original proportions and the full wordmark, including the diamond and .net domain. Leave breathing room around the artwork and choose the ink that contrasts with your background. The SVGs contain the artwork; no font files are needed or included.":
     "Behoud de oorspronkelijke verhoudingen en het volledige woordmerk, inclusief de diamant en het .net-domein. Laat voldoende ruimte rond het beeldmateriaal en kies de inktkleur die contrasteert met je achtergrond. De SVG's bevatten het beeldmateriaal; lettertypebestanden zijn niet nodig en worden niet meegeleverd.",
+  "Complete Vastgoed.net wordmark in black":
+    "Volledig Vastgoed.net-woordmerk in zwart",
+  "Complete Vastgoed.net wordmark displayed in white using CSS inversion":
+    "Volledig Vastgoed.net-woordmerk in wit weergegeven met CSS-inversie",
+  "Black artwork / light surface": "Zwart beeldmateriaal / lichte ondergrond",
+  "White CSS preview / dark surface": "Witte CSS-preview / donkere ondergrond",
+  "Download original SVG": "Originele SVG downloaden",
+  'Keep the original proportions and the full wordmark, including the .net domain. Leave breathing room around the artwork. Both downloads use the same original black-on-transparent SVG; the white preview uses CSS filter: brightness(0) invert(1) for contrast on dark backgrounds. The original viewBox="65 223 2058 362" and its small surrounding inset are preserved without trimming or redrawing. No font files are needed or included.':
+    'Behoud de oorspronkelijke verhoudingen en het volledige woordmerk, inclusief het .net-domein. Laat voldoende ruimte rond het beeldmateriaal. Beide downloads bevatten dezelfde originele SVG met zwart beeldmateriaal op een transparante achtergrond; de witte preview gebruikt CSS filter: brightness(0) invert(1) voor contrast op donkere achtergronden. De oorspronkelijke viewBox="65 223 2058 362" en de kleine omliggende marge blijven behouden zonder bijsnijden of opnieuw tekenen. Lettertypebestanden zijn niet nodig en worden niet meegeleverd.',
   "02 / The mission": "02 / De missie",
   "An open door to property.": "Een open deur naar vastgoed.",
   "Download mission / Markdown": "Missie downloaden / Markdown",
@@ -53,6 +62,12 @@ const nl = {
   "Log out": "Uitloggen",
   "listing loaded": "advertentie geladen",
   "listings loaded": "advertenties geladen",
+  "property,": "pand,",
+  "properties,": "panden,",
+  "without borders": "zonder grenzen",
+  "Active listings loaded from the network.":
+    "Actieve advertenties geladen uit het netwerk.",
+  "Room for your next chapter.": "Ruimte voor je volgende hoofdstuk.",
   "Property essentials": "Belangrijkste vastgoedgegevens",
   "Useful details for this property type. Add what you know.":
     "Nuttige gegevens voor dit type vastgoed. Vul in wat je weet.",
@@ -73,6 +88,10 @@ const nl = {
   "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
     "Vind je volgende plek, waar dan ook. Ontdek gratis internationale vastgoedadvertenties en neem rechtstreeks contact op met de aanbieders.",
   "Explore the listings": "Ontdek de advertenties",
+  "Are you a real estate professional?": "Ben je een vastgoedprofessional?",
+  "Bring your agency online with ScreenEstate.":
+    "Breng je vastgoedkantoor online met ScreenEstate.",
+  "Discover ScreenEstate": "Ontdek ScreenEstate",
   "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
     "Een onafhankelijk, open vastgoednetwerk. Gratis ontdekken. Gratis publiceren. Doe altijd zelf onderzoek.",
   "01 / A different perspective": "01 / Een andere kijk",

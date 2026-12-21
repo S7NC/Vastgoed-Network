@@ -20,15 +20,15 @@ export function renderPresskit(root: HTMLElement): void {
     </div>
     <div class="presskit-specimens">
       <figure class="presskit-specimen presskit-specimen-light">
-        <div class="presskit-preview"><img src="/assets/images/copperplate/vastgoed-net-dark-ink.svg" width="1580" height="544" alt="Complete Vastgoed.net wordmark and diamond in dark ink"></div>
-        <figcaption><span>Dark ink / light surface</span><a href="/assets/images/copperplate/vastgoed-net-dark-ink.svg" download="vastgoed-net-dark-ink.svg">Download SVG</a></figcaption>
+        <div class="presskit-preview"><img src="/assets/images/Vastgoed.net.svg" width="2058" height="362" alt="Complete Vastgoed.net wordmark in black"></div>
+        <figcaption><span>Black artwork / light surface</span><a href="/assets/images/Vastgoed.net.svg" download="Vastgoed.net.svg">Download SVG</a></figcaption>
       </figure>
       <figure class="presskit-specimen presskit-specimen-dark">
-        <div class="presskit-preview"><img src="/assets/images/copperplate/vastgoed-net-light-ink.svg" width="1580" height="544" alt="Complete Vastgoed.net wordmark and diamond in light ink"></div>
-        <figcaption><span>Light ink / dark surface</span><a href="/assets/images/copperplate/vastgoed-net-light-ink.svg" download="vastgoed-net-light-ink.svg">Download SVG</a></figcaption>
+        <div class="presskit-preview"><img src="/assets/images/Vastgoed.net.svg" width="2058" height="362" class="brand-ink-light" alt="Complete Vastgoed.net wordmark displayed in white using CSS inversion"></div>
+        <figcaption><span>White CSS preview / dark surface</span><a href="/assets/images/Vastgoed.net.svg" download="Vastgoed.net.svg">Download original SVG</a></figcaption>
       </figure>
     </div>
-    <p class="presskit-guidance">Keep the original proportions and the full wordmark, including the diamond and .net domain. Leave breathing room around the artwork and choose the ink that contrasts with your background. The SVGs contain the artwork; no font files are needed or included.</p>
+    <p class="presskit-guidance">Keep the original proportions and the full wordmark, including the .net domain. Leave breathing room around the artwork. Both downloads use the same original black-on-transparent SVG; the white preview uses CSS filter: brightness(0) invert(1) for contrast on dark backgrounds. The original viewBox="65 223 2058 362" and its small surrounding inset are preserved without trimming or redrawing. No font files are needed or included.</p>
   </section>
   <section class="presskit-mission" aria-labelledby="presskit-mission-title">
     <div class="presskit-section-heading">

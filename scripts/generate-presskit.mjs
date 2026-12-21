@@ -8,14 +8,7 @@ const root = new URL("../", import.meta.url);
 const sources = [
   ["assets/presskit/MISSION.md", "MISSION.md"],
   ["assets/presskit/README.md", "README.md"],
-  [
-    "assets/images/copperplate/vastgoed-net-dark-ink.svg",
-    "copperplate/vastgoed-net-dark-ink.svg",
-  ],
-  [
-    "assets/images/copperplate/vastgoed-net-light-ink.svg",
-    "copperplate/vastgoed-net-light-ink.svg",
-  ],
+  ["assets/images/Vastgoed.net.svg", "Vastgoed.net.svg"],
 ];
 
 // Validate all inputs before replacing the downloadable archive.

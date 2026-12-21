@@ -568,17 +568,6 @@ for (const width of [390, 1280]) {
         .locator(".price-value")
         .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
     ).toBeLessThanOrEqual(16);
-    const heroPrice = page.locator(".home-spotlight-price").first();
-    expect(
-      await heroPrice
-        .locator(".price-value")
-        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
-    ).toBeLessThanOrEqual(12);
-    expect(
-      await heroPrice
-        .locator(".price-conversion-note")
-        .evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
-    ).toBeLessThanOrEqual(10);
     await noOverflow(page);
     await expect(
       footer.locator("[data-currency-slot]").getByRole("status"),
@@ -741,9 +730,11 @@ test.describe("browser language fallback", () => {
         .locator(".primary-nav")
         .getByRole("link", { name: "Zoeken", exact: true }),
     ).toBeVisible();
-    await expect(page.locator("#home-title")).toBeVisible();
-    await expect(page.locator("[data-home-listing-label]")).toHaveText(
-      /advertenties? geladen/,
+    await expect(page.locator("#home-title")).toHaveText(
+      "2 panden, zonder grenzen",
+    );
+    await expect(page.locator("#home-title")).toHaveAccessibleName(
+      "2 panden, zonder grenzen",
     );
     await controls(page);
     noDelivery(mock);

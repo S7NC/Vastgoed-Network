@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const origin = "http://127.0.0.1:5173";
-const artwork = "/assets/images/copperplate/vastgoed-net-";
+const artwork = "/assets/images/Vastgoed.net.svg";
 
 async function offline(page: Page) {
   await page.route("**/*", (route) => {
@@ -33,9 +33,13 @@ async function brand(link: Locator, width: number, ink = "dark") {
   await expect(link.locator("img.brand-wordmark")).toHaveCount(2);
   for (const variant of ["dark", "light"]) {
     const image = link.locator(`img.brand-wordmark.brand-ink-${variant}`);
-    await expect(image).toHaveAttribute("src", `${artwork}${variant}-ink.svg`);
-    await expect(image).toHaveAttribute("width", "1580");
-    await expect(image).toHaveAttribute("height", "544");
+    await expect(image).toHaveAttribute("src", artwork);
+    await expect(image).toHaveAttribute("width", "2058");
+    await expect(image).toHaveAttribute("height", "362");
+    await expect(image).toHaveCSS(
+      "filter",
+      variant === "light" ? "brightness(0) invert(1)" : "none",
+    );
     await expect
       .poll(() =>
         image.evaluate(
@@ -50,7 +54,7 @@ async function brand(link: Locator, width: number, ink = "dark") {
   const image = link.locator(`.brand-ink-${ink}`);
   const box = (await image.boundingBox())!;
   expect(box.width).toBeCloseTo(width, 1);
-  expect(box.height).toBeCloseTo((width * 544) / 1580, 1);
+  expect(box.height).toBeCloseTo((width * 362) / 2058, 1);
   const linkBox = (await link.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(linkBox.x - 1);
   expect(box.y).toBeGreaterThanOrEqual(linkBox.y - 1);
@@ -113,6 +117,13 @@ for (const viewport of [390, 1280]) {
     const initialImage = await header.locator(".brand-ink-dark").boundingBox();
     expect(initialImage!.x).toBeCloseTo(viewport <= 800 ? 16 : 32, 0);
     await brand(page.locator(".site-footer .wordmark"), logoWidth, "light");
+    await page.locator(".site-footer").evaluate((element) => {
+      element.setAttribute("data-brand-theme", "light");
+    });
+    await brand(page.locator(".site-footer .wordmark"), logoWidth);
+    await page.locator(".site-footer").evaluate((element) => {
+      element.removeAttribute("data-brand-theme");
+    });
     expect(
       (await page
         .locator(".site-footer .wordmark .brand-ink-light")
@@ -150,6 +161,13 @@ for (const viewport of [390, 1280]) {
         : ".client-sidebar .wordmark",
     );
     await brand(dashboard, logoWidth);
+    await dashboard.evaluate((element) => {
+      element.parentElement!.setAttribute("data-brand-theme", "dark");
+    });
+    await brand(dashboard, logoWidth, "light");
+    await dashboard.evaluate((element) => {
+      element.parentElement!.removeAttribute("data-brand-theme");
+    });
     await expect(page.locator('a.wordmark:not([href="/"])')).toHaveCount(0);
     if (viewport <= 800) {
       await page.locator("#client-menu").click();

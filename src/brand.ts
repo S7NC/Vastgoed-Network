@@ -9,8 +9,7 @@ export function brandMarkup(options: { rootPath?: string } = {}): string {
               ?.getAttribute("src")
           : null;
       const source = (
-        headerSource ??
-        `${root}assets/images/copperplate/vastgoed-net-${ink}-ink.svg`
+        headerSource ?? `${root}assets/images/Vastgoed.net.svg`
       ).replace(
         /[&<>"']/g,
         (character) =>
@@ -22,7 +21,7 @@ export function brandMarkup(options: { rootPath?: string } = {}): string {
             "'": "&#39;",
           })[character]!,
       );
-      return `<img class="brand-wordmark brand-ink-${ink}" src="${source}" width="1580" height="544" alt="" decoding="async">`;
+      return `<img class="brand-wordmark brand-ink-${ink}" src="${source}" width="2058" height="362" alt="" decoding="async">`;
     })
     .join("");
 }

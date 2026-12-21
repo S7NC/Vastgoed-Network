@@ -19,6 +19,16 @@ const de = {
   "Download SVG": "SVG herunterladen",
   "Keep the original proportions and the full wordmark, including the diamond and .net domain. Leave breathing room around the artwork and choose the ink that contrasts with your background. The SVGs contain the artwork; no font files are needed or included.":
     "Behalten Sie die ursprünglichen Proportionen und die vollständige Wortmarke einschließlich der Raute und der .net-Domain bei. Lassen Sie genügend Freiraum um die Grafik und wählen Sie die Druckfarbe, die sich von Ihrem Hintergrund abhebt. Die SVGs enthalten die Grafiken; Schriftdateien sind weder erforderlich noch enthalten.",
+  "Complete Vastgoed.net wordmark in black":
+    "Vollständige Vastgoed.net-Wortmarke in Schwarz",
+  "Complete Vastgoed.net wordmark displayed in white using CSS inversion":
+    "Vollständige Vastgoed.net-Wortmarke durch CSS-Invertierung in Weiß dargestellt",
+  "Black artwork / light surface": "Schwarze Grafik / heller Hintergrund",
+  "White CSS preview / dark surface":
+    "Weiße CSS-Vorschau / dunkler Hintergrund",
+  "Download original SVG": "Original-SVG herunterladen",
+  'Keep the original proportions and the full wordmark, including the .net domain. Leave breathing room around the artwork. Both downloads use the same original black-on-transparent SVG; the white preview uses CSS filter: brightness(0) invert(1) for contrast on dark backgrounds. The original viewBox="65 223 2058 362" and its small surrounding inset are preserved without trimming or redrawing. No font files are needed or included.':
+    'Behalten Sie die ursprünglichen Proportionen und die vollständige Wortmarke einschließlich der .net-Domain bei. Lassen Sie genügend Freiraum um die Grafik. Beide Downloads enthalten dieselbe schwarze Original-SVG auf transparentem Hintergrund; die weiße Vorschau verwendet CSS filter: brightness(0) invert(1) für Kontrast auf dunklen Hintergründen. Die ursprüngliche viewBox="65 223 2058 362" und ihr kleiner umlaufender Rand bleiben ohne Zuschnitt oder Neuzeichnung erhalten. Schriftdateien sind weder erforderlich noch enthalten.',
   "02 / The mission": "02 / Die Mission",
   "An open door to property.": "Eine offene Tür zu Immobilien.",
   "Download mission / Markdown": "Mission herunterladen / Markdown",
@@ -55,6 +65,12 @@ const de = {
   "Log out": "Abmelden",
   "listing loaded": "Inserat geladen",
   "listings loaded": "Inserate geladen",
+  "property,": "Immobilie,",
+  "properties,": "Immobilien,",
+  "without borders": "ohne Grenzen",
+  "Active listings loaded from the network.":
+    "Aktive Inserate aus dem Netzwerk geladen.",
+  "Room for your next chapter.": "Raum für Ihr nächstes Kapitel.",
   "Property essentials": "Wichtige Immobiliendaten",
   "Useful details for this property type. Add what you know.":
     "Nützliche Angaben für diesen Immobilientyp. Tragen Sie ein, was Sie wissen.",
@@ -75,6 +91,10 @@ const de = {
   "Find your next place, anywhere. Explore international property listings for free and connect directly with their publishers.":
     "Finden Sie Ihren nächsten Ort, überall auf der Welt. Entdecken Sie kostenlos internationale Immobilieninserate und kontaktieren Sie die Anbieter direkt.",
   "Explore the listings": "Inserate entdecken",
+  "Are you a real estate professional?": "Sind Sie Immobilienprofi?",
+  "Bring your agency online with ScreenEstate.":
+    "Bringen Sie Ihre Immobilienagentur mit ScreenEstate online.",
+  "Discover ScreenEstate": "ScreenEstate entdecken",
   "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
     "Ein unabhängiges, offenes Immobiliennetzwerk. Kostenlos entdecken. Kostenlos veröffentlichen. Prüfen Sie die Angaben immer selbst.",
   "01 / A different perspective": "01 / Eine andere Perspektive",

@@ -18,9 +18,14 @@ for (const width of [390, 1280]) {
     ).toBeVisible();
     const main = page.getByRole("main");
     await expect(main).toContainText(/mission/i);
-    for (const ink of ["dark", "light"]) {
-      const preview = main.locator(`img[src$="vastgoed-net-${ink}-ink.svg"]`);
+    for (const surface of ["light", "dark"]) {
+      const specimen = main.locator(`.presskit-specimen-${surface}`);
+      const preview = specimen.locator('img[src$="Vastgoed.net.svg"]');
       await expect(preview).toBeVisible();
+      await expect(preview).toHaveCSS(
+        "filter",
+        surface === "dark" ? "brightness(0) invert(1)" : "none",
+      );
       await expect
         .poll(() =>
           preview.evaluate(
@@ -29,11 +34,11 @@ for (const width of [390, 1280]) {
         )
         .toBe(true);
       const box = (await preview.boundingBox())!;
-      expect(box.width / box.height).toBeCloseTo(1580 / 544, 2);
+      expect(box.width / box.height).toBeCloseTo(2058 / 362, 2);
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
-      const download = main.locator(
-        `a[download][href$="vastgoed-net-${ink}-ink.svg"]`,
+      const download = specimen.locator(
+        'a[download="Vastgoed.net.svg"][href$="Vastgoed.net.svg"]',
       );
       await expect(download).toBeVisible();
       await expect(download).toHaveAccessibleName(/\S/);
@@ -42,7 +47,7 @@ for (const width of [390, 1280]) {
       expect(asset.headers()["content-type"]).toMatch(/image\/svg\+xml/);
       const svg = await asset.text();
       expect(svg).toMatch(/<svg\b/);
-      expect(svg).toContain('viewBox="33 17 1580 544"');
+      expect(svg).toContain('viewBox="65 223 2058 362"');
       expect(svg).toMatch(/<path\b/);
     }
     const zip = main.locator('a[download][href$=".zip"]');
@@ -53,6 +58,8 @@ for (const width of [390, 1280]) {
     const bytes = await archive.body();
     expect(bytes.length).toBeGreaterThan(22);
     expect([...bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    expect(bytes.includes(Buffer.from("Vastgoed.net.svg"))).toBe(true);
+    expect(bytes.includes(Buffer.from("copperplate/"))).toBe(false);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,

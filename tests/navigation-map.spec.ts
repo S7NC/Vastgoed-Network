@@ -118,7 +118,9 @@ test("Home shows all active transactions and submits search parameters to Search
   await network(page);
   await page.goto("/");
   await expect(page.locator(".property-card")).toHaveCount(3);
-  await expect(page.locator("#home-title")).toHaveText("3 listings loaded");
+  await expect(page.locator("#home-title")).toHaveText(
+    "3 properties, without borders",
+  );
   const form = page.locator("#search-form");
   await expect(form.locator('[name="location"]')).toHaveAccessibleName(
     "Place or region",
@@ -226,7 +228,9 @@ for (const width of [390, 1100, 1280]) {
     await expect(page).toHaveURL("http://127.0.0.1:5173/");
     await expect(page.locator(".home-search #search-form")).toBeVisible();
     await expect(page.locator("#property-map")).toHaveCount(0);
-    await expect(page.locator("#home-title")).toHaveText("3 listings loaded");
+    await expect(page.locator("#home-title")).toHaveText(
+      "3 properties, without borders",
+    );
     await openMenu(page);
     await panel
       .getByRole("link", { name: "How it works", exact: true })
