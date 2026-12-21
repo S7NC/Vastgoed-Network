@@ -313,6 +313,34 @@ for (const [count, titles] of [
   });
 }
 
+test("Home collection title fills its available width in Dutch", async ({
+  page,
+}) => {
+  await mockPublicNetwork(page);
+  await page.goto("/?lang=nl");
+  const title = page.locator("#home-collection-title");
+  await expect(title).toHaveText("Een stapje dichter bij je volgende plek.");
+  for (const width of [390, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await title.evaluate((node) => {
+      const copy = node.parentElement!.getBoundingClientRect();
+      const heading = node.getBoundingClientRect();
+      const section = node
+        .closest(".home-collection-heading")!
+        .getBoundingClientRect();
+      return {
+        titleWidth: heading.width,
+        copyWidth: copy.width,
+        sectionWidth: section.width,
+      };
+    });
+    expect(layout.titleWidth).toBeCloseTo(layout.copyWidth, 0);
+    if (width > 700) expect(layout.titleWidth).toBeGreaterThan(600);
+    else expect(layout.titleWidth).toBeCloseTo(layout.sectionWidth, 0);
+    await noOverflow(page);
+  }
+});
+
 for (const width of [320, 390, 768, 1280, 1920]) {
   test(`${width}px Home sections are edge-to-edge and footer links use columns`, async ({
     page,
@@ -339,6 +367,7 @@ for (const width of [320, 390, 768, 1280, 1920]) {
     await expect(
       page.locator(".home-intro + .home-professional-cta"),
     ).toBeVisible();
+    await expect(page.locator("#home-boosts")).toBeHidden();
     await expect(professionalCta.getByRole("heading")).toHaveText(
       "Are you a real estate professional?",
     );

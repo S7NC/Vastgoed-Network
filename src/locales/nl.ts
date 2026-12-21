@@ -68,6 +68,11 @@ const nl = {
   "Active listings loaded from the network.":
     "Actieve advertenties geladen uit het netwerk.",
   "Room for your next chapter.": "Ruimte voor je volgende hoofdstuk.",
+  "Spotlight listings": "Vastgoed in de kijker",
+  "Show photo {number}": "Toon foto {number}",
+  "Pause photo rotation": "Fotowisseling pauzeren",
+  "Resume photo rotation": "Fotowisseling hervatten",
+  "View listing": "Bekijk de advertentie",
   "Property essentials": "Belangrijkste vastgoedgegevens",
   "Useful details for this property type. Add what you know.":
     "Nuttige gegevens voor dit type vastgoed. Vul in wat je weet.",

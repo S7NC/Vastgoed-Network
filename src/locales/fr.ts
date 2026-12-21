@@ -70,6 +70,11 @@ const fr = {
   "Active listings loaded from the network.":
     "Annonces actives chargées depuis le réseau.",
   "Room for your next chapter.": "Place à votre prochain chapitre.",
+  "Spotlight listings": "Annonces à la une",
+  "Show photo {number}": "Afficher la photo {number}",
+  "Pause photo rotation": "Suspendre le défilement des photos",
+  "Resume photo rotation": "Reprendre le défilement des photos",
+  "View listing": "Voir l'annonce",
   "Property essentials": "Caractéristiques principales",
   "Useful details for this property type. Add what you know.":
     "Les informations utiles pour ce type de bien. Renseignez ce que vous savez.",

@@ -15,6 +15,7 @@ export interface BoostHistory {
   dispose(): void;
   ready(): boolean;
   placements(): BoostPlacement[];
+  recentPlacements(): BoostPlacement[];
   payment(hash: string): BoostPaymentResult | undefined;
 }
 
@@ -107,6 +108,7 @@ export function createBoostHistory(opts: {
     results: new Map(),
   };
   let nextBoundary = Infinity;
+  let recent: BoostPlacement[] = [];
   let observedAt = -Infinity;
   let notifiedAvailable: boolean | undefined;
   let notifiedGeneration = -1;
@@ -136,6 +138,23 @@ export function createBoostHistory(opts: {
     const current = clock();
     if (accountedRevision !== paymentRevision || current >= nextBoundary) {
       accounting = accountBoostPayments([...payments.values()], current);
+      const latest = new Map<string, BoostPlacement>();
+      for (const result of accounting.results.values()) {
+        if (result.donation) continue;
+        const payment = result.payment;
+        latest.set(payment.address, {
+          address: payment.address,
+          listing_event_id: payment.listing_event_id,
+          payment_hash: payment.payment_hash,
+          receipt_id: payment.receipt_id,
+          starts_at: result.starts_at!,
+          ends_at: result.ends_at!,
+        });
+      }
+      recent = [...latest.values()].sort(
+        (a, b) =>
+          b.starts_at - a.starts_at || a.address.localeCompare(b.address),
+      );
       accountedRevision = paymentRevision;
       nextBoundary = Infinity;
       // Future outcomes and active window expiry are the only forward-time changes.
@@ -573,6 +592,11 @@ export function createBoostHistory(opts: {
         ? snapshot().placements.map((placement) => ({ ...placement }))
         : [];
     },
+    recentPlacements() {
+      if (!ready()) return [];
+      snapshot();
+      return recent.map((placement) => ({ ...placement }));
+    },
     payment(hash) {
       const result = ready() ? snapshot().results.get(hash) : undefined;
       return result ? { ...result, payment: { ...result.payment } } : undefined;
@@ -587,6 +611,7 @@ export function createBoostHistory(opts: {
       cacheBytes = 0;
       payments.clear();
       accounting = { placements: [], results: new Map() };
+      recent = [];
     },
   };
 }

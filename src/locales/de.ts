@@ -71,6 +71,11 @@ const de = {
   "Active listings loaded from the network.":
     "Aktive Inserate aus dem Netzwerk geladen.",
   "Room for your next chapter.": "Raum für Ihr nächstes Kapitel.",
+  "Spotlight listings": "Immobilien im Fokus",
+  "Show photo {number}": "Foto {number} anzeigen",
+  "Pause photo rotation": "Fotowechsel pausieren",
+  "Resume photo rotation": "Fotowechsel fortsetzen",
+  "View listing": "Inserat ansehen",
   "Property essentials": "Wichtige Immobiliendaten",
   "Useful details for this property type. Add what you know.":
     "Nützliche Angaben für diesen Immobilientyp. Tragen Sie ein, was Sie wissen.",

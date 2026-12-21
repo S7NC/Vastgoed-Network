@@ -246,7 +246,10 @@ async function mockNetwork(
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === origin) return route.continue();
-    if (url.href === "https://property-images.example/test.svg")
+    if (
+      url.origin === "https://property-images.example" &&
+      ["/test.svg", "/second.svg"].includes(url.pathname)
+    )
       return route.fulfill({
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520"><rect width="800" height="520" fill="#dce6e4"/></svg>',
@@ -569,6 +572,330 @@ test("Home resolves paid stable addresses outside discovery, excludes invalid ta
   await expect(page.locator(".boost-button")).toHaveCount(0);
   network.assertRouting();
 });
+
+test("Home boost showcase resolves an expired placement outside discovery below the hero without promoting the feed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const target = listing("Historical waterfront home", epoch - 90000, [
+    ["image", "https://property-images.example/second.svg"],
+  ]);
+  const network = await mockNetwork(
+    page,
+    3,
+    [target],
+    [paid(target, epoch - 7200)],
+  );
+  await page.goto("/?lang=en");
+  const section = page.locator("#home-boosts");
+  const card = section.locator(".home-boost-card");
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return card.locator("h3").allTextContents();
+    })
+    .toEqual([title(target)]);
+  await expect(section).toBeVisible();
+  await expect(
+    page.locator(".home-intro + .home-professional-cta + #home-boosts"),
+  ).toHaveCount(1);
+  await expect(section.locator("[data-home-boosts-grid]")).toHaveAttribute(
+    "data-count",
+    "1",
+  );
+  await expect(card).toHaveAttribute("data-listing-address", address(target));
+  await expect(card).toHaveAttribute("data-boost-active", "false");
+  await expect(card.locator(".home-boost-badge")).toHaveCount(0);
+  await expect(section).not.toContainText(
+    /Paid spotlight|Previously boosted|previous paid placements/,
+  );
+  await expect(section.locator(".property-card")).toHaveCount(0);
+  expect(network.listingReads(target)).toBeGreaterThan(0);
+  await expect(headings(page)).toHaveText([
+    ...network.organic.toReversed().map(title),
+    title(target),
+  ]);
+  await expect(page.locator("#listing-grid .boost-advertising")).toHaveCount(0);
+  const layout = await card.evaluate((node) => {
+    const media = node
+      .querySelector(".home-boost-media")!
+      .getBoundingClientRect();
+    const details = node
+      .querySelector(".home-boost-details")!
+      .getBoundingClientRect();
+    const section = node.closest("#home-boosts")!.getBoundingClientRect();
+    return {
+      sideBySide: details.left >= media.right - 1,
+      width: node.getBoundingClientRect().width,
+      sectionWidth: section.width,
+      belowCta:
+        section.top >=
+        document
+          .querySelector(".home-professional-cta")!
+          .getBoundingClientRect().bottom,
+    };
+  });
+  expect(layout.sideBySide).toBe(true);
+  expect(layout.width).toBeCloseTo(layout.sectionWidth, 0);
+  expect(layout.belowCta).toBe(true);
+  await card.scrollIntoViewIfNeeded();
+  const images = card.locator("img.home-boost-photo");
+  await expect(images).toHaveCount(2);
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return images.evaluateAll((nodes) =>
+        nodes.every((node) => (node as HTMLImageElement).naturalWidth > 0),
+      );
+    })
+    .toBe(true);
+  await expect(images.nth(1)).toHaveAttribute(
+    "src",
+    "https://property-images.example/second.svg",
+  );
+  await expect(card.locator("[data-photo-index]")).toHaveCount(2);
+  await card.locator('[data-photo-index="1"]').click();
+  await expect(card.locator('[data-photo-index="1"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(images.nth(1)).toHaveClass(/is-current/);
+  await card.locator("[data-photo-pause]").click();
+  await expect(card.locator("[data-photo-pause]")).toHaveText(
+    "Resume photo rotation",
+  );
+  await expect(card.locator("[data-photo-pause]")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await network.advance(6);
+  await expect(images.nth(1)).toHaveClass(/is-current/);
+  await card.locator('[data-photo-index="0"]').click();
+  await expect(images.nth(0)).toHaveClass(/is-current/);
+  const link = card.getByRole("link", { name: "View listing", exact: true });
+  const destination = new URL((await link.getAttribute("href"))!, origin);
+  expect(destination.searchParams.get("lang")).toBe("en");
+  expect(nip19.decode(destination.searchParams.get("address")!)).toMatchObject({
+    type: "naddr",
+    data: { kind: 30402, pubkey: target.pubkey, identifier: tag(target, "d") },
+  });
+  for (const anchor of await card.getByRole("link").all())
+    await expect(anchor).toHaveAttribute(
+      "href",
+      `${destination.pathname}${destination.search}`,
+    );
+  await link.click();
+  await expect(page).toHaveURL(destination.href);
+  await expect(page.locator("h1")).toHaveText(title(target));
+  await page.goBack();
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return page.locator("#home-boosts .home-boost-card h3").allTextContents();
+    })
+    .toEqual([title(target)]);
+  await page.locator('#home-boosts [data-photo-index="1"]').click();
+  await expect(
+    page.locator('#home-boosts [data-photo-index="1"]'),
+  ).toHaveAttribute("aria-pressed", "true");
+  // Exercise the same restoration path even when Chromium does not cache routed pages.
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    );
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  });
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return page.locator("#home-boosts .home-boost-card h3").allTextContents();
+    })
+    .toEqual([title(target)]);
+  await page.locator('#home-boosts [data-photo-index="1"]').click();
+  await expect(
+    page.locator('#home-boosts [data-photo-index="1"]'),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(network.http).toEqual([]);
+  network.assertRouting();
+});
+
+test("Home boost showcase selects the newest three true boost windows, not donations or listing creation dates", async ({
+  page,
+}) => {
+  const latest = listing("Historical latest", epoch - 90000);
+  const revision = finalizeEvent(
+    {
+      ...latest,
+      created_at: epoch - 85000,
+      tags: latest.tags.map((entry) =>
+        entry[0] === "title" ? ["title", "Historical latest revision"] : entry,
+      ),
+    },
+    authorSecret,
+  );
+  const second = listing("Historical second", epoch - 50000);
+  const third = listing("Historical third", epoch - 60000);
+  const older = listing("Long-running older boost", epoch - 1);
+  const inactive = listing("Inactive recent target", epoch - 90001, [
+    ["status", "withdrawn"],
+  ]);
+  const deleted = listing("Deleted recent target", epoch - 90002);
+  const oldWindowAt = epoch - 4 * 86400;
+  const oldWindow = zap(older, oldWindowAt - 1, 168);
+  const network = await mockNetwork(
+    page,
+    3,
+    [latest, second, third, older, inactive, deleted],
+    [
+      paid(latest, epoch - 20000),
+      paid(latest, epoch - 6000),
+      paid(second, epoch - 7000),
+      paid(third, epoch - 8000),
+      receipt(oldWindow, makeInvoice(oldWindow, oldWindowAt - 1), oldWindowAt),
+      paid(older, epoch - 10),
+      paid(inactive, epoch - 1000),
+      paid(deleted, epoch - 2000),
+    ],
+  );
+  network.fixtures.push(
+    revision,
+    finalizeEvent(
+      {
+        kind: 5,
+        created_at: epoch - 100,
+        content: "",
+        tags: [
+          ["e", deleted.id],
+          ["a", address(deleted)],
+        ],
+      },
+      authorSecret,
+    ),
+  );
+  await page.goto("/?lang=en");
+  const section = page.locator("#home-boosts");
+  const cards = section.locator(".home-boost-card");
+  await expect
+    .poll(async () => {
+      await network.pump();
+      return cards.locator("h3").allTextContents();
+    })
+    .toEqual([title(revision), title(second), title(third)]);
+  await expect(section.locator("[data-home-boosts-grid]")).toHaveAttribute(
+    "data-count",
+    "3",
+  );
+  await expect(cards.locator(".home-boost-badge")).toHaveCount(0);
+  await expect(cards.first()).toHaveAttribute("data-listing-id", revision.id);
+  await expect(
+    section.locator(`[data-listing-address="${address(latest)}"]`),
+  ).toHaveCount(1);
+  await expect(section).not.toContainText(
+    /Long-running older boost|Inactive recent target|Deleted recent target/,
+  );
+  for (const target of [latest, second, third, older, inactive, deleted])
+    expect(network.listingReads(target)).toBeGreaterThan(0);
+  await expect(headings(page)).toHaveText([
+    title(older),
+    ...network.organic.toReversed().map(title),
+    title(second),
+    title(third),
+    title(revision),
+  ]);
+  await expect(page.locator("#listing-grid .boost-advertising")).toHaveText([
+    "Boosted",
+  ]);
+  // A new donation is newer than every real boost but must not change the showcase.
+  await network.sendReceipt(paid(older, epoch));
+  await expect(cards.locator("h3")).toHaveText([
+    title(revision),
+    title(second),
+    title(third),
+  ]);
+  expect(network.http).toEqual([]);
+  network.assertRouting();
+});
+
+for (const width of [1280, 320])
+  for (const count of [1, 3])
+    test(`Home boost showcase ${width}px with ${count} placements fits without horizontal overflow`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const targets = Array.from({ length: count }, (_, index) =>
+        listing(
+          `Historical responsive home ${index + 1}`,
+          epoch - 90000 + index,
+        ),
+      );
+      const network = await mockNetwork(
+        page,
+        3,
+        targets,
+        targets.map((target, index) => paid(target, epoch - 7200 + index)),
+      );
+      await page.goto("/?lang=en");
+      const section = page.locator("#home-boosts");
+      const cards = section.locator(".home-boost-card");
+      await expect
+        .poll(async () => {
+          await network.pump();
+          return cards.count();
+        })
+        .toBe(count);
+      await expect(section).toBeVisible();
+      await expect(section.locator("[data-home-boosts-grid]")).toHaveAttribute(
+        "data-count",
+        String(count),
+      );
+      const layout = await section.evaluate((node) => {
+        const cards = [...node.querySelectorAll(".home-boost-card")];
+        return {
+          pageOverflow: document.documentElement.scrollWidth - innerWidth,
+          sectionOverflow: node.scrollWidth - node.clientWidth,
+          cards: cards.map((card) => {
+            const box = card.getBoundingClientRect();
+            const media = card
+              .querySelector(".home-boost-media")!
+              .getBoundingClientRect();
+            const details = card
+              .querySelector(".home-boost-details")!
+              .getBoundingClientRect();
+            return {
+              left: box.left,
+              right: box.right,
+              top: box.top,
+              bottom: box.bottom,
+              overflow: card.scrollWidth - card.clientWidth,
+              stacked: details.top >= media.bottom - 1,
+            };
+          }),
+        };
+      });
+      expect(layout.pageOverflow).toBeLessThanOrEqual(1);
+      expect(layout.sectionOverflow).toBeLessThanOrEqual(1);
+      for (const card of layout.cards) {
+        expect(card.left).toBeGreaterThanOrEqual(0);
+        expect(card.right).toBeLessThanOrEqual(width);
+        expect(card.overflow).toBeLessThanOrEqual(1);
+        expect(card.stacked).toBe(width === 320 || count === 3);
+      }
+      if (count === 3)
+        for (let index = 1; index < count; index++) {
+          if (width === 320)
+            expect(layout.cards[index].top).toBeGreaterThanOrEqual(
+              layout.cards[index - 1].bottom,
+            );
+          else
+            expect(layout.cards[index].top).toBeCloseTo(layout.cards[0].top, 0);
+        }
+      await expect(
+        page.locator("#listing-grid .boost-advertising"),
+      ).toHaveCount(0);
+      network.assertRouting();
+    });
 
 test("An empty fresh address read never promotes or invoices a cached active listing", async ({
   page,
@@ -1274,12 +1601,18 @@ for (const failure of ["expired", "timeout", "closed", "invalid"] as const)
     }
     await network.ads(0);
     await expect(page.locator(".boost-button")).toHaveCount(0);
-    await expect(headings(page)).toHaveText(
-      network.organic.toReversed().map(title),
-    );
+    await expect
+      .poll(async () => {
+        await network.pump();
+        return headings(page).allTextContents();
+      })
+      .toEqual([
+        ...network.organic.toReversed().map(title),
+        ...(failure === "expired" ? [title(target)] : []),
+      ]);
     expect(
       network.reads.some(({ filter }) => filter["#d"]?.includes(title(target))),
-    ).toBe(false);
+    ).toBe(failure === "expired");
     const before = network.reads.length;
     await page.goto(detailURL(network.organic[0]));
     const cta = page.locator(".listing-footer-actions .boost-button");

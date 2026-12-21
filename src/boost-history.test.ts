@@ -913,6 +913,44 @@ describe("receipt accounting and health", () => {
       donation: false,
       ends_at: time - 400,
     });
+    expect(history.recentPlacements()).toMatchObject([
+      {
+        address,
+        payment_hash: hash(1),
+        starts_at: time - 4000,
+        ends_at: time - 400,
+      },
+    ]);
+  });
+  it("orders the latest window per listing by boost time, including expired windows but not donations", async () => {
+    const other = `30402:${author}:other`;
+    const newest = `30402:${author}:newest`;
+    fixtures.set(relay, [
+      receipt(time - 9000, 1),
+      receipt(time - 4500, 2),
+      receipt(time - 600, 3, other),
+      receipt(time - 100, 4),
+      receipt(time - 50, 5, newest),
+      receipt(time - 10, 6, other),
+    ]);
+    const { history } = make();
+    expect(history.recentPlacements()).toEqual([]);
+    expect(await history.refresh()).toBe(true);
+    expect(history.recentPlacements()).toMatchObject([
+      { address: newest, starts_at: time - 50 },
+      { address, starts_at: time - 100 },
+      { address: other, starts_at: time - 600 },
+    ]);
+    expect(history.payment(hash(6))?.donation).toBe(true);
+    const recent = history.recentPlacements();
+    recent[0].address = "changed";
+    expect(history.recentPlacements()[0].address).toBe(newest);
+    clock += 3600;
+    expect(await history.refresh()).toBe(true);
+    expect(history.placements()).toEqual([]);
+    expect(history.recentPlacements()).toHaveLength(3);
+    FakeWebSocket.instances[0].remoteClose();
+    expect(history.recentPlacements()).toEqual([]);
   });
   it("recomputes late old-timestamp arrivals and corrects an already displayed payment to donation", async () => {
     fixtures.set(relay, [receipt(time - 500, 2)]);
@@ -996,6 +1034,7 @@ describe("receipt accounting and health", () => {
     expect(await history.refresh()).toBe(true);
     expect(history.placements()).toEqual([]);
     expect(history.payment(hash(1))).toBeUndefined();
+    expect(history.recentPlacements()).toEqual([]);
     const calls = onChange.mock.calls.length;
     clock += 10;
     await vi.advanceTimersByTimeAsync(1000);

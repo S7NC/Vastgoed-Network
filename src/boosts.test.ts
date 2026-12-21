@@ -52,6 +52,8 @@ vi.mock("./boost-history", () => ({
         dispose: mock.dispose,
         ready: () => mock.ready,
         placements: mock.readPlacements,
+        recentPlacements: () =>
+          mock.placements.map((placement) => ({ ...placement })),
         payment: (hash: string) => mock.results.get(hash),
       };
     },
@@ -398,6 +400,32 @@ describe("direct boost configuration and receipt-backed view", () => {
     expect(client.placement(address)).toBeNull();
   });
 
+  it("notifies immediately when historical spotlight eligibility changes between refreshes", async () => {
+    mock.ready = true;
+    mock.placements = [
+      { ...windowAt(), starts_at: now() - 7200, ends_at: now() - 3600 },
+    ];
+    const client = start();
+    expect(client.placements()).toEqual([]);
+    expect(client.recentPlacements()).toHaveLength(1);
+    change.mockClear();
+    verified = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(change).toHaveBeenCalledTimes(1);
+    verified = true;
+    cached = {
+      ...listing,
+      rawEvent: {
+        ...listing.rawEvent,
+        tags: [["expiration", String(now() + 2)]],
+      },
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(change).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(change).toHaveBeenCalledTimes(3);
+  });
+
   it("shares one active-address snapshot across many buttons and placements, with defensive public copies", () => {
     mock.ready = true;
     mock.placements = Array.from({ length: 1000 }, (_, i) => ({
@@ -682,6 +710,7 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
               return {
                 start() { s.starts++; }, dispose() { s.disposes++; },
                 ready: () => s.ready, placements() { s.placementReads++; return s.placements; },
+                recentPlacements: () => s.placements,
                 payment: hash => s.results[hash],
                 async refresh() { s.refreshes++; s.order.push('history'); s.onRefresh?.(); return s.ready; }
               };

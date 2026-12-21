@@ -67,6 +67,7 @@ import { renderContact } from "./contact";
 import { renderAbout } from "./about";
 import { renderPresskit } from "./presskit";
 import { homeHeroMarkup, renderHomeCount } from "./home";
+import { homeBoostsMarkup, mountHomeBoosts } from "./home-boosts";
 import { renderPrice } from "./price-view";
 import {
   validatePublicationContext,
@@ -177,6 +178,7 @@ const boostAttempts = new Map<string, number>();
 const boostChecks = new Map<string, { id: string; at: number }>();
 const boostListingReads = new Map<string, Promise<Listing | null>>();
 let boosts: BoostClient | undefined;
+let homeBoosts: ReturnType<typeof mountHomeBoosts> | undefined;
 const boostFeatureEnabled =
   (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env
     .VITE_BOOSTS_ENABLED !== "false";
@@ -408,6 +410,7 @@ function initSearch() {
     </section>`
         : ""
     }
+    ${home && boostFeatureEnabled ? homeBoostsMarkup() : ""}
     ${
       home
         ? ""
@@ -515,6 +518,10 @@ function initSearch() {
     </div>
     <div class="search-load-actions"><button id="load-more" class="button">Load more from relays</button><button id="refresh" class="button-secondary">Refresh latest</button></div>
     <p id="search-network-feedback" role="status" hidden></p>`;
+  const boostSection = document.querySelector<HTMLElement>("#home-boosts");
+  if (boostSection) {
+    homeBoosts = mountHomeBoosts(boostSection);
+  }
   const searchCountry = document.querySelector<HTMLSelectElement>(
     '#search-form [name="country"]',
   );
@@ -780,6 +787,20 @@ function renderResults() {
       .filter((placement) => !!boosts?.placement(placement.address))
       .map((placement) => placement.address),
   );
+  homeBoosts?.render(
+    (boosts?.recentPlacements() ?? [])
+      .map((placement) => boostListings.get(placement.address))
+      .filter(
+        (listing): listing is Listing =>
+          !!listing && isBoostListingVerified(listing),
+      )
+      .slice(0, 3)
+      .map((listing) => ({
+        listing,
+        active: boostedAddresses.has(listing.address),
+      })),
+    { addressLink, priceMarkup },
+  );
   const all = current.filter((listing) =>
     listing.rawEvent.tags.some(
       (tag) => tag[0] === "t" && DISCOVERY_TAGS.includes(tag[1]),
@@ -1011,7 +1032,15 @@ function boostButton(listing: Listing) {
 
 function isBoostListingVerified(listing: Listing) {
   const checked = boostChecks.get(listing.address);
-  return checked?.id === listing.id && checked.at >= now() - BOOST_HISTORY_TTL;
+  return (
+    checked?.id === listing.id &&
+    checked.at >= now() - BOOST_HISTORY_TTL &&
+    !listing.rawEvent.tags.some(
+      (tag) =>
+        tag[0] === "expiration" &&
+        (!Number.isSafeInteger(Number(tag[1])) || Number(tag[1]) <= now()),
+    )
+  );
 }
 
 function checkBoostListing(address: string): Promise<Listing | null> {
@@ -1082,29 +1111,44 @@ async function loadBoostListings() {
       if (attempted < now() - 300) boostAttempts.delete(key);
     for (const [address, checked] of boostChecks)
       if (checked.at < now() - 300) boostChecks.delete(address);
-    const missing = boosts.placements().filter((placement) => {
-      const key = `${placement.address}:${placement.listing_event_id}`;
-      return (
-        (!boostListings.has(placement.address) ||
-          !isBoostListingVerified(boostListings.get(placement.address)!) ||
-          boostChecks.get(placement.address)!.at <= now() - 30) &&
-        (boostAttempts.get(key) ?? 0) <= now() - 30
-      );
-    });
-    for (let offset = 0; offset < missing.length; offset += 8) {
-      await Promise.all(
-        missing.slice(offset, offset + 8).map(async (placement) => {
-          boostAttempts.set(
-            `${placement.address}:${placement.listing_event_id}`,
-            now(),
+    const batches = [boosts.placements()];
+    if (page === "home") batches.push(boosts.recentPlacements());
+    for (const [index, targets] of batches.entries()) {
+      const missing = targets.filter((placement) => {
+        const key = `${placement.address}:${placement.listing_event_id}`;
+        return (
+          (!boostListings.has(placement.address) ||
+            !isBoostListingVerified(boostListings.get(placement.address)!) ||
+            boostChecks.get(placement.address)!.at <= now() - 30) &&
+          (boostAttempts.get(key) ?? 0) <= now() - 30
+        );
+      });
+      for (let offset = 0; offset < missing.length; offset += 8) {
+        if (index === 1) {
+          // Backfill older boosts only until three newer available properties are verified.
+          const firstUnchecked = targets.findIndex(
+            (target) => target.address === missing[offset].address,
           );
-          try {
-            await checkBoostListing(placement.address);
-          } catch {
-            // An unverified or unresolved paid target never receives placement.
-          }
-        }),
-      );
+          const verified = targets.slice(0, firstUnchecked).filter((target) => {
+            const listing = boostListings.get(target.address);
+            return listing && isBoostListingVerified(listing);
+          });
+          if (verified.length >= 3) break;
+        }
+        await Promise.all(
+          missing.slice(offset, offset + 8).map(async (placement) => {
+            boostAttempts.set(
+              `${placement.address}:${placement.listing_event_id}`,
+              now(),
+            );
+            try {
+              await checkBoostListing(placement.address);
+            } catch {
+              // An unverified or unresolved paid target never receives placement.
+            }
+          }),
+        );
+      }
     }
   } finally {
     boostLoading = false;
@@ -3802,7 +3846,14 @@ async function boot() {
   if (!app) return;
   void startBoosts();
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) void startBoosts();
+    if (!event.persisted) return;
+    const boostSection = document.querySelector<HTMLElement>("#home-boosts");
+    if (boostSection) {
+      boostSection.querySelector("[data-home-boosts-grid]")!.replaceChildren();
+      homeBoosts = mountHomeBoosts(boostSection);
+      renderResults();
+    }
+    void startBoosts();
   });
   events = [];
   if (page === "home" || page === "search") {
@@ -3929,6 +3980,8 @@ window.addEventListener("popstate", () => {
 
 run(boot);
 window.addEventListener("pagehide", () => {
+  homeBoosts?.dispose();
+  homeBoosts = undefined;
   ++identityGeneration;
   const authDialog = document.querySelector<HTMLDialogElement>("#auth-dialog");
   if (authDialog) {

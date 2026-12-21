@@ -27,6 +27,7 @@ export interface BoostClient {
   dispose(): void;
   placement(address: string): BoostPlacement | null;
   placements(): BoostPlacement[];
+  recentPlacements(): BoostPlacement[];
   button(listing: Listing): string;
   refreshButtons(): void;
 }
@@ -196,6 +197,7 @@ export function createBoosts(options: {
   const placements = (): BoostPlacement[] =>
     [...activeWindows().values()].map((item) => ({ ...item }));
   const activeWindow = (address: string) => activeWindows().get(address);
+  const recentPlacements = () => (ready() ? history!.recentPlacements() : []);
   function conflictingInvoice(invoice: BoostInvoice): boolean {
     if (unusableInvoices.has(invoice)) return true;
     const result = ready() ? history!.payment(invoice.payment_hash) : undefined;
@@ -305,19 +307,22 @@ export function createBoosts(options: {
   function changed(): void {
     if (disposed) return;
     const items = placements();
-    const visible = items
-      .filter((item) => {
-        const listing = options.findListing(item.address);
-        return (
-          listing &&
-          listing.address === item.address &&
-          activeListing(listing) &&
-          options.isListingVerified(listing)
-        );
-      })
-      .map((item) => item.address);
-    const view = JSON.stringify([ready(), items, visible]);
-    const rotate = items.length > 0 && Date.now() - lastRotation >= 30000;
+    const recent = recentPlacements();
+    const visible = [
+      ...new Set([...items, ...recent].map((item) => item.address)),
+    ].filter((address) => {
+      const listing = options.findListing(address);
+      return (
+        listing &&
+        listing.address === address &&
+        activeListing(listing) &&
+        options.isListingVerified(listing)
+      );
+    });
+    const view = JSON.stringify([ready(), items, visible, recent]);
+    const rotate =
+      (items.length > 0 || recent.length > 0) &&
+      Date.now() - lastRotation >= 30000;
     if (view !== lastView || rotate) {
       lastView = view;
       lastRotation = Date.now();
@@ -847,6 +852,7 @@ export function createBoosts(options: {
       return placement ? { ...placement } : null;
     },
     placements,
+    recentPlacements,
     button(listing) {
       if (!config.enabled || disposed || !activeListing(listing)) return "";
       const state = buttonState(listing.address, listing);
