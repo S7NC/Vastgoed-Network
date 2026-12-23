@@ -56,6 +56,7 @@ import {
   translate,
 } from "./i18n";
 import { renderListingDetail, bindListingGallery } from "./listing-view";
+import { renderListingLoading } from "./listing-loading";
 import { createEmailView } from "./email-view";
 import { createPublishingIdentity } from "./publishing-identity";
 import { showSignIn, type SignerSession } from "./signer-session";
@@ -63,6 +64,8 @@ import { discoverProfile, parseProfileMetadata } from "./profile-discovery";
 import { mountProfileVerification } from "./profile-verification";
 import { initNavigation } from "./navigation";
 import { renderGuides } from "./guides";
+import { renderBlog } from "./blog";
+import { renderAdvertising } from "./advertising";
 import { renderContact } from "./contact";
 import { renderAbout } from "./about";
 import { renderPresskit } from "./presskit";
@@ -74,6 +77,7 @@ import {
   humanizePublicationValue,
 } from "./publication-presentation";
 import { initCurrency } from "./currency";
+import { initBoostFiat } from "./boost-fiat";
 import { mountLocationPicker } from "./location-picker";
 import { mountPublicationLocation } from "./publication-location";
 import { mountPublicationPricing } from "./publication-pricing";
@@ -108,6 +112,8 @@ const page = preview
       "listing",
       "profile",
       "guides",
+      "blog",
+      "advertising",
       "contact",
       "about",
       "search",
@@ -365,6 +371,20 @@ async function loadDeletions(authors: string[], source = events) {
 function card(listing: Listing) {
   const fact = (path: string, text: string) =>
     `<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="${path}"/></svg>${escape(text)}</li>`;
+  const photoCount = new Set(listing.images.map(safeUrl).filter(Boolean)).size;
+  const transaction =
+    listing.transaction === "sale"
+      ? "For sale"
+      : listing.transaction === "rent"
+        ? "For rent"
+        : "";
+  const customType =
+    listing.propertyType &&
+    !types.some(
+      ([value, label]) =>
+        value && [value, label].includes(listing.propertyType),
+    );
+  const facts = `${listing.bedrooms !== null ? fact("M3 18v3 M21 18v3 M3 18h18V9H3z M3 13h18 M7 9V6h10v3", `${listing.bedrooms} ${listing.bedrooms === 1 ? "bed" : "beds"}`) : ""}${listing.bathrooms !== null ? fact("M3 12h18 M5 12V5a2 2 0 0 1 4 0 M4 12l1 7h14l1-7 M7 19v2 M17 19v2", `${listing.bathrooms} ${listing.bathrooms === 1 ? "bath" : "baths"}`) : ""}${listing.area !== null ? fact("M4 4h16v16H4z M8 16l8-8 M8 8h8v8", `${listing.area} m²`) : ""}`;
   return `<article class="property-card" data-listing-address="${escape(listing.address)}">
     <a href="${addressLink(listing)}" class="property-image" aria-label="View ${escape(listing.title)}">
       ${listing.images[0] ? `<img src="${escape(listing.images[0])}" alt="${escape(listing.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span class="image-placeholder"><span class="placeholder-line"></span>No photograph supplied</span>'}
@@ -375,8 +395,8 @@ function card(listing: Listing) {
       <p class="property-city">${escape(listing.location || "Location not supplied")}</p>
       <p class="price">${priceMarkup(listing)}</p>
       <h3><a href="${addressLink(listing)}">${escape(listing.title)}</a></h3>
-      <ul class="property-facts">${listing.bedrooms !== null ? fact("M3 18v3 M21 18v3 M3 18h18V9H3z M3 13h18 M7 9V6h10v3", `${listing.bedrooms} ${listing.bedrooms === 1 ? "bed" : "beds"}`) : ""}${listing.bathrooms !== null ? fact("M3 12h18 M5 12V5a2 2 0 0 1 4 0 M4 12l1 7h14l1-7 M7 19v2 M17 19v2", `${listing.bathrooms} ${listing.bathrooms === 1 ? "bath" : "baths"}`) : ""}${listing.area !== null ? fact("M4 4h16v16H4z M8 16l8-8 M8 8h8v8", `${listing.area} m²`) : ""}</ul>
-      <p class="property-footnote"><span>${escape(listing.propertyType || "Real estate")}</span><span>Published on Nostr</span></p>
+      ${facts ? `<ul class="property-facts">${facts}</ul>` : ""}
+      <p class="property-footnote"><span class="property-footnote-classification"><span class="property-footnote-type"${customType ? " data-user-content" : ""}>${escape(listing.propertyType || "Real estate")}</span>${transaction ? `<span class="property-footnote-transaction" data-i18n="${transaction}">${transaction}</span>` : ""}</span>${photoCount ? `<span class="property-footnote-photos" data-photo-count="${photoCount}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M4 6h4l2-3h4l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span class="property-footnote-label" data-i18n="Photos">Photos</span> <span>${photoCount}</span></span>` : ""}</p>
     </div>
   </article>`;
 }
@@ -1026,7 +1046,7 @@ function boostButton(listing: Listing) {
   )
     return "";
   return boostFeatureEnabled
-    ? `<span class="boost-slot" data-boost-slot="${escape(listing.address)}">${boosts?.button(listing) ?? `<button type="button" class="boost-button" data-boost-address="${escape(listing.address)}" disabled title="${escape(t("Boost payments are not enabled yet."))}">${escape(t("Boost · 100 sats / hour"))}</button>`}</span>`
+    ? `<span class="boost-slot" data-boost-slot="${escape(listing.address)}">${boosts?.button(listing) ?? `<button type="button" class="boost-button" data-boost-address="${escape(listing.address)}" disabled title="${escape(`${t("Boost Listing")}: ${t("Boost payments are not enabled yet.")}`)}"><svg class="boost-button-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-8z"/></svg><span data-boost-label>${escape(t("Boost Listing"))}</span></button>`}</span>`
     : "";
 }
 
@@ -3618,8 +3638,7 @@ function listingInput(form: HTMLFormElement): ListingInput {
 
 async function showListing() {
   if (!app) return;
-  app.innerHTML =
-    '<p class="notice">Loading property from relay.vastgoed.net…</p>';
+  app.innerHTML = renderListingLoading();
   const value = params.get("address") ?? "";
   const decoded = nip19.decode(value);
   if (decoded.type !== "naddr" || decoded.data.kind !== 30402)
@@ -3746,6 +3765,7 @@ async function showProfile() {
 async function boot() {
   initI18n();
   initCurrency();
+  initBoostFiat();
   initNavigation();
   if (
     (page === "home" || page === "search") &&
@@ -3898,8 +3918,15 @@ async function boot() {
   else if (page === "about") renderAbout(app);
   else if (page === "presskit") renderPresskit(app);
   else if (page === "guides") renderGuides(app);
-  else if (page === "listing") await showListing();
-  else if (page === "profile") await showProfile();
+  else if (page === "blog") renderBlog(app);
+  else if (page === "advertising") renderAdvertising(app);
+  else if (page === "listing") {
+    try {
+      await showListing();
+    } finally {
+      app.querySelector(".listing-loading")?.remove();
+    }
+  } else if (page === "profile") await showProfile();
 }
 
 function refreshPrices() {

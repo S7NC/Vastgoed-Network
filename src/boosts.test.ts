@@ -188,16 +188,28 @@ describe("direct boost configuration and receipt-backed view", () => {
     });
     const client = start(getBoostConfig({}));
     expect(client.enabled).toBe(true);
-    expect(client.button(listing)).toContain("Boost · 100 sats / hour");
+    expect(client.button(listing)).toContain(">Boost Listing</span>");
     expect(client.button(listing)).toContain(" disabled");
     expect(client.button(listing)).toContain(
-      'title="Boost payments are not enabled yet."',
+      'title="Boost Listing: Boost payments are not enabled yet."',
     );
     expect(mock.create).toHaveBeenCalledWith({
       relays: BOOST_DEFAULT_RELAYS,
       onChange: expect.any(Function),
     });
     expect(checkListing).not.toHaveBeenCalled();
+  });
+
+  it("renders the exact idle label and title with a decorative bolt and a dynamic label span", () => {
+    mock.ready = true;
+    const markup = start().button(listing);
+    expect(markup).toContain('title="Boost Listing"');
+    expect(markup).toContain("<span data-boost-label>Boost Listing</span>");
+    expect(markup).toContain(
+      '<svg class="boost-button-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24">',
+    );
+    expect(markup).toContain('<path d="m13 2-9 12h7l-1 8 10-13h-8z"/>');
+    expect(markup).not.toMatch(/ disabled|data-i18n|100 sats/);
   });
 
   it.each([
@@ -318,7 +330,7 @@ describe("direct boost configuration and receipt-backed view", () => {
         relays: [],
       });
       const client = start(parsed);
-      expect(client.button(listing)).toContain("Boost · 100 sats / hour");
+      expect(client.button(listing)).toContain(">Boost Listing</span>");
       expect(client.button(listing)).toContain(" disabled");
       expect(mock.create).not.toHaveBeenCalled();
     },
@@ -1559,8 +1571,117 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       });
     });
 
-    it("opens a compact accessible card without an invoice, then resumes the same invoice", async () => {
-      await page.click("[data-boost-address]");
+    it("keeps the bolt through history, countdown, language, and eligibility refreshes at 320px", async () => {
+      const button = page.locator("[data-boost-address]");
+      const icon = await button.locator("svg").elementHandle();
+      expect(await button.locator("svg").getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      expect(await button.locator("svg").getAttribute("focusable")).toBe(
+        "false",
+      );
+      expect(
+        await button.locator("[data-boost-label]").getAttribute("data-i18n"),
+      ).toBeNull();
+      for (const language of ["nl", "fr", "de", "en"] as const) {
+        const expected = await page.evaluate(async (language) => {
+          const { setLanguage, t } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          const s = window.boostTest;
+          s.ready = true;
+          s.placements = [];
+          s.notify();
+          setLanguage(language);
+          return {
+            idle: t("Boost Listing"),
+            checking: t("Checking boost history..."),
+            active: t("Boost active · {minutes}m remaining", { minutes: 2 }),
+            countdown: t("Boost active · {minutes}m remaining", { minutes: 1 }),
+          };
+        }, language);
+        expect(await button.textContent()).toBe(expected.idle);
+        expect(await button.getAttribute("title")).toBe(expected.idle);
+        expect(await button.isEnabled()).toBe(true);
+        const box = await button.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+        const iconBox = await button.locator("svg").boundingBox();
+        expect(iconBox!.width).toBe(18);
+        expect(iconBox!.height).toBe(18);
+        await page.evaluate(() => {
+          window.boostTest.ready = false;
+          window.boostTest.notify();
+        });
+        expect(await button.textContent()).toBe(expected.checking);
+        expect(await button.isDisabled()).toBe(true);
+        expect(await button.getAttribute("title")).toBeNull();
+        await page.evaluate(() => {
+          const s = window.boostTest;
+          const now = Math.floor(Date.now() / 1000);
+          s.ready = true;
+          s.placements = [
+            {
+              address: s.listing!.address,
+              listing_event_id: s.listing!.id,
+              payment_hash: "d".repeat(64),
+              receipt_id: "e".repeat(64),
+              starts_at: now,
+              ends_at: now + 120,
+            },
+          ];
+          s.notify();
+        });
+        expect(await button.textContent()).toBe(expected.active);
+        expect(await button.isDisabled()).toBe(true);
+        await page.clock.fastForward(61000);
+        await page.evaluate(async () => {
+          const { translate } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          translate(document);
+        });
+        expect(await button.textContent()).toBe(expected.countdown);
+        const translatedCountdown = await page.evaluate(async (language) => {
+          const { setLanguage, t } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          setLanguage(language === "en" ? "nl" : "en");
+          return t("Boost active · {minutes}m remaining", { minutes: 1 });
+        }, language);
+        expect(await button.textContent()).toBe(translatedCountdown);
+        expect(await button.isDisabled()).toBe(true);
+        expect(
+          await icon!.evaluate(
+            (node) => node === document.querySelector(".boost-button-icon"),
+          ),
+        ).toBe(true);
+      }
+      await page.evaluate(() => {
+        window.boostTest.listing!.status = "withdrawn";
+        window.boostTest.notify();
+      });
+      expect(await button.isVisible()).toBe(false);
+      expect(await icon!.evaluate((node) => node.isConnected)).toBe(true);
+      expect(
+        await page.evaluate(() => [
+          window.boostTest.loads,
+          window.boostTest.calls,
+        ]),
+      ).toEqual([0, 0]);
+    });
+
+    it("opens a compact accessible card by clicking its SVG without an invoice, then resumes the same invoice", async () => {
+      const icon = await page
+        .locator("[data-boost-address] svg")
+        .elementHandle();
+      expect(await page.locator("[data-boost-label]").textContent()).toBe(
+        "Boost Listing",
+      );
+      expect(
+        await page.locator("[data-boost-address]").getAttribute("title"),
+      ).toBe("Boost Listing");
+      await page.click("[data-boost-address] svg path");
       expect(
         await page.evaluate(() => [
           window.boostTest.loads,
@@ -1651,7 +1772,12 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
       expect(await page.locator("[data-boost-address]").textContent()).toBe(
         "Resume boost payment",
       );
-      await page.click("[data-boost-address]");
+      expect(
+        await icon!.evaluate(
+          (node) => node === document.querySelector(".boost-button-icon"),
+        ),
+      ).toBe(true);
+      await page.click("[data-boost-address] svg path");
       expect(await page.locator("textarea").inputValue()).toBe(bolt11);
       expect(await page.locator("textarea").isVisible()).toBe(false);
       expect(await page.evaluate(() => window.boostTest.calls)).toBe(1);
@@ -1664,6 +1790,11 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
 
     it("closes with Escape and returns keyboard focus without requesting payment", async () => {
       await page.focus("[data-boost-address]");
+      expect(
+        await page
+          .locator("[data-boost-address]")
+          .evaluate((element) => getComputedStyle(element).outlineStyle),
+      ).toBe("solid");
       await page.keyboard.press("Enter");
       await page.focus("[data-boost-close]");
       expect(
@@ -1779,6 +1910,9 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
     );
 
     it("updates all three locales without translating publisher content or replacing an invoice", async () => {
+      const icon = await page
+        .locator("[data-boost-address] svg")
+        .elementHandle();
       await page.evaluate(
         (invoice) => {
           window.boostTest.listing!.title = "Boost listing";
@@ -1798,6 +1932,14 @@ describe.runIf(process.env.BOOST_BROWSER_TESTS === "1")(
           )();
           setLanguage(language);
         }, language);
+        expect(await page.locator("[data-boost-label]").textContent()).toBe(
+          dictionary["Resume boost payment"],
+        );
+        expect(
+          await icon!.evaluate(
+            (node) => node === document.querySelector(".boost-button-icon"),
+          ),
+        ).toBe(true);
         expect(await page.locator("h2").textContent()).toBe(
           dictionary["Boost listing"],
         );

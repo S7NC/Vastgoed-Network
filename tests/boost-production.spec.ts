@@ -186,7 +186,21 @@ for (const { hours, period, sats, mode } of (
     const boost = page.locator(".listing-footer-actions .boost-button");
     await expect(boost).toBeVisible();
     await expect(boost).toBeEnabled();
-    await boost.click();
+    await expect(boost).toHaveText("Boost Listing");
+    await expect(boost).toHaveAttribute("title", "Boost Listing");
+    await expect(boost.locator("[data-boost-label]")).not.toHaveAttribute(
+      "data-i18n",
+    );
+    await expect(boost.locator("svg")).toHaveAttribute("aria-hidden", "true");
+    await expect(boost.locator("svg")).toHaveAttribute("focusable", "false");
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      const box = await boost.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
+    await boost.locator("svg path").click();
     const dialog = page.getByRole("dialog", {
       name: "Boost listing",
       exact: true,
@@ -333,7 +347,8 @@ for (const { hours, period, sats, mode } of (
       ).toHaveAttribute("aria-pressed", "true");
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await expect(boost).toHaveText("Resume boost payment");
-      await boost.click();
+      await expect(boost.locator("svg path")).toHaveCount(1);
+      await boost.locator("svg path").click();
       await expect(invoice).toHaveValue(callbacks[0].pr);
       await expect(invoice).toBeHidden();
       await expect(wallet).toHaveAttribute(

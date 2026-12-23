@@ -2,13 +2,14 @@
     <div class="footer-top">
         <div class="footer-brand">
             <a class="wordmark" href="{{@site.url}}" aria-label="Vastgoed.net - Home">{{> "brand"}}</a>
-            <p>Property without borders.<br>Connections without gatekeepers.</p>
+            <p class="footer-statement"><span class="footer-statement-main">Property without borders.</span><span class="footer-statement-note">Connections without gatekeepers.</span></p>
         </div>
         <nav class="footer-links" aria-label="Footer navigation">
             <div class="footer-link-group">
                 <h2>Explore</h2>
                 <a href="/search/">Property search <span aria-hidden="true">&#8599;</span></a>
                 <a href="/guides/">How it works <span aria-hidden="true">&#8599;</span></a>
+                <a href="/blog/">Library <span aria-hidden="true">&#8599;</span></a>
                 <a href="/guides/#how-faq-title">FAQ <span aria-hidden="true">&#8599;</span></a>
             </div>
             <div class="footer-link-group">
@@ -16,6 +17,7 @@
                 <a href="/dashboard/#editor">Place listing <span aria-hidden="true">&#8599;</span></a>
                 <a href="/dashboard/#listings">My listings <span aria-hidden="true">&#8599;</span></a>
                 <a href="/dashboard/">Your dashboard <span aria-hidden="true">&#8599;</span></a>
+                <a href="/advertising/">Advertising <span aria-hidden="true">&#8599;</span></a>
             </div>
             <div class="footer-link-group">
                 <h2>Network</h2>
@@ -27,7 +29,8 @@
             </div>
         </nav>
     </div>
-    <section class="footer-preferences" aria-label="Preferences">
+    <section class="footer-preferences" aria-labelledby="footer-preferences-title">
+        <h2 id="footer-preferences-title" class="footer-preferences-title">Preferences</h2>
         <div class="footer-language" data-language-slot data-language-presentation="select"></div>
         <div data-currency-slot></div>
     </section>
@@ -35,6 +38,6 @@
         <span>&copy; {{date format="YYYY"}} Vastgoed.net</span>
         <span data-user-content>v0.1.1</span>
         <span>An independent property network, built on Nostr.</span>
-        <a href="#main-content">Back to top ↑</a>
+        <a class="footer-backtop" href="#main-content">Back to top ↑</a>
     </div>
 </footer>

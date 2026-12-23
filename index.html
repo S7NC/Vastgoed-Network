@@ -38,15 +38,16 @@
     <header class="site-header">
         <div class="header-inner">
             <a class="wordmark" href="/" aria-label="Vastgoed.net - Home"><img class="brand-wordmark brand-ink-dark" src="/assets/images/Vastgoed.net.svg" width="2058" height="362" alt="" decoding="async"><img class="brand-wordmark brand-ink-light" src="/assets/images/Vastgoed.net.svg" width="2058" height="362" alt="" decoding="async"></a>
-            <button id="site-menu-toggle" class="site-menu-toggle" type="button" aria-expanded="false" aria-controls="site-navigation" hidden>
+            <button id="site-menu-toggle" class="site-menu-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-navigation" hidden>
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.5"/></svg>
-                <span>Menu</span>
             </button>
             <div id="site-navigation" class="site-navigation">
                 <nav class="primary-nav" aria-label="Main navigation">
                     <a href="/search/">Search</a>
                     <a href="/dashboard/#editor">Place listing</a>
                     <a href="/guides/">How it works</a>
+                    <a href="/advertising/">Advertising</a>
+                    <a href="/blog/">Library</a>
                 </nav>
                 <button type="button" class="header-auth button-secondary" data-connect>Sign In</button>
             </div>
@@ -104,13 +105,14 @@
         <div class="footer-top">
             <div class="footer-brand">
                 <a class="wordmark" href="/" aria-label="Vastgoed.net - Home"><img class="brand-wordmark brand-ink-dark" src="/assets/images/Vastgoed.net.svg" width="2058" height="362" alt="" decoding="async"><img class="brand-wordmark brand-ink-light" src="/assets/images/Vastgoed.net.svg" width="2058" height="362" alt="" decoding="async"></a>
-                <p>Property without borders.<br>Connections without gatekeepers.</p>
+                <p class="footer-statement"><span class="footer-statement-main">Property without borders.</span><span class="footer-statement-note">Connections without gatekeepers.</span></p>
             </div>
             <nav class="footer-links" aria-label="Footer navigation">
                 <div class="footer-link-group">
                     <h2>Explore</h2>
                     <a href="/search/">Property search <span aria-hidden="true">&#8599;</span></a>
                     <a href="/guides/">How it works <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/blog/">Library <span aria-hidden="true">&#8599;</span></a>
                     <a href="/guides/#how-faq-title">FAQ <span aria-hidden="true">&#8599;</span></a>
                 </div>
                 <div class="footer-link-group">
@@ -118,6 +120,7 @@
                     <a href="/dashboard/#editor">Place listing <span aria-hidden="true">&#8599;</span></a>
                     <a href="/dashboard/#listings">My listings <span aria-hidden="true">&#8599;</span></a>
                     <a href="/dashboard/">Your dashboard <span aria-hidden="true">&#8599;</span></a>
+                    <a href="/advertising/">Advertising <span aria-hidden="true">&#8599;</span></a>
                 </div>
                 <div class="footer-link-group">
                     <h2>Network</h2>
@@ -129,7 +132,8 @@
                 </div>
             </nav>
         </div>
-        <section class="footer-preferences" aria-label="Preferences">
+        <section class="footer-preferences" aria-labelledby="footer-preferences-title">
+            <h2 id="footer-preferences-title" class="footer-preferences-title">Preferences</h2>
             <div class="footer-language" data-language-slot data-language-presentation="select"></div>
             <div data-currency-slot></div>
         </section>
@@ -137,7 +141,7 @@
             <span>&copy; 2026 Vastgoed.net</span>
             <span data-user-content>v0.1.1</span>
             <span>An independent property network, built on Nostr.</span>
-            <a href="#main-content">Back to top ↑</a>
+            <a class="footer-backtop" href="#main-content">Back to top ↑</a>
         </div>
     </footer>
     <script type="module" src="/src/app.ts"></script>

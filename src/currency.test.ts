@@ -212,6 +212,139 @@ describe("display currency", () => {
     expect(currency.convertPrice(100, "EUR")).toBeNull();
   });
 
+  it("looks up explicit cross-rates without changing preferences, storage or events", async () => {
+    const changed = vi.fn();
+    events.addEventListener("vastgoed:currencychange", changed);
+    const currency = await import("./currency");
+    const euro = await currency.lookupConversion(
+      100 / 100_000_000,
+      "BTC",
+      "EUR",
+    );
+    expect(euro?.value).toBeCloseTo(0.05, 12);
+    expect(euro?.currency).toBe("EUR");
+    expect(euro?.expiresAt).toBeGreaterThan(Date.now());
+    const dollars = await currency.lookupConversion(0.000001, "BTC", "USD");
+    expect(dollars?.value).toBeCloseTo(0.06, 12);
+    expect(dollars?.currency).toBe("USD");
+    expect(
+      (await currency.lookupConversion(0.000001, "BTC", "GBP"))?.value,
+    ).toBeCloseTo(0.04);
+    expect(
+      (await currency.lookupConversion(0.000001, "BTC", "CHF"))?.value,
+    ).toBeCloseTo(0.045);
+    expect(currency.getCurrency()).toBeNull();
+    expect(currency.convertPrice(100, "EUR")).toBeNull();
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(localStorage.removeItem).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      method: "GET",
+      credentials: "omit",
+    });
+    await currency.setCurrency("BTC");
+    await currency.lookupConversion(0.000001, "BTC", "EUR");
+    expect(currency.getCurrency()).toBe("BTC");
+    expect(storage.get("vastgoed:currency")).toBe("BTC");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["lookup", "preference"])(
+    "shares pending requests when %s starts first",
+    async (first) => {
+      let resolve!: (value: unknown) => void;
+      fetcher.mockReturnValue(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+      const currency = await import("./currency");
+      const requests =
+        first === "lookup"
+          ? [
+              currency.lookupConversion(0.000001, "BTC", "EUR"),
+              currency.setCurrency("USD"),
+            ]
+          : [
+              currency.setCurrency("USD"),
+              currency.lookupConversion(0.000001, "BTC", "EUR"),
+            ];
+      const third = currency.lookupConversion(0.000024, "BTC", "GBP");
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      resolve({ ok: true, json: async () => rateData() });
+      await Promise.all(requests);
+      expect((await third)?.value).toBeCloseTo(0.96);
+      expect(currency.getCurrency()).toBe("USD");
+      expect(currency.convertPrice(100, "EUR")?.value).toBe(120);
+    },
+  );
+
+  it("rejects invalid explicit amounts without requesting rates", async () => {
+    const currency = await import("./currency");
+    for (const value of [0, -1, NaN, Infinity, -Infinity]) {
+      expect(await currency.lookupConversion(value, "BTC", "EUR")).toBeNull();
+    }
+    expect(await currency.lookupConversion(1, "", "EUR")).toBeNull();
+    expect(
+      await currency.lookupConversion(1, "BTC", "DOGE" as never),
+    ).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("does not reuse stale explicit estimates after expiry or a failed refresh", async () => {
+    vi.useFakeTimers();
+    const currency = await import("./currency");
+    const first = await currency.lookupConversion(0.000001, "BTC", "EUR");
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000 - 1);
+    expect(await currency.lookupConversion(0.000001, "BTC", "EUR")).toEqual(
+      first,
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    fetcher.mockRejectedValueOnce(new Error("offline"));
+    expect(await currency.lookupConversion(0.000001, "BTC", "EUR")).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const data = rateData();
+    data.data.rates.BTC = "0.00001";
+    fetcher.mockResolvedValueOnce({ ok: true, json: async () => data });
+    const recovered = await currency.lookupConversion(0.000001, "BTC", "EUR");
+    expect(recovered?.value).toBeCloseTo(0.1);
+    expect(recovered?.expiresAt).toBe(Date.now() + 15 * 60 * 1000);
+    expect(currency.getCurrency()).toBeNull();
+  });
+
+  it("returns null for missing source rates and incomplete responses", async () => {
+    const currency = await import("./currency");
+    expect(await currency.lookupConversion(1, "UNKNOWN", "EUR")).toBeNull();
+    expect(await currency.lookupConversion(1, "__proto__", "EUR")).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+    const data = rateData();
+    delete (data.data.rates as Partial<typeof data.data.rates>).BTC;
+    fetcher.mockResolvedValueOnce({ ok: true, json: async () => data });
+    expect(await currency.lookupConversion(0.000001, "BTC", "EUR")).toBeNull();
+  });
+
+  it("times out explicit lookups, coalesces failures and permits a later retry", async () => {
+    vi.useFakeTimers();
+    fetcher.mockReturnValueOnce(new Promise(() => {}));
+    const currency = await import("./currency");
+    const requests = [
+      currency.lookupConversion(0.000001, "BTC", "EUR"),
+      currency.lookupConversion(0.000024, "BTC", "USD"),
+    ];
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await Promise.all(requests)).toEqual([null, null]);
+    expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(
+      (await currency.lookupConversion(0.000001, "BTC", "EUR"))?.value,
+    ).toBeCloseTo(0.05);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("formats estimates with original asking price and rental frequency, with BTC precision", async () => {
     const currency = await import("./currency");
     const { formatPrice } = await import("./model");

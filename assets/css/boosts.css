@@ -1,11 +1,33 @@
-.boost-button {
+.boost-button,
+.boost-button:hover {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   color: var(--forest, #173e35);
   border: 1px solid var(--brass, #a68b54);
   border-radius: 4px;
-  background: transparent;
-  padding: 8px 12px;
+  background: #f2c879;
+  padding: 10px 14px;
+  min-height: 44px;
   max-width: 100%;
+  font-weight: 600;
   white-space: normal;
+  cursor: pointer;
+}
+.boost-button:hover:not(:disabled) {
+  background: #eabc62;
+}
+.boost-button-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  fill: currentColor;
+}
+.boost-button [data-boost-label] {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .boost-advertising {
   display: inline-block;

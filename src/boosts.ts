@@ -262,9 +262,9 @@ export function createBoosts(options: {
     }
     if (!config.paymentsEnabled)
       return {
-        text: t("Boost · 100 sats / hour"),
+        text: t("Boost Listing"),
         disabled: true,
-        title: t("Boost payments are not enabled yet."),
+        title: `${t("Boost Listing")}: ${t("Boost payments are not enabled yet.")}`,
         hidden,
       };
     if (!ready())
@@ -275,17 +275,18 @@ export function createBoosts(options: {
         hidden,
       };
     const invoice = invoices.get(address);
+    const text = t(
+      invoice &&
+        !conflictingInvoice(invoice) &&
+        invoice.expires_at > unix() &&
+        !payment(invoice)
+        ? "Resume boost payment"
+        : "Boost Listing",
+    );
     return {
-      text: t(
-        invoice &&
-          !conflictingInvoice(invoice) &&
-          invoice.expires_at > unix() &&
-          !payment(invoice)
-          ? "Resume boost payment"
-          : "Boost · 100 sats / hour",
-      ),
+      text,
       disabled: disposed,
-      title: "",
+      title: text,
       hidden,
     };
   }
@@ -296,7 +297,9 @@ export function createBoosts(options: {
       .querySelectorAll<HTMLButtonElement>("button[data-boost-address]")
       .forEach((button) => {
         const state = buttonState(button.dataset.boostAddress ?? "");
-        if (button.textContent !== state.text) button.textContent = state.text;
+        const label = button.querySelector<HTMLElement>("[data-boost-label]");
+        if (label && label.textContent !== state.text)
+          label.textContent = state.text;
         button.disabled = state.disabled;
         button.hidden = state.hidden;
         if (state.title) button.title = state.title;
@@ -856,7 +859,7 @@ export function createBoosts(options: {
     button(listing) {
       if (!config.enabled || disposed || !activeListing(listing)) return "";
       const state = buttonState(listing.address, listing);
-      return `<button type="button" class="boost-button" data-boost-address="${escape(listing.address)}"${state.disabled ? " disabled" : ""}${state.title ? ` title="${escape(state.title)}"` : ""}>${escape(state.text)}</button>`;
+      return `<button type="button" class="boost-button" data-boost-address="${escape(listing.address)}"${state.disabled ? " disabled" : ""}${state.title ? ` title="${escape(state.title)}"` : ""}><svg class="boost-button-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-8z"/></svg><span data-boost-label>${escape(state.text)}</span></button>`;
     },
     refreshButtons,
   };

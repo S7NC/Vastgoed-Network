@@ -1,4 +1,101 @@
 const nl = {
+  "Loading property from the relay. Please wait.":
+    "De woning wordt geladen via de relay. Even geduld.",
+  Library: "Bibliotheek",
+  Advertising: "Adverteren",
+  "Stories from the open property network.":
+    "Verhalen uit het open vastgoednetwerk.",
+  "Guides, ideas, and perspectives on open real estate.":
+    "Gidsen, ideeën en perspectieven op open vastgoed.",
+  "There are no journal articles published yet.":
+    "Er zijn nog geen artikelen in het magazine gepubliceerd.",
+  "Explore our getting-started guide.":
+    "Ontdek onze gids om van start te gaan.",
+  "All articles": "Alle artikelen",
+  "Article navigation": "Artikelnavigatie",
+  "Vastgoed.net / Advertising": "Vastgoed.net / Adverteren",
+  "A little more spotlight.": "Een beetje meer in de kijker.",
+  "01 / One-off boosts": "01 / Eenmalige boosts",
+  "02 / Monthly plans": "02 / Maandpakketten",
+  "Live now": "Nu beschikbaar",
+  "Boost a listing now": "Boost nu een advertentie",
+  "Monthly plans coming soon": "Maandpakketten binnenkort beschikbaar",
+  "Publish for free. Boost your listing today, or explore upcoming plans for persistent listings.":
+    "Publiceer gratis. Boost je advertentie vandaag nog of ontdek de toekomstige pakketten voor persistente opslag van advertenties.",
+  "Listing boosts are live. Anyone can sponsor an active listing with a one-off Bitcoin Lightning payment. No monthly subscription required.":
+    "Advertentieboosts zijn nu beschikbaar. Iedereen kan een actieve advertentie sponsoren met een eenmalige Bitcoin Lightning-betaling. Een maandelijks abonnement is niet nodig.",
+  "Boosts are live on active listing pages. If a settled payment has not appeared, contact support rather than paying again.":
+    "Boosts zijn nu beschikbaar op de pagina's van actieve advertenties. Als een voltooide betaling niet verschijnt, neem dan contact op met de ondersteuning in plaats van opnieuw te betalen.",
+  Free: "Gratis",
+  "5 listings": "5 advertenties",
+  "Persistent listings": "Advertenties met persistente opslag",
+  "No subscription required": "Geen abonnement nodig",
+  "Persistent listings not included":
+    "Persistente opslag van advertenties niet inbegrepen",
+  "Paid plans coming soon": "Betaalde pakketten binnenkort beschikbaar",
+  "Start publishing for free. Choose a paid plan for persistent listings and more visibility.":
+    "Begin gratis met publiceren. Kies een betaald pakket voor persistente opslag van je advertenties en meer zichtbaarheid.",
+  "Free publishing is available today. Paid subscriptions, billing, and persistent-listing benefits are not active yet. Registering interest only opens an email; current publishing and retention behavior is unchanged.":
+    "Gratis publiceren is vandaag al mogelijk. Betaalde abonnementen, facturering en voordelen voor persistente opslag van advertenties zijn nog niet actief. Je interesse doorgeven opent alleen een e-mail; de huidige manier van publiceren en bewaren blijft ongewijzigd.",
+  "Persistence for paid plans.": "Persistente opslag voor betaalde pakketten.",
+  "Publish for free, or choose a paid plan for persistent listing storage and relay allowlist access for your publishing identity. These benefits are planned, not active yet. No expiry period for free listings has been set.":
+    "Publiceer gratis of kies een betaald pakket voor persistente opslag van advertenties en toegang via de relay-toelatingslijst voor je publicatie-identiteit. Deze voordelen zijn gepland, maar nog niet actief. Er is geen vervaltermijn voor gratis advertenties vastgesteld.",
+  "Planned monthly packages for independent publishers, agencies, and growing portfolios.":
+    "Geplande maandpakketten voor zelfstandige aanbieders, vastgoedkantoren en groeiende portefeuilles.",
+  "Coming soon": "Binnenkort beschikbaar",
+  "These plans are coming soon. Subscriptions, billing, and plan benefits are not active. Registering interest only opens an email; publishing stays free and unchanged.":
+    "Deze pakketten zijn binnenkort beschikbaar. Abonnementen, facturering en pakketvoordelen zijn nog niet actief. Je interesse doorgeven opent alleen een e-mail; publiceren blijft gratis en ongewijzigd.",
+  "01 / Monthly plans": "01 / Maandpakketten",
+  "Choose your scale.": "Kies wat bij je past.",
+  Starter: "Starter",
+  Professional: "Professional",
+  Premium: "Premium",
+  "EUR / month": "EUR / maand",
+  "1 listing": "1 advertentie",
+  "1 featured credit per month": "1 promotietegoed per maand",
+  "Publisher profile": "Aanbiedersprofiel",
+  "Standard support": "Standaardondersteuning",
+  "Relay allowlist access": "Toegang via de relay-toelatingslijst",
+  "Register interest": "Interesse doorgeven",
+  "Most popular": "Meest gekozen",
+  "50 listings": "50 advertenties",
+  "5 featured credits per month": "5 promotietegoeden per maand",
+  "Enhanced agency branding": "Uitgebreide kantoorprofilering",
+  "Priority support": "Ondersteuning met voorrang",
+  "Unlimited listings": "Onbeperkt advertenties",
+  "20 featured credits per month": "20 promotietegoeden per maand",
+  "Premium agency branding": "Premium kantoorprofilering",
+  "Priority support + campaign onboarding":
+    "Ondersteuning met voorrang + campagnebegeleiding bij de start",
+  "Seven days in the spotlight.": "Zeven dagen in de kijker.",
+  "One featured credit promotes one listing for seven days. Eligible listings rotate through available promotional placements; a fixed position is not guaranteed.":
+    "Eén promotietegoed zet één advertentie zeven dagen in de kijker. Advertenties die in aanmerking komen wisselen elkaar af op beschikbare promotieplekken; een vaste positie is niet gegarandeerd.",
+  "Your publishing identity, connected.":
+    "Je publicatie-identiteit, verbonden.",
+  "Every tier is planned to include relay allowlist access: permission for your publishing identity to send listings to our publishing service. This access is not active yet and does not change how you publish today.":
+    "Elk pakket omvat volgens de planning toegang via de toelatingslijst van de relay: toestemming voor je publicatie-identiteit om advertenties naar onze publicatiedienst te sturen. Deze toegang is nog niet actief en verandert niets aan hoe je vandaag publiceert.",
+  "02 / One-off boosts": "02 / Eenmalige boosts",
+  "Give your listing a lift.": "Geef je advertentie een boost.",
+  "Anyone can sponsor an active listing with a one-off Bitcoin Lightning payment. No monthly subscription required.":
+    "Iedereen kan een actieve advertentie sponsoren met een eenmalige Bitcoin Lightning-betaling. Een maandelijks abonnement is niet nodig.",
+  "Priority where it matters.": "Voorrang waar het telt.",
+  "Active, verified boosts give eligible listings priority in matching Home and Search results, with a Boosted label. Filters still apply; impressions and a fixed position are not guaranteed.":
+    "Actieve, geverifieerde boosts geven advertenties die in aanmerking komen voorrang in passende resultaten op de startpagina en bij Zoeken, met het label Geboost. Filters blijven van toepassing; vertoningen en een vaste positie zijn niet gegarandeerd.",
+  "From listing to Lightning.": "Van advertentie naar Lightning.",
+  "Open an active listing and select Boost Listing to create a Lightning invoice. A boost is recognized after a valid public payment receipt arrives. Its duration runs from the provider's recorded payment time.":
+    "Open een actieve advertentie en kies Advertentie boosten om een Lightning-factuur aan te maken. Een boost wordt erkend zodra een geldig openbaar betaalbewijs is ontvangen. De looptijd begint op het door de aanbieder vastgelegde betalingstijdstip.",
+  "One-off boosts are separate from monthly plans and featured credits. They do not include persistent listing storage or relay allowlist access.":
+    "Eenmalige boosts staan los van maandpakketten en promotietegoeden. Persistente opslag van advertenties en toegang via de relay-toelatingslijst zijn niet inbegrepen.",
+  "Checkout depends on payment settings and provider availability. If a settled payment has not appeared, contact support rather than paying again.":
+    "Afrekenen hangt af van de betaalinstellingen en de beschikbaarheid van de aanbieder. Als een voltooide betaling niet verschijnt, neem dan contact op met de ondersteuning in plaats van opnieuw te betalen.",
+  "Find a listing to boost": "Zoek een advertentie om te boosten",
+  "03 / Tailored campaigns": "03 / Campagnes op maat",
+  "02 / Tailored campaigns": "02 / Campagnes op maat",
+  "A bigger project deserves a bigger spotlight.":
+    "Een groter project verdient meer aandacht.",
+  "Looking for a custom promotional campaign for your project? Let's create a tailored package for your development, portfolio, or launch.":
+    "Op zoek naar een promotiecampagne op maat voor je project? Samen stellen we een passend pakket samen voor je vastgoedontwikkeling, portefeuille of lancering.",
+  "Contact us": "Neem contact op",
   Presskit: "Presskit",
   "Vastgoed.net / Presskit": "Vastgoed.net / Presskit",
   "Original artwork and a few words about what we are building. For stories, references, and introductions to Vastgoed.net.":
@@ -100,6 +197,38 @@ const nl = {
   "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
     "Een onafhankelijk, open vastgoednetwerk. Gratis ontdekken. Gratis publiceren. Doe altijd zelf onderzoek.",
   "01 / A different perspective": "01 / Een andere kijk",
+  "Your property. A different kind of network.":
+    "Jouw pand. Een ander soort netwerk.",
+  Centralised: "Gecentraliseerd",
+  "A closed platform": "Een gesloten platform",
+  Decentralised: "Gedecentraliseerd",
+  "An open network": "Een open netwerk",
+  "Your property": "Jouw pand",
+  "Paid platform": "Betaald platform",
+  Buyers: "Kopers",
+  "Your identity": "Jouw identiteit",
+  "Open protocol": "Open protocol",
+  "Pay to publish": "Betalen om te publiceren",
+  "Your account lives inside their system": "Je account zit binnen hun systeem",
+  "The platform controls access and distribution":
+    "Het platform bepaalt de toegang en verspreiding",
+  "Free basic publishing": "Gratis publiceren met basisfuncties",
+  "Your publishing identity stays yours":
+    "Je publicatie-identiteit blijft van jou",
+  "Open protocols support compatible services":
+    "Open protocollen ondersteunen compatibele diensten",
+  "One paid gateway": "Eén betaalde toegangspoort",
+  "Your property & key": "Jouw pand en sleutel",
+  "Relays & services": "Relays en diensten",
+  "Open relays. No blockchain.": "Open relays. Geen blockchain.",
+  "Publishing uses signed messages on Nostr relays, not blockchain transactions. No cryptocurrency is needed for basic publishing.":
+    "Publiceren gebeurt met ondertekende berichten op Nostr-relays, niet met blockchaintransacties. Voor publiceren met basisfuncties heb je geen cryptovaluta nodig.",
+  "Optional Bitcoin Lightning boosts are a separate paid promotion feature.":
+    "Optionele boosts via Bitcoin Lightning zijn een aparte, betaalde promotiefunctie.",
+  "Conceptual comparison. Vastgoed currently reads and publishes listings through its own relay. Optional promotion and provider services may have fees.":
+    "Conceptuele vergelijking. Vastgoed leest en publiceert advertenties momenteel via zijn eigen relay. Aan optionele promotie en diensten van aanbieders kunnen kosten verbonden zijn.",
+  "Conceptual comparison. Vastgoed currently reads and publishes listings through its own relay. Persistent listings are planned for paid plans only. Optional promotion and provider services may have fees.":
+    "Conceptuele vergelijking. Vastgoed leest en publiceert advertenties momenteel via zijn eigen relay. Persistente opslag van advertenties is uitsluitend gepland voor betaalde pakketten. Aan optionele promotie en diensten van aanbieders kunnen kosten verbonden zijn.",
   "From the network": "Uit het netwerk",
   "A little closer to your next place.":
     "Een stapje dichter bij je volgende plek.",
@@ -124,6 +253,11 @@ const nl = {
   "Display currency": "Weergavevaluta",
   "Original currency": "Oorspronkelijke valuta",
   "Bitcoin (BTC)": "Bitcoin (BTC)",
+  "Approximately {price}": "Ongeveer {price}",
+  "Loading fiat estimate...": "Fiatschatting laden...",
+  "Fiat estimate unavailable": "Fiatschatting niet beschikbaar",
+  "Fiat estimates use Coinbase exchange rates. Boosts are charged in sats.":
+    "Fiatschattingen gebruiken wisselkoersen van Coinbase. Boosts worden in sats afgerekend.",
   "Showing original asking prices.":
     "Oorspronkelijke vraagprijzen worden getoond.",
   "Loading exchange rates; showing original prices where unavailable.":
@@ -1327,6 +1461,7 @@ const nl = {
   "Paid placement": "Betaalde plaatsing",
   "Featured listings": "Uitgelichte advertenties",
   "Boost listing": "Advertentie boosten",
+  "Boost Listing": "Advertentie boosten",
   "Boost duration": "Boostduur",
   "1 hour": "1 uur",
   "1 day": "1 dag",

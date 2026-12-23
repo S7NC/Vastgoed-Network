@@ -1103,10 +1103,21 @@ for (const width of [1280, 320])
       await page.goto(detailURL(target));
       const cta = page.locator(".listing-footer-actions .boost-button");
       await expect(cta).toBeEnabled();
+      await expect(cta).toHaveText("Boost Listing");
+      await expect(cta).toHaveAttribute("title", "Boost Listing");
+      await expect(cta.locator("[data-boost-label]")).not.toHaveAttribute(
+        "data-i18n",
+      );
+      await expect(cta.locator("svg")).toHaveAttribute("aria-hidden", "true");
+      await expect(cta.locator("svg")).toHaveAttribute("focusable", "false");
+      const buttonBox = await cta.boundingBox();
+      expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+      expect(buttonBox!.x).toBeGreaterThanOrEqual(0);
+      expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(width);
       await expect(page.locator("#site-navigation [data-connect]")).toHaveText(
         "Sign In",
       );
-      await cta.click();
+      await cta.locator("svg path").click();
       await expect(dialog(page).locator("[data-boost-status]")).toBeEmpty();
       await expect(dialog(page).locator("[data-boost-status]")).toBeHidden();
       await expect(getInvoice(page)).toHaveText("Create invoice");
@@ -1239,6 +1250,7 @@ for (const width of [1280, 320])
         .click();
       await expect(cta).toBeFocused();
       await expect(cta).toHaveText("Resume boost payment");
+      await expect(cta.locator("svg path")).toHaveCount(1);
       const checks = network.listingReads(target);
       await network.advance(91);
       await expect(cta).toBeEnabled();
@@ -1267,6 +1279,7 @@ for (const width of [1280, 320])
         ),
       );
       await expect(cta).toHaveText("Boost active · 1h remaining");
+      await expect(cta.locator("svg path")).toHaveCount(1);
       await expect(cta).toBeDisabled();
       await expect(invoice(page)).toBeHidden();
       await dialog(page)
@@ -1276,6 +1289,9 @@ for (const width of [1280, 320])
       await expect(cta).toHaveText("Boost active · 1m remaining");
       await network.advance(1);
       await expect(cta).toBeEnabled();
+      await expect(cta).toHaveText("Boost Listing");
+      await expect(cta).toHaveAttribute("title", "Boost Listing");
+      await expect(cta.locator("svg path")).toHaveCount(1);
       await cta.click();
       await getInvoice(page).click();
       await expandInvoice(page);
@@ -1704,14 +1720,43 @@ for (const paymentsEnabled of [true, false])
     await expect(page.locator(".boost-button")).toHaveCount(1);
     const cta = page.locator(".listing-footer-actions .boost-button");
     await expect(cta).toBeVisible();
+    await expect(cta).toHaveText("Boost Listing");
+    await expect(cta.locator("svg path")).toHaveCount(1);
+    await expect(cta).toHaveCSS("background-color", "rgb(242, 200, 121)");
+    await expect(cta).toHaveCSS("color", "rgb(23, 62, 53)");
+    await cta.hover();
+    await network.advance(1);
+    await expect(cta).toHaveCSS(
+      "background-color",
+      paymentsEnabled ? "rgb(234, 188, 98)" : "rgb(242, 200, 121)",
+    );
+    await expect(cta).toHaveCSS("color", "rgb(23, 62, 53)");
     if (paymentsEnabled) await expect(cta).toBeEnabled();
     else {
       await expect(cta).toBeDisabled();
-      await expect(cta).toHaveText("Boost · 100 sats / hour");
       await expect(cta).toHaveAttribute(
         "title",
-        "Boost payments are not enabled yet.",
+        "Boost Listing: Boost payments are not enabled yet.",
       );
+      for (const language of ["nl", "fr", "de", "en"] as const) {
+        const expected = await page.evaluate(async (language) => {
+          const { setLanguage, t } = await new Function(
+            "return import('/src/i18n.ts')",
+          )();
+          setLanguage(language);
+          return {
+            text: t("Boost Listing"),
+            title: `${t("Boost Listing")}: ${t("Boost payments are not enabled yet.")}`,
+          };
+        }, language);
+        await network.advance(1);
+        await expect(cta).toHaveText(expected.text);
+        await expect(cta).toHaveAttribute("title", expected.title);
+        await expect(cta).toBeDisabled();
+        await cta.locator("svg path").dispatchEvent("click");
+        await expect(page.locator(".boost-dialog")).toHaveCount(0);
+        await expect(cta.locator("svg path")).toHaveCount(1);
+      }
     }
     await page.evaluate(
       (pubkey) => sessionStorage.setItem("vastgoed-pubkey", pubkey),

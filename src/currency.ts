@@ -67,6 +67,7 @@ async function loadRates(): Promise<void> {
     const data = await Promise.race([
       (async () => {
         const response = await fetch(ENDPOINT, {
+          method: "GET",
           signal: controller.signal,
           credentials: "omit",
           referrerPolicy: "no-referrer",
@@ -112,6 +113,40 @@ async function loadRates(): Promise<void> {
   }
 }
 
+function requestRates(): Promise<void> {
+  return (pending ??= loadRates().finally(() => {
+    pending = null;
+  }));
+}
+
+/** Explicit, read-only conversion. Shares rates without changing display preferences. */
+export async function lookupConversion(
+  value: number,
+  sourceCurrency: string,
+  currency: DisplayCurrency,
+): Promise<{
+  value: number;
+  currency: DisplayCurrency;
+  expiresAt: number;
+} | null> {
+  const source = sourceCurrency.trim().toUpperCase();
+  if (!Number.isFinite(value) || value <= 0 || !source || !supported(currency))
+    return null;
+  if (failed || Date.now() - fetchedAt >= MAX_AGE || !rates[currency])
+    await requestRates();
+  if (
+    failed ||
+    Date.now() - fetchedAt >= MAX_AGE ||
+    !rates[source] ||
+    !rates[currency]
+  )
+    return null;
+  const converted = (value / rates[source]) * rates[currency];
+  return Number.isFinite(converted) && converted > 0
+    ? { value: converted, currency, expiresAt: fetchedAt + MAX_AGE }
+    : null;
+}
+
 /** Null restores original currency. Invalid preferences are ignored. */
 export async function setCurrency(
   currency: DisplayCurrency | null,
@@ -128,15 +163,13 @@ export async function setCurrency(
     currency &&
     (failed || Date.now() - fetchedAt >= MAX_AGE || !rates[currency])
   ) {
-    if (!pending) {
-      pending = loadRates().finally(() => {
-        pending = null;
-        notify();
-      });
-    }
+    void requestRates();
   }
   notify();
-  await pending;
+  if (pending) {
+    await pending;
+    notify();
+  }
 }
 
 /** Safe to call again after footer markup is replaced. No default network request. */

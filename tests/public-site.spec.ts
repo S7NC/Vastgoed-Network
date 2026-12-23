@@ -392,7 +392,7 @@ for (const width of [320, 390, 768, 1280, 1920]) {
       "Publishers",
       "Network",
     ]);
-    await expect(links.getByRole("link")).toHaveCount(11);
+    await expect(links.getByRole("link")).toHaveCount(13);
     const columns = await links.evaluate(
       (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
     );
@@ -411,9 +411,36 @@ for (const width of [320, 390, 768, 1280, 1920]) {
     await expect(
       page.locator(".footer-preferences [data-currency-slot] select"),
     ).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Preferences", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".footer-statement-main")).toHaveText(
+      "Property without borders.",
+    );
+    await expect(page.locator(".footer-statement-note")).toHaveText(
+      "Connections without gatekeepers.",
+    );
     await noOverflow(page);
-    if (width === 390 || width === 1280)
+    const viewport = page.viewportSize()!;
+    const footer = page.locator(".site-footer");
+    const footerHeight = (await footer.boundingBox())!.height;
+    await page.setViewportSize({
+      ...viewport,
+      height: Math.max(viewport.height, Math.ceil(footerHeight) + 320),
+    });
+    await footer.screenshot({
+      path: test.info().outputPath(`footer-${width}.png`),
+    });
+    await page.setViewportSize(viewport);
+    if (width === 390 || width === 1280) {
+      await page
+        .locator(".property-card")
+        .first()
+        .screenshot({
+          path: test.info().outputPath(`property-card-${width}.png`),
+        });
       await screenshot(page, `full-width-home-${width}.png`);
+    }
   });
 }
 
@@ -433,6 +460,8 @@ for (const width of [1280, 390]) {
       "Search",
       "Place listing",
       "How it works",
+      "Advertising",
+      "Library",
     ]);
     await expect(page.locator("#site-navigation [data-connect]")).toHaveText(
       "Sign In",

@@ -319,11 +319,15 @@ async function publicNavigation(page: Page, language: Language) {
     text(language, "Search"),
     text(language, "Place listing"),
     text(language, "How it works"),
+    text(language, "Advertising"),
+    text(language, "Library"),
   ]);
   for (const [label, path, hash] of [
     ["Search", "/search/", ""],
     ["Place listing", "/dashboard/", "#editor"],
     ["How it works", "/guides/", ""],
+    ["Advertising", "/advertising/", ""],
+    ["Library", "/blog/", ""],
   ]) {
     const link = header.getByRole("link", {
       name: text(language, label),

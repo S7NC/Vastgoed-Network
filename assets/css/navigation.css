@@ -34,6 +34,36 @@ body:not(.dashboard-client) .map-panel { top: 104px; }
 .how-steps li { min-width: 0; }
 .how-steps h2 { margin-top: 20px; font-size: 2rem; }
 .how-steps p, .how-network > p:not(.eyebrow), .how-faq p { color: var(--muted); font-size: .95rem; line-height: 1.8; }
+.how-models { margin-bottom: 64px; padding-block: 40px 0; border-top: 1px solid var(--line); scroll-margin-top: 176px; }
+.how-models > h2 { max-width: none; margin: 0 0 48px; font-size: clamp(2.2rem, 4vw, 3.2rem); text-align: center; text-wrap: balance; }
+.how-model-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.how-model { min-width: 0; margin: 0; padding-right: clamp(20px, 3vw, 40px); }
+.how-model + .how-model { padding: 0 0 0 clamp(20px, 3vw, 40px); border-left: 1px solid var(--line); }
+.how-model .eyebrow { margin-bottom: 10px; color: var(--muted); }
+.how-model h3 { margin-bottom: 0; font-family: var(--serif); font-size: clamp(1.7rem, 2.5vw, 2.1rem); font-weight: 400; letter-spacing: -.025em; }
+.how-model-diagram { display: block; width: 100%; height: auto; margin-block: 20px 8px; color: var(--forest); }
+.how-model-diagram path { fill: none; }
+.how-model-lines { opacity: .65; }
+.how-model-node, .how-model-lock { fill: var(--paper); }
+.how-model-platform { color: var(--orange); fill: color-mix(in srgb, var(--orange) 8%, var(--paper)); }
+.how-model-payment { color: var(--orange); fill: var(--surface); }
+.how-model-identity { color: var(--forest); fill: var(--paper); }
+.how-model-identity circle:last-of-type { color: var(--orange); fill: var(--surface); }
+.how-model-relay { color: var(--forest); fill: var(--sage); }
+.how-model-open .how-model-lines { opacity: .8; }
+.how-model-labels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; min-height: 62px; color: var(--muted); font-size: .75rem; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
+.how-model-labels strong { display: block; color: var(--forest); font-weight: 600; }
+.how-model-labels span { display: block; margin-top: 4px; }
+.how-model-closed .how-model-labels > :nth-child(2) strong { color: var(--orange); }
+.how-model-benefits { display: grid; gap: 10px; margin: 24px 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); list-style: none; color: var(--muted); font-size: .9rem; line-height: 1.6; }
+.how-model-benefits li:first-child { margin-bottom: 4px; }
+.how-model-benefits strong { color: var(--forest); font-size: clamp(1.15rem, 1.8vw, 1.4rem); font-weight: 600; letter-spacing: -.025em; }
+.how-model-closed .how-model-benefits strong { color: var(--orange); }
+.how-model-explainer { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr); gap: 24px 48px; margin-top: 40px; padding: clamp(20px, 3vw, 32px); border-left: 3px solid var(--orange); background: var(--sage); }
+.how-model-explainer h3 { max-width: 260px; margin: 0; font-family: var(--serif); font-size: clamp(1.7rem, 2.5vw, 2.1rem); font-weight: 400; letter-spacing: -.025em; text-wrap: balance; }
+.how-model-explainer p { margin: 0; color: var(--forest); font-size: .95rem; line-height: 1.8; }
+.how-model-explainer p + p { margin-top: 12px; color: var(--muted); font-size: .85rem; }
+.how-model-note { max-width: 960px; margin: 20px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.8; }
 .how-network { padding: clamp(24px, 5vw, 56px); background: var(--sage); }
 .how-network > p { max-width: 720px; }
 .how-network { scroll-margin-top: 176px; }
@@ -69,6 +99,13 @@ body:not(.dashboard-client) .how-it-works > .newsletter-section.page-shell { wid
   body:not(.dashboard-client) .map-panel { top: 150px; }
 }
 @media (max-width: 700px) {
+  .how-models { margin-bottom: 40px; }
+  .how-models > h2 { margin-bottom: 32px; }
+  .how-model-grid { grid-template-columns: minmax(0, 1fr); }
+  .how-model { padding: 0 0 28px; }
+  .how-model + .how-model { padding: 28px 0 0; border-top: 1px solid var(--line); border-left: 0; }
+  .how-model-labels { min-height: 0; }
+  .how-model-explainer { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 32px; }
   .how-endpoints { grid-template-columns: 1fr; }
   .how-steps { grid-template-columns: 1fr; gap: 28px; margin-bottom: 40px; }
   .how-steps h2 { margin-top: 10px; }

@@ -1,6 +1,7 @@
 import { translate } from "./i18n";
+import publishingModels from "../partials/publishing-models.hbs?raw";
 
-/** Local preview only; Ghost renders its own guides collection template. */
+/** Local preview only; Ghost renders its own static guide template. */
 export function renderGuides(root: HTMLElement): void {
   const newsletter = document.querySelector<HTMLElement>("#newsletter");
   root.classList.remove("property-search");
@@ -13,6 +14,7 @@ export function renderGuides(root: HTMLElement): void {
       <p class="muted">Find your next place. Share your property for free. Keep control of your publishing identity.</p>
       <div class="actions"><a class="button" href="/dashboard/#editor">Publish for free</a><a class="text-link" href="/">Explore properties</a></div>
     </header>
+    ${publishingModels}
     <ol class="how-steps" aria-label="Getting started">
       <li><span class="eyebrow">01 / Property</span><h2>Start with your property</h2><p>Enter your property information without an email signup. Review the address and public contact details. Drafts and previews are local, not published to the network.</p></li>
       <li><span class="eyebrow">02 / Identity</span><h2>Back up, then publish</h2><p>Generate a new key or connect a Nostr signer. For a generated key, download and confirm the recovery file containing 24 recovery words and your nsec before signing your initial public listing. Keep it private: Vastgoed cannot recover it.</p></li>

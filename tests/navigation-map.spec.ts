@@ -173,11 +173,15 @@ for (const width of [390, 1100, 1280]) {
       "Search",
       "Place listing",
       "How it works",
+      "Advertising",
+      "Library",
     ]);
     for (const [name, href] of [
       ["Search", "/search/"],
       ["Place listing", "/dashboard/#editor"],
       ["How it works", "/guides/"],
+      ["Advertising", "/advertising/"],
+      ["Library", "/blog/"],
     ]) {
       await expect(
         panel.getByRole("link", { name, exact: true, includeHidden: true }),
@@ -185,6 +189,8 @@ for (const width of [390, 1100, 1280]) {
     }
     if (width <= 1100) {
       await expect(toggle).toBeVisible();
+      await expect(toggle).toHaveAccessibleName("Menu");
+      await expect(toggle).toHaveText("");
       await expect(toggle).toHaveAttribute("aria-controls", "site-navigation");
       await expect(panel).toBeHidden();
       await expect(panel.locator("[data-language-button]:visible")).toHaveCount(

@@ -15,9 +15,13 @@ routes:
     template: about
   /presskit/:
     template: presskit
+  /guides/:
+    template: guides
+  /advertising/:
+    template: advertising
 
 collections:
-  /guides/:
+  /blog/:
     permalink: /guides/{slug}/
     template: index
 

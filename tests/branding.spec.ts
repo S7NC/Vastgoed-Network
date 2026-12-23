@@ -121,6 +121,12 @@ for (const viewport of [390, 1280]) {
       element.setAttribute("data-brand-theme", "light");
     });
     await brand(page.locator(".site-footer .wordmark"), logoWidth);
+    await expect(
+      page.locator(".site-footer select[data-language-select]"),
+    ).toHaveCSS("color", "rgb(23, 62, 53)");
+    await expect(
+      page.locator(".site-footer select[data-language-select]"),
+    ).toHaveCSS("color-scheme", "light");
     await page.locator(".site-footer").evaluate((element) => {
       element.removeAttribute("data-brand-theme");
     });

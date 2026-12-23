@@ -1,6 +1,104 @@
 import type nl from "./nl";
 
 const de = {
+  "Loading property from the relay. Please wait.":
+    "Die Immobilie wird vom Relay geladen. Bitte warten.",
+  Library: "Bibliothek",
+  Advertising: "Werbung",
+  "Stories from the open property network.":
+    "Geschichten aus dem offenen Immobiliennetzwerk.",
+  "Guides, ideas, and perspectives on open real estate.":
+    "Ratgeber, Ideen und Perspektiven rund um offene Immobilienangebote.",
+  "There are no journal articles published yet.":
+    "Es wurden noch keine Journalartikel veröffentlicht.",
+  "Explore our getting-started guide.":
+    "Entdecken Sie unseren Einstiegsratgeber.",
+  "All articles": "Alle Artikel",
+  "Article navigation": "Artikelnavigation",
+  "Vastgoed.net / Advertising": "Vastgoed.net / Werbung",
+  "A little more spotlight.": "Ein wenig mehr im Rampenlicht.",
+  "01 / One-off boosts": "01 / Einmalige Boosts",
+  "02 / Monthly plans": "02 / Monatspakete",
+  "Live now": "Jetzt verfügbar",
+  "Boost a listing now": "Jetzt ein Inserat boosten",
+  "Monthly plans coming soon": "Monatspakete demnächst verfügbar",
+  "Publish for free. Boost your listing today, or explore upcoming plans for persistent listings.":
+    "Veröffentlichen Sie kostenlos. Boosten Sie Ihr Inserat noch heute oder entdecken Sie die kommenden Pakete für die persistente Speicherung von Inseraten.",
+  "Listing boosts are live. Anyone can sponsor an active listing with a one-off Bitcoin Lightning payment. No monthly subscription required.":
+    "Inserats-Boosts sind jetzt verfügbar. Jeder kann ein aktives Inserat mit einer einmaligen Bitcoin-Lightning-Zahlung sponsern. Ein monatliches Abonnement ist nicht erforderlich.",
+  "Boosts are live on active listing pages. If a settled payment has not appeared, contact support rather than paying again.":
+    "Boosts sind jetzt auf den Seiten aktiver Inserate verfügbar. Wenn eine abgeschlossene Zahlung nicht erscheint, wenden Sie sich an den Support, statt erneut zu bezahlen.",
+  Free: "Kostenlos",
+  "5 listings": "5 Inserate",
+  "Persistent listings": "Inserate mit persistenter Speicherung",
+  "No subscription required": "Kein Abonnement erforderlich",
+  "Persistent listings not included":
+    "Persistente Speicherung von Inseraten nicht enthalten",
+  "Paid plans coming soon": "Kostenpflichtige Pakete demnächst verfügbar",
+  "Start publishing for free. Choose a paid plan for persistent listings and more visibility.":
+    "Beginnen Sie kostenlos mit der Veröffentlichung. Wählen Sie ein kostenpflichtiges Paket für die persistente Speicherung Ihrer Inserate und mehr Sichtbarkeit.",
+  "Free publishing is available today. Paid subscriptions, billing, and persistent-listing benefits are not active yet. Registering interest only opens an email; current publishing and retention behavior is unchanged.":
+    "Die kostenlose Veröffentlichung ist bereits heute möglich. Kostenpflichtige Abonnements, Abrechnung und Vorteile zur persistenten Speicherung von Inseraten sind noch nicht aktiv. Eine Interessenbekundung öffnet nur eine E-Mail; an der bisherigen Veröffentlichung und Aufbewahrung ändert sich nichts.",
+  "Persistence for paid plans.":
+    "Persistente Speicherung für kostenpflichtige Pakete.",
+  "Publish for free, or choose a paid plan for persistent listing storage and relay allowlist access for your publishing identity. These benefits are planned, not active yet. No expiry period for free listings has been set.":
+    "Veröffentlichen Sie kostenlos oder wählen Sie ein kostenpflichtiges Paket für die persistente Speicherung von Inseraten und den Zugang über die Relay-Zulassungsliste für Ihre Veröffentlichungsidentität. Diese Vorteile sind geplant, aber noch nicht aktiv. Für kostenlose Inserate wurde keine Ablauffrist festgelegt.",
+  "Planned monthly packages for independent publishers, agencies, and growing portfolios.":
+    "Geplante Monatspakete für unabhängige Anbieter, Maklerbüros und wachsende Portfolios.",
+  "Coming soon": "Demnächst verfügbar",
+  "These plans are coming soon. Subscriptions, billing, and plan benefits are not active. Registering interest only opens an email; publishing stays free and unchanged.":
+    "Diese Pakete sind demnächst verfügbar. Abonnements, Abrechnung und Paketvorteile sind nicht aktiv. Eine Interessenbekundung öffnet nur eine E-Mail; das Veröffentlichen bleibt kostenlos und unverändert.",
+  "01 / Monthly plans": "01 / Monatspakete",
+  "Choose your scale.": "Wählen Sie Ihren Umfang.",
+  Starter: "Starter",
+  Professional: "Professional",
+  Premium: "Premium",
+  "EUR / month": "EUR / Monat",
+  "1 listing": "1 Inserat",
+  "1 featured credit per month": "1 Hervorhebungsguthaben pro Monat",
+  "Publisher profile": "Anbieterprofil",
+  "Standard support": "Standard-Support",
+  "Relay allowlist access": "Zugang zur Relay-Zulassungsliste",
+  "Register interest": "Interesse bekunden",
+  "Most popular": "Am beliebtesten",
+  "50 listings": "50 Inserate",
+  "5 featured credits per month": "5 Hervorhebungsguthaben pro Monat",
+  "Enhanced agency branding": "Erweiterter Markenauftritt für Maklerbüros",
+  "Priority support": "Bevorzugter Support",
+  "Unlimited listings": "Unbegrenzt viele Inserate",
+  "20 featured credits per month": "20 Hervorhebungsguthaben pro Monat",
+  "Premium agency branding": "Premium-Markenauftritt für Maklerbüros",
+  "Priority support + campaign onboarding":
+    "Bevorzugter Support + Begleitung beim Kampagnenstart",
+  "Seven days in the spotlight.": "Sieben Tage im Rampenlicht.",
+  "One featured credit promotes one listing for seven days. Eligible listings rotate through available promotional placements; a fixed position is not guaranteed.":
+    "Ein Hervorhebungsguthaben bewirbt ein Inserat sieben Tage lang. Geeignete Inserate wechseln sich auf verfügbaren Werbeplätzen ab; eine feste Position ist nicht garantiert.",
+  "Your publishing identity, connected.":
+    "Ihre Veröffentlichungsidentität, verbunden.",
+  "Every tier is planned to include relay allowlist access: permission for your publishing identity to send listings to our publishing service. This access is not active yet and does not change how you publish today.":
+    "Für jedes Paket ist der Zugang über die Freigabeliste des Relays vorgesehen: die Erlaubnis für Ihre Veröffentlichungsidentität, Inserate an unseren Veröffentlichungsdienst zu senden. Dieser Zugang ist noch nicht aktiv und ändert nichts daran, wie Sie heute veröffentlichen.",
+  "02 / One-off boosts": "02 / Einmalige Boosts",
+  "Give your listing a lift.": "Geben Sie Ihrem Inserat einen Schub.",
+  "Anyone can sponsor an active listing with a one-off Bitcoin Lightning payment. No monthly subscription required.":
+    "Jeder kann ein aktives Inserat mit einer einmaligen Bitcoin-Lightning-Zahlung sponsern. Ein monatliches Abonnement ist nicht erforderlich.",
+  "Priority where it matters.": "Vorrang, wo es zählt.",
+  "Active, verified boosts give eligible listings priority in matching Home and Search results, with a Boosted label. Filters still apply; impressions and a fixed position are not guaranteed.":
+    "Aktive, verifizierte Boosts geben geeigneten Inseraten Vorrang in passenden Ergebnissen auf der Startseite und in der Suche, mit der Kennzeichnung Geboostet. Filter gelten weiterhin; Einblendungen und eine feste Position sind nicht garantiert.",
+  "From listing to Lightning.": "Vom Inserat zu Lightning.",
+  "Open an active listing and select Boost Listing to create a Lightning invoice. A boost is recognized after a valid public payment receipt arrives. Its duration runs from the provider's recorded payment time.":
+    "Öffnen Sie ein aktives Inserat und wählen Sie Inserat boosten, um eine Lightning-Rechnung zu erstellen. Ein Boost wird nach Eingang eines gültigen öffentlichen Zahlungsbelegs anerkannt. Seine Laufzeit beginnt mit dem vom Anbieter erfassten Zahlungszeitpunkt.",
+  "One-off boosts are separate from monthly plans and featured credits. They do not include persistent listing storage or relay allowlist access.":
+    "Einmalige Boosts sind von Monatspaketen und Hervorhebungsguthaben getrennt. Sie enthalten weder die persistente Speicherung von Inseraten noch den Zugang über die Relay-Zulassungsliste.",
+  "Checkout depends on payment settings and provider availability. If a settled payment has not appeared, contact support rather than paying again.":
+    "Die Zahlungsabwicklung hängt von den Zahlungseinstellungen und der Verfügbarkeit des Anbieters ab. Wenn eine abgeschlossene Zahlung nicht erscheint, wenden Sie sich an den Support, statt erneut zu bezahlen.",
+  "Find a listing to boost": "Ein Inserat zum Boosten finden",
+  "03 / Tailored campaigns": "03 / Individuelle Kampagnen",
+  "02 / Tailored campaigns": "02 / Individuelle Kampagnen",
+  "A bigger project deserves a bigger spotlight.":
+    "Ein größeres Projekt verdient eine größere Bühne.",
+  "Looking for a custom promotional campaign for your project? Let's create a tailored package for your development, portfolio, or launch.":
+    "Sie suchen eine individuelle Werbekampagne für Ihr Projekt? Gemeinsam entwickeln wir ein passendes Paket für Ihr Bauprojekt, Ihr Portfolio oder Ihren Marktstart.",
+  "Contact us": "Kontaktieren Sie uns",
   Presskit: "Pressekit",
   "Vastgoed.net / Presskit": "Vastgoed.net / Pressekit",
   "Original artwork and a few words about what we are building. For stories, references, and introductions to Vastgoed.net.":
@@ -103,6 +201,38 @@ const de = {
   "An independent, open property network. Free to explore. Free to publish. Always make your own checks.":
     "Ein unabhängiges, offenes Immobiliennetzwerk. Kostenlos entdecken. Kostenlos veröffentlichen. Prüfen Sie die Angaben immer selbst.",
   "01 / A different perspective": "01 / Eine andere Perspektive",
+  "Your property. A different kind of network.":
+    "Ihre Immobilie. Ein Netzwerk der anderen Art.",
+  Centralised: "Zentralisiert",
+  "A closed platform": "Eine geschlossene Plattform",
+  Decentralised: "Dezentralisiert",
+  "An open network": "Ein offenes Netzwerk",
+  "Your property": "Ihre Immobilie",
+  "Paid platform": "Kostenpflichtige Plattform",
+  Buyers: "Käufer",
+  "Your identity": "Ihre Identität",
+  "Open protocol": "Offenes Protokoll",
+  "Pay to publish": "Für die Veröffentlichung bezahlen",
+  "Your account lives inside their system": "Ihr Konto bleibt in deren System",
+  "The platform controls access and distribution":
+    "Die Plattform kontrolliert den Zugang und die Verbreitung",
+  "Free basic publishing": "Kostenlose Veröffentlichung im Basisumfang",
+  "Your publishing identity stays yours":
+    "Ihre Veröffentlichungsidentität bleibt Ihre eigene",
+  "Open protocols support compatible services":
+    "Offene Protokolle unterstützen kompatible Dienste",
+  "One paid gateway": "Ein einziger kostenpflichtiger Zugang",
+  "Your property & key": "Ihre Immobilie und Ihr Schlüssel",
+  "Relays & services": "Relays und Dienste",
+  "Open relays. No blockchain.": "Offene Relays. Keine Blockchain.",
+  "Publishing uses signed messages on Nostr relays, not blockchain transactions. No cryptocurrency is needed for basic publishing.":
+    "Die Veröffentlichung erfolgt über signierte Nachrichten auf Nostr-Relays, nicht über Blockchain-Transaktionen. Für die Veröffentlichung im Basisumfang ist keine Kryptowährung erforderlich.",
+  "Optional Bitcoin Lightning boosts are a separate paid promotion feature.":
+    "Optionale Boosts über Bitcoin Lightning sind eine separate, kostenpflichtige Werbefunktion.",
+  "Conceptual comparison. Vastgoed currently reads and publishes listings through its own relay. Optional promotion and provider services may have fees.":
+    "Konzeptioneller Vergleich. Vastgoed liest und veröffentlicht Inserate derzeit über sein eigenes Relay. Optionale Werbemaßnahmen und Leistungen von Dienstleistern können kostenpflichtig sein.",
+  "Conceptual comparison. Vastgoed currently reads and publishes listings through its own relay. Persistent listings are planned for paid plans only. Optional promotion and provider services may have fees.":
+    "Konzeptioneller Vergleich. Vastgoed liest und veröffentlicht Inserate derzeit über sein eigenes Relay. Die persistente Speicherung von Inseraten ist ausschließlich für kostenpflichtige Pakete geplant. Optionale Werbemaßnahmen und Leistungen von Dienstleistern können kostenpflichtig sein.",
   "From the network": "Aus dem Netzwerk",
   "A little closer to your next place.":
     "Ihrem nächsten Zuhause ein Stück näher.",
@@ -127,6 +257,11 @@ const de = {
   "Display currency": "Anzeigewährung",
   "Original currency": "Ursprüngliche Währung",
   "Bitcoin (BTC)": "Bitcoin (BTC)",
+  "Approximately {price}": "Ungefähr {price}",
+  "Loading fiat estimate...": "Fiat-Schätzung wird geladen...",
+  "Fiat estimate unavailable": "Fiat-Schätzung nicht verfügbar",
+  "Fiat estimates use Coinbase exchange rates. Boosts are charged in sats.":
+    "Fiat-Schätzungen verwenden Coinbase-Wechselkurse. Boosts werden in Sats abgerechnet.",
   "Showing original asking prices.":
     "Die ursprünglichen Angebotspreise werden angezeigt.",
   "Loading exchange rates; showing original prices where unavailable.":
@@ -1343,6 +1478,7 @@ const de = {
   "Paid placement": "Bezahlte Platzierung",
   "Featured listings": "Hervorgehobene Inserate",
   "Boost listing": "Inserat boosten",
+  "Boost Listing": "Inserat boosten",
   "Boost duration": "Boost-Dauer",
   "1 hour": "1 Stunde",
   "1 day": "1 Tag",

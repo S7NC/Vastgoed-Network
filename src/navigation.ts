@@ -51,12 +51,19 @@ export function initNavigation(): void {
     close(mobile.matches && focusInPanel);
   });
 
-  const path = window.location.pathname.replace(/\/$/, "") || "/";
+  const previewPage = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get("page")
+    : null;
+  const path = previewPage
+    ? `/${previewPage}`
+    : window.location.pathname.replace(/\/$/, "") || "/";
   panel
     .querySelectorAll<HTMLAnchorElement>(".primary-nav a")
     .forEach((link) => {
+      const linkPath = new URL(link.href).pathname.replace(/\/$/, "") || "/";
       const active =
-        (new URL(link.href).pathname.replace(/\/$/, "") || "/") === path;
+        linkPath === path ||
+        (linkPath === "/blog" && /^\/blog\/page\/[1-9]\d*$/.test(path));
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
